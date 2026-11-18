@@ -16,6 +16,9 @@ import io.rudione.chatone.data.remote.dto.ChannelData
 import io.rudione.chatone.data.remote.dto.PollData
 import io.rudione.chatone.data.remote.dto.PredictionData
 import io.rudione.chatone.domain.model.GifAccess
+import io.rudione.chatone.domain.raid.ActiveRaid
+import io.rudione.chatone.presentation.chat.aura.InputAura
+import io.rudione.chatone.domain.raid.RaidAccess
 
 data class PollHistoryEntry(val title: String, val choices: List<String>, val durationSeconds: Int)
 
@@ -87,13 +90,13 @@ data class ChatState(
     val sentMessageHistory: List<String> = emptyList(),
     val historyIndex: Int = -1,
 
-    val pendingRaidTarget: String? = null,
-    val pendingRaidTargetId: String? = null,
-    val pendingRaidStartedAt: Long = 0L,
+    val raid: ActiveRaid? = null,
+    val raidAccess: RaidAccess = RaidAccess.NONE,
     val isBanned: Boolean = false,
     val banReason: String? = null,
     val inputGlowIntensity: Float = 0f,
     val inputGlowTriggerTs: Long = 0L,
+    val inputAura: InputAura? = null,
     val activePollId: String? = null,
     val activePredictionId: String? = null,
     val activePredictionOutcomes: List<Pair<String, String>> = emptyList(),
@@ -123,6 +126,7 @@ data class ChatState(
             (roleOverrides[currentUserId]?.vip ?: viewerBadges.orEmpty().any { it.id == "vip" })
     val canModerate: Boolean get() = isMod || isBroadcaster
     val canManageRoles: Boolean get() = isBroadcaster || isGrandMod
+    val canControlRaid: Boolean get() = isBroadcaster || raidAccess != RaidAccess.NONE
 
     fun rolesOf(message: DisplayMessage.PrivMsg): UserRoles =
         roleOverrides[message.userId] ?: UserRoles(moderator = message.isModerator, vip = message.isVip)

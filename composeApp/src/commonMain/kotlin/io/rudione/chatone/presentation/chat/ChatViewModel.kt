@@ -16,8 +16,6 @@ import chatone.composeapp.generated.resources.chat_vm_message_deleted
 import chatone.composeapp.generated.resources.chat_vm_by_moderator
 import chatone.composeapp.generated.resources.chat_vm_unpinned_by
 import chatone.composeapp.generated.resources.chat_vm_pin_removed
-import chatone.composeapp.generated.resources.chat_vm_raid_started
-import chatone.composeapp.generated.resources.chat_vm_raid_cancelled
 import chatone.composeapp.generated.resources.chat_vm_marker_created
 import chatone.composeapp.generated.resources.chat_vm_channel_still_loading
 import chatone.composeapp.generated.resources.chat_vm_gql_token_required
@@ -25,7 +23,6 @@ import chatone.composeapp.generated.resources.chat_vm_authentication_required_to
 import chatone.composeapp.generated.resources.chat_vm_automod_action_failed
 import chatone.composeapp.generated.resources.chat_vm_blocked
 import chatone.composeapp.generated.resources.chat_vm_broadcaster_or_lead_moderator_only
-import chatone.composeapp.generated.resources.chat_vm_channel_not_found
 import chatone.composeapp.generated.resources.chat_vm_channel_points_balance
 import chatone.composeapp.generated.resources.chat_vm_could_not_find_the_sent_message
 import chatone.composeapp.generated.resources.chat_vm_failed_to_ban
@@ -33,7 +30,6 @@ import chatone.composeapp.generated.resources.chat_vm_failed_to_ban_user
 import chatone.composeapp.generated.resources.chat_vm_failed_to_block
 import chatone.composeapp.generated.resources.chat_vm_failed_to_cancel_poll
 import chatone.composeapp.generated.resources.chat_vm_failed_to_cancel_prediction
-import chatone.composeapp.generated.resources.chat_vm_failed_to_cancel_raid
 import chatone.composeapp.generated.resources.chat_vm_failed_to_change_color
 import chatone.composeapp.generated.resources.chat_vm_failed_to_clear_chat
 import chatone.composeapp.generated.resources.chat_vm_failed_to_complete_prediction
@@ -57,21 +53,17 @@ import chatone.composeapp.generated.resources.chat_vm_failed_to_lock_prediction
 import chatone.composeapp.generated.resources.chat_vm_failed_to_monitor_user
 import chatone.composeapp.generated.resources.chat_vm_failed_to_reconnect
 import chatone.composeapp.generated.resources.chat_vm_failed_to_redeem
-import chatone.composeapp.generated.resources.chat_vm_failed_to_resolve_user_for_raid
 import chatone.composeapp.generated.resources.chat_vm_failed_to_restrict_user
 import chatone.composeapp.generated.resources.chat_vm_failed_to_send
 import chatone.composeapp.generated.resources.chat_vm_failed_to_send_announcement
 import chatone.composeapp.generated.resources.chat_vm_failed_to_send_command
 import chatone.composeapp.generated.resources.chat_vm_failed_to_send_message
-import chatone.composeapp.generated.resources.chat_vm_failed_to_send_raid_now
 import chatone.composeapp.generated.resources.chat_vm_failed_to_send_shoutout
 import chatone.composeapp.generated.resources.chat_vm_failed_to_send_whisper
 import chatone.composeapp.generated.resources.chat_vm_failed_to_set_follower_mode
 import chatone.composeapp.generated.resources.chat_vm_failed_to_set_slow_mode
 import chatone.composeapp.generated.resources.chat_vm_failed_to_start_poll
 import chatone.composeapp.generated.resources.chat_vm_failed_to_start_prediction
-import chatone.composeapp.generated.resources.chat_vm_failed_to_start_raid
-import chatone.composeapp.generated.resources.chat_vm_failed_to_start_raid_alt
 import chatone.composeapp.generated.resources.chat_vm_failed_to_timeout
 import chatone.composeapp.generated.resources.chat_vm_failed_to_timeout_user
 import chatone.composeapp.generated.resources.chat_vm_failed_to_unban
@@ -98,8 +90,6 @@ import chatone.composeapp.generated.resources.chat_vm_only_the_broadcaster_can_e
 import chatone.composeapp.generated.resources.chat_vm_only_the_broadcaster_can_lock_a
 import chatone.composeapp.generated.resources.chat_vm_only_the_broadcaster_can_start_a
 import chatone.composeapp.generated.resources.chat_vm_only_the_broadcaster_can_start_a_alt
-import chatone.composeapp.generated.resources.chat_vm_only_the_broadcaster_or_a_channel
-import chatone.composeapp.generated.resources.chat_vm_only_the_broadcaster_or_a_channel_alt
 import chatone.composeapp.generated.resources.chat_vm_outcome_not_found_try_a_number
 import chatone.composeapp.generated.resources.chat_vm_poll_started_s
 import chatone.composeapp.generated.resources.chat_vm_prediction_started_s
@@ -116,8 +106,6 @@ import chatone.composeapp.generated.resources.chat_vm_usage
 import chatone.composeapp.generated.resources.chat_vm_usage_pin_id_user_text_5m
 import chatone.composeapp.generated.resources.chat_vm_user_not_found
 import chatone.composeapp.generated.resources.chat_vm_user_not_found_plain
-import chatone.composeapp.generated.resources.chat_vm_you_must_be_the_broadcaster_or
-import chatone.composeapp.generated.resources.chat_vm_you_must_be_the_broadcaster_or_alt
 import chatone.composeapp.generated.resources.chat_vm_you_must_be_the_broadcaster_to
 import io.rudione.chatone.presentation.text.resolve
 import io.rudione.chatone.presentation.text.uiText
@@ -127,6 +115,9 @@ import io.rudione.chatone.presentation.chat.points.ChannelPointsController
 import io.rudione.chatone.presentation.settings.SettingsKeys
 import io.rudione.chatone.presentation.chat.events.PollController
 import io.rudione.chatone.presentation.chat.events.PredictionController
+import io.rudione.chatone.presentation.chat.events.RaidController
+import io.rudione.chatone.presentation.chat.aura.InputAuraController
+import io.rudione.chatone.presentation.chat.aura.InputAuraKind
 import io.rudione.chatone.data.repository.ChannelPointsRepository
 import chatone.composeapp.generated.resources.pin_reason_unknown
 import chatone.composeapp.generated.resources.pin_reason_not_connected
@@ -168,6 +159,11 @@ import io.rudione.chatone.data.repository.ChannelUnbanGateway
 import io.rudione.chatone.domain.moderation.UnbanTarget
 import io.rudione.chatone.data.repository.ChannelBanGateway
 import io.rudione.chatone.data.repository.ChannelRoleGateway
+import io.rudione.chatone.data.repository.RaidRepository
+import io.rudione.chatone.domain.raid.RaidAccess
+import io.rudione.chatone.domain.raid.RaidPhase
+import io.rudione.chatone.domain.raid.RaidTarget
+import io.rudione.chatone.domain.raid.RaidUpdate
 import io.rudione.chatone.data.repository.ModerationActor
 import io.rudione.chatone.presentation.chat.moderation.AutoModCards
 import io.rudione.chatone.presentation.chat.moderation.ChannelTimeouts
@@ -455,6 +451,20 @@ class ChatViewModel(
         autoClaimEnabled = { cachedSettings().autoClaimPoints },
         onError = { message -> sendEffect(ChatEffect.ShowError(message)) },
         onNotice = { login, text -> systemNotice(login, text) }
+    )
+
+    private val raids = RaidController(
+        scope = viewModelScope,
+        gateway = RaidRepository(apiClient, twitchGqlClient, moderationAuthStore),
+        getState = { state.value },
+        update = { transform -> update(transform) },
+        onError = { message -> sendEffect(ChatEffect.ShowError(message)) }
+    )
+
+    private val aura = InputAuraController(
+        scope = viewModelScope,
+        getState = { state.value },
+        update = { transform -> update(transform) }
     )
 
     private val roleController = ChannelRoleController(
@@ -918,9 +928,9 @@ class ChatViewModel(
 
             is ChatEvent.OnRedeemReward -> pointsController.redeem(event.reward, event.textInput)
             is ChatEvent.OnSendAnnouncement -> sendAnnouncement(event.message, event.color)
-            is ChatEvent.OnStartRaid -> startRaid(event.targetLogin)
-            ChatEvent.OnCancelRaid -> cancelRaid()
-            ChatEvent.OnRaidNow -> raidNow()
+            is ChatEvent.OnStartRaid -> raids.start(event.targetLogin)
+            ChatEvent.OnCancelRaid -> raids.cancel()
+            ChatEvent.OnRaidNow -> raids.launchNow()
             is ChatEvent.OnSendShoutout -> sendShoutout(event.targetUserId)
             is ChatEvent.OnSendMessageText -> sendRawMessage(event.text)
             is ChatEvent.OnExecuteMacro -> executeMacro(event.macro)
@@ -1405,6 +1415,8 @@ class ChatViewModel(
         pointsController.reset()
         polls.stopPollPolling()
         predictions.stopPredictionPolling()
+        raids.reset()
+        aura.reset()
 
         update {
             it.copy(
@@ -1446,6 +1458,9 @@ class ChatViewModel(
                 uploadedLinkExpiresAtMs = null,
                 livePoll = null,
                 livePrediction = null,
+                raid = null,
+                raidAccess = if (isBroadcaster) RaidAccess.BROADCASTER else RaidAccess.NONE,
+                inputAura = null,
                 activePollId = null,
                 activePredictionId = null,
                 activePredictionOutcomes = emptyList(),
@@ -1685,6 +1700,7 @@ class ChatViewModel(
 
             if (channelId == userId) {
                 update { if (it.channelLogin == channelLogin) it.copy(isBroadcaster = true) else it }
+                raids.resolveAccess()
                 retokenizeMessages()
                 syncAutoMod(channelId)
 
@@ -1704,7 +1720,10 @@ class ChatViewModel(
                 channelModCache[key] = isMod
                 writePersistedMod(key, isMod)
                 update { if (it.channelLogin == channelLogin) it.copy(isMod = isMod) else it }
-                if (isMod) syncAutoMod(channelId)
+                if (isMod) {
+                    syncAutoMod(channelId)
+                    raids.resolveAccess()
+                }
                 if (isMod && !wasMod) {
                     Napier.d("isMod set via /moderation/channels for $channelLogin", tag = TAG)
                     retokenizeMessages()
@@ -2414,6 +2433,7 @@ class ChatViewModel(
                                 )
                             )
                             if (matchResult.playSound) mentionSounds?.playMention(s.channelLogin)
+                            aura.trigger(InputAuraKind.MENTION, 0.5f)
                         }
                     }
 
@@ -2542,6 +2562,10 @@ class ChatViewModel(
                                     }
                                 }
                             }
+                            if (msgIdLower == "unraid") {
+                                raids.onRaidUpdate(state.value.channelId, RaidUpdate(RaidPhase.CANCELLED))
+                            }
+                            auraForNotice(msgIdLower, event.tags)
                             if ((event.msgId ?: "").equals("raid", ignoreCase = true)) {
                                 val raider = event.tags["msg-param-displayName"]
                                     ?: event.tags["login"] ?: ""
@@ -2956,6 +2980,8 @@ class ChatViewModel(
 
                     is IrcEvent.PollUpdated -> polls.applyLivePoll(event.channelId, event.poll)
 
+                    is IrcEvent.RaidUpdated -> raids.onRaidUpdate(event.channelId, event.update)
+
                     is IrcEvent.PredictionUpdated ->
                         predictions.applyLivePrediction(event.channelId, event.prediction)
 
@@ -3103,14 +3129,36 @@ class ChatViewModel(
             }
 
             "raid" -> {
-                val target = event.target
-                if (!target.isNullOrBlank()) {
-                    setPendingRaid(target, event.targetUserId.orEmpty())
+                val login = event.target?.trim()?.lowercase()
+                if (!login.isNullOrEmpty()) {
+                    val target = RaidTarget(
+                        id = event.targetUserId?.takeIf { it.isNotBlank() } ?: login,
+                        login = login,
+                        displayName = ""
+                    )
+                    raids.onRaidUpdate(state.value.channelId, RaidUpdate(RaidPhase.COUNTDOWN, target = target))
                 }
             }
 
-            "unraid" -> {
-                update { it.copy(pendingRaidTarget = null, pendingRaidTargetId = null, pendingRaidStartedAt = 0L) }
+            "unraid" -> raids.onRaidUpdate(state.value.channelId, RaidUpdate(RaidPhase.CANCELLED))
+        }
+        val self = state.value.currentUserLogin
+        val grantedToSelf = self.isNotEmpty() && event.target.equals(self, ignoreCase = true) &&
+            (event.action == IrcEvent.ModeratorAction.ACTION_MOD || event.action == IrcEvent.ModeratorAction.ACTION_VIP)
+        if (grantedToSelf) aura.trigger(InputAuraKind.ROLE)
+    }
+
+    private fun auraForNotice(msgId: String, tags: Map<String, String>) {
+        val s = state.value
+        when (msgId) {
+            "subgift" -> {
+                val toSelf = tags["msg-param-recipient-id"]?.let { it == s.currentUserId } == true ||
+                    tags["msg-param-recipient-user-name"].equals(s.currentUserLogin, ignoreCase = true)
+                if (toSelf && s.currentUserId.isNotEmpty()) aura.trigger(InputAuraKind.GIFT)
+            }
+            "raid" -> if (s.isBroadcaster) {
+                val viewers = tags["msg-param-viewerCount"]?.toIntOrNull() ?: 0
+                aura.trigger(InputAuraKind.RAID, InputAuraController.raidStrength(viewers))
             }
         }
     }
@@ -3586,43 +3634,9 @@ class ChatViewModel(
                 }
             }
 
-            is SlashCommand.Parsed.Raid -> {
-                if (!s.isBroadcaster) return sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_only_the_broadcaster_or_a_channel)))
-                val targetId = resolveUserId(cmd.targetLogin)
-                    ?: return sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_channel_not_found, cmd.targetLogin)))
-                val r = apiClient.startRaid(token, broadcasterId, targetId)
-                if (r.isError) {
-                    sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_failed_to_start_raid)))
-                } else {
-                    addMessage(
-                        DisplayMessage.SystemMsg(
-                            id = uniqueId("raid"),
-                            timestamp = Clock.System.now().toEpochMilliseconds(),
-                            channel = channelLogin,
-                            text = getString(Res.string.chat_vm_raid_started, cmd.targetLogin),
-                            type = DisplayMessage.SystemMsg.SystemType.NOTICE
-                        )
-                    )
-                }
-            }
+            is SlashCommand.Parsed.Raid -> raids.start(cmd.targetLogin)
 
-            is SlashCommand.Parsed.UnRaid -> {
-                if (!s.isBroadcaster) return sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_only_the_broadcaster_or_a_channel_alt)))
-                val r = apiClient.cancelRaid(token, broadcasterId)
-                if (r.isError) {
-                    sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_failed_to_cancel_raid)))
-                } else {
-                    addMessage(
-                        DisplayMessage.SystemMsg(
-                            id = uniqueId("raid"),
-                            timestamp = Clock.System.now().toEpochMilliseconds(),
-                            channel = channelLogin,
-                            text = getString(Res.string.chat_vm_raid_cancelled),
-                            type = DisplayMessage.SystemMsg.SystemType.NOTICE
-                        )
-                    )
-                }
-            }
+            is SlashCommand.Parsed.UnRaid -> raids.cancel()
 
             is SlashCommand.Parsed.Pin -> {
                 if (!requireMod()) return
@@ -5147,91 +5161,6 @@ class ChatViewModel(
         }
     }
 
-    private fun setPendingRaid(targetLogin: String, targetId: String) {
-        update {
-            it.copy(
-                pendingRaidTarget = targetLogin,
-                pendingRaidTargetId = targetId,
-                pendingRaidStartedAt = Clock.System.now().toEpochMilliseconds()
-            )
-        }
-    }
-
-    private fun startRaid(targetLogin: String) {
-        val s = state.value
-        if (s.currentAccessToken.isEmpty() || s.channelId.isEmpty()) return
-        viewModelScope.launch {
-            val usersResult = apiClient.getUsers(s.currentAccessToken, logins = listOf(targetLogin))
-            if (usersResult !is Result.Success) {
-                sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_failed_to_resolve_user_for_raid)))
-                return@launch
-            }
-            val targetId = usersResult.data.data.firstOrNull()?.id
-            if (targetId == null) {
-                sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_user_not_found, targetLogin)))
-                return@launch
-            }
-            if (s.isBroadcaster) {
-                val result = apiClient.startRaid(s.currentAccessToken, s.channelId, targetId)
-                if (result.isError) sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_failed_to_start_raid)))
-                else setPendingRaid(targetLogin, targetId)
-            } else if (s.isMod) {
-                when (val r = twitchGqlClient.createRaid(
-                    s.channelId, targetId, moderationAuthStore.resolveToken(s.currentAccessToken)
-                )) {
-                    is Result.Success -> setPendingRaid(targetLogin, targetId)
-                    is Result.Error ->
-                        sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_failed_to_start_raid_alt, r.exception.message)))
-                    else -> {}
-                }
-            } else {
-                sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_you_must_be_the_broadcaster_or)))
-            }
-        }
-    }
-
-    private fun cancelRaid() {
-        val s = state.value
-
-        update {
-            it.copy(
-                pendingRaidTarget = null,
-                pendingRaidTargetId = null,
-                pendingRaidStartedAt = 0L
-            )
-        }
-        if (s.currentAccessToken.isEmpty() || s.channelId.isEmpty()) return
-        viewModelScope.launch {
-            if (s.isBroadcaster) {
-                apiClient.cancelRaid(s.currentAccessToken, s.channelId)
-            } else if (s.isMod) {
-                twitchGqlClient.cancelRaidGql(
-                    s.channelId, moderationAuthStore.resolveToken(s.currentAccessToken)
-                )
-            }
-        }
-    }
-
-    private fun raidNow() {
-        val s = state.value
-        if (s.currentAccessToken.isBlank() || s.channelId.isBlank()) return
-        if (!s.isBroadcaster && !s.isMod) {
-            sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_you_must_be_the_broadcaster_or_alt)))
-            return
-        }
-        viewModelScope.launch {
-            when (val r = twitchGqlClient.goRaidNow(
-                s.channelId, moderationAuthStore.resolveToken(s.currentAccessToken)
-            )) {
-                is Result.Success ->
-                    update { it.copy(pendingRaidTarget = null, pendingRaidTargetId = null, pendingRaidStartedAt = 0L) }
-                is Result.Error ->
-                    sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_failed_to_send_raid_now, r.exception.message)))
-                else -> {}
-            }
-        }
-    }
-
     private fun sendShoutout(targetUserId: String) {
         val s = state.value
         if (s.currentAccessToken.isEmpty() || s.channelId.isEmpty()) return
@@ -5440,7 +5369,7 @@ class ChatViewModel(
                         updateChatSettings(mapOf("unique_chat_mode" to step.enable))
 
                     is MacroStep.StartRaid ->
-                        startRaid(step.targetLogin)
+                        raids.start(step.targetLogin)
 
                     is MacroStep.PinMessage ->
                         try {

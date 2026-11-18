@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class StreamerModeController(private val settings: Settings) {
 
     data class Options(
-        val hideModActions: Boolean = true,
+        val hideModActions: Boolean = false,
         val hideTokens: Boolean = true,
         val hideThumbnails: Boolean = true,
         val suppressNotifications: Boolean = true,
@@ -55,7 +55,7 @@ class StreamerModeController(private val settings: Settings) {
     private fun load(): State = State(
         enabled = settings.getBoolean(KEY_ENABLED, false),
         options = Options(
-            hideModActions = settings.getBoolean(KEY_HIDE_MOD, true),
+            hideModActions = settings.getBoolean(KEY_HIDE_MOD, false).also { settings.remove(LEGACY_KEY_HIDE_MOD) },
             hideTokens = settings.getBoolean(KEY_HIDE_TOKENS, true),
             hideThumbnails = settings.getBoolean(KEY_HIDE_THUMBS, true),
             suppressNotifications = settings.getBoolean(KEY_SUPPRESS_NOTIF, true),
@@ -65,7 +65,8 @@ class StreamerModeController(private val settings: Settings) {
 
     companion object {
         private const val KEY_ENABLED = "streamer_mode_enabled"
-        private const val KEY_HIDE_MOD = "streamer_mode_hide_mod"
+        private const val KEY_HIDE_MOD = "streamer_mode_hide_mod_v2"
+        private const val LEGACY_KEY_HIDE_MOD = "streamer_mode_hide_mod"
         private const val KEY_HIDE_TOKENS = "streamer_mode_hide_tokens"
         private const val KEY_HIDE_THUMBS = "streamer_mode_hide_thumbs"
         private const val KEY_SUPPRESS_NOTIF = "streamer_mode_suppress_notif"

@@ -2,14 +2,10 @@ package io.rudione.chatone.presentation.chat.components
 
 import chatone.composeapp.generated.resources.ui_cancel_reply
 import chatone.composeapp.generated.resources.Res
-import chatone.composeapp.generated.resources.cancel
 import chatone.composeapp.generated.resources.chat_hide_pin
 import chatone.composeapp.generated.resources.chat_replying_to
 import chatone.composeapp.generated.resources.chat_unpin_message
 import chatone.composeapp.generated.resources.event_label_pinned
-import chatone.composeapp.generated.resources.raid_now
-import chatone.composeapp.generated.resources.raid_started
-import chatone.composeapp.generated.resources.raid_success
 import org.jetbrains.compose.resources.stringResource
 import io.rudione.chatone.presentation.chat.ChatSpillRequest
 import androidx.compose.runtime.remember
@@ -17,7 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -25,7 +20,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,10 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,17 +37,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import io.rudione.chatone.domain.model.DisplayMessage
 import io.rudione.chatone.domain.model.GenericEmote
-import coil3.compose.AsyncImage
-import io.rudione.chatone.data.remote.TwitchApiClient
 import io.rudione.chatone.presentation.chat.AnimatedEmoteImage
 import io.rudione.chatone.presentation.components.LiquidGlassSurface
 import io.rudione.chatone.presentation.components.chatoneGlassPanel
 import io.rudione.chatone.util.chat.plainText
 import kotlinx.coroutines.delay
-import kotlin.time.Clock
 import io.rudione.chatone.presentation.components.ChatoneIconButton
-import io.rudione.chatone.util.media.ChannelAvatarCache
-import org.koin.compose.koinInject
 import io.rudione.chatone.icons.lucide.Lucide
 import io.rudione.chatone.icons.lucide.Pin
 import io.rudione.chatone.icons.lucide.User
@@ -107,150 +93,6 @@ internal fun ReplyBar(
                 )
             }
         }
-    }
-}
-
-@Composable
-internal fun RaidBanner(
-    targetLogin: String,
-    startedAtMs: Long,
-    onCancel: () -> Unit,
-    onRaidNow: () -> Unit,
-    accessToken: String = ""
-) {
-    val totalSeconds = 90
-    val lockSeconds = 10
-    var remaining by remember(startedAtMs) {
-        val e = ((Clock.System.now().toEpochMilliseconds() - startedAtMs) / 1000L).toInt()
-        mutableStateOf((totalSeconds - e).coerceIn(0, totalSeconds))
-    }
-    var elapsedSec by remember(startedAtMs) {
-        val e = ((Clock.System.now().toEpochMilliseconds() - startedAtMs) / 1000L).toInt()
-        mutableStateOf(e.coerceAtLeast(0))
-    }
-    LaunchedEffect(startedAtMs) {
-        while (remaining > 0) {
-            delay(200)
-            val e = (Clock.System.now().toEpochMilliseconds() - startedAtMs) / 1000.0
-            elapsedSec = e.toInt().coerceAtLeast(0)
-            remaining = (totalSeconds - e.toInt()).coerceIn(0, totalSeconds)
-        }
-        onCancel()
-    }
-    val raidNowEnabled = elapsedSec >= lockSeconds
-    val accent = MaterialTheme.colorScheme.tertiary
-
-    var avatarUrl by remember(targetLogin) {
-        mutableStateOf(ChannelAvatarCache.cached(targetLogin))
-    }
-    if (avatarUrl == null && accessToken.isNotBlank()) {
-        val apiClient: TwitchApiClient = koinInject()
-        LaunchedEffect(targetLogin, accessToken) {
-            avatarUrl = ChannelAvatarCache.fetch(apiClient, accessToken, targetLogin)
-        }
-    }
-
-    val progressFraction by animateFloatAsState(
-        targetValue = (remaining.toFloat() / totalSeconds).coerceIn(0f, 1f),
-        label = "raidProgress"
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 4.dp)
-            .shadow(
-                10.dp, RoundedCornerShape(12.dp),
-                ambientColor = Color.Black.copy(alpha = 0.25f),
-                spotColor = Color.Black.copy(alpha = 0.3f)
-            )
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.99f),
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    )
-                )
-            )
-            .border(
-                1.dp,
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f))
-                ),
-                RoundedCornerShape(12.dp)
-            )
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier.size(30.dp).clip(CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                if (!avatarUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = avatarUrl,
-                        contentDescription = targetLogin,
-                        modifier = Modifier.size(30.dp).clip(CircleShape)
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier.size(30.dp).clip(CircleShape)
-                            .background(accent.copy(alpha = 0.25f))
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    stringResource(Res.string.raid_started, "@$targetLogin"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    when {
-                        remaining <= 0 -> stringResource(Res.string.raid_success)
-                        !raidNowEnabled -> "${lockSeconds - elapsedSec}s · ${remaining}s"
-                        else -> "${remaining}s"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            TextButton(
-                onClick = onRaidNow,
-                enabled = raidNowEnabled,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
-            ) {
-                Text(
-                    stringResource(Res.string.raid_now),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (raidNowEnabled) accent else accent.copy(alpha = 0.38f)
-                )
-            }
-            TextButton(
-                onClick = onCancel,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
-            ) {
-                Text(
-                    stringResource(Res.string.cancel),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        }
-        LinearProgressIndicator(
-            progress = { progressFraction },
-            modifier = Modifier.fillMaxWidth().height(3.dp),
-            color = if (raidNowEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            trackColor = Color.Transparent,
-            strokeCap = StrokeCap.Round
-        )
     }
 }
 

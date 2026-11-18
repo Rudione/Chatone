@@ -11,12 +11,15 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 data class SubAgeInfo(
     val cumulativeMonths: Int,
     val streakMonths: Int,
     val tier: String?,
-    val hidden: Boolean
+    val hidden: Boolean,
+    val gifterName: String? = null,
+    val followedAt: String? = null
 )
 
 class IvrApiClient(private val httpClient: HttpClient) {
@@ -39,14 +42,17 @@ class IvrApiClient(private val httpClient: HttpClient) {
             val streak = root["streak"]?.let { el ->
                 (el as? JsonObject)?.get("months")?.jsonPrimitive?.intOrNull
             } ?: 0
-            val tier = root["meta"]?.let { el ->
-                (el as? JsonObject)?.get("tier")?.jsonPrimitive?.contentOrNull
-            }
+            val meta = root["meta"] as? JsonObject
+            val tier = meta?.get("tier")?.jsonPrimitive?.contentOrNull
+            val gifter = meta?.get("gifter") as? JsonObject
             SubAgeInfo(
                 cumulativeMonths = cumulative,
                 streakMonths = streak,
                 tier = tier,
-                hidden = hidden
+                hidden = hidden,
+                gifterName = (gifter?.get("displayName") ?: gifter?.get("login"))?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotBlank() },
+                followedAt = (root["followedAt"] as? JsonPrimitive)?.contentOrNull
             )
         } catch (e: Exception) {
             Napier.w("IVR subage failed: ${e.message}", tag = "IvrApi")

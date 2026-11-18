@@ -10,6 +10,7 @@ import kotlin.time.Clock
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import io.rudione.chatone.domain.model.IrcEvent
+import io.rudione.chatone.domain.unban.UnbanRequestSignal
 import io.rudione.chatone.util.Result
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,9 +42,13 @@ class TwitchAutoModSocket(
     private val json = Json { ignoreUnknownKeys = true }
     private val _events = MutableSharedFlow<IrcEvent>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val events: SharedFlow<IrcEvent> = _events.asSharedFlow()
+    private val _unbanSignals = MutableSharedFlow<UnbanRequestSignal>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val unbanSignals: SharedFlow<UnbanRequestSignal> = _unbanSignals.asSharedFlow()
 
     private val wanted = MutableStateFlow<Set<String>>(emptySet())
+    private val unbanWanted = MutableStateFlow<Set<String>>(emptySet())
     private val subscribed = mutableSetOf<String>()
+    private val unbanSubscribed = mutableSetOf<String>()
     private val subscribedLock = Mutex()
     private var token = ""
     private var moderatorId = ""
@@ -64,11 +69,16 @@ class TwitchAutoModSocket(
         if (channelId.isNotBlank() && channelId !in wanted.value) wanted.value = wanted.value + channelId
     }
 
+    fun watchUnbanRequests(channelId: String) {
+        if (channelId.isNotBlank() && channelId !in unbanWanted.value) unbanWanted.value = unbanWanted.value + channelId
+    }
+
     fun disconnect() {
         job?.cancel()
         token = ""
         moderatorId = ""
         wanted.value = emptySet()
+        unbanWanted.value = emptySet()
     }
 
     private fun start() {
@@ -88,7 +98,10 @@ class TwitchAutoModSocket(
         }
     }
 
-    private suspend fun forgetSubscriptions() = subscribedLock.withLock { subscribed.clear() }
+    private suspend fun forgetSubscriptions() = subscribedLock.withLock {
+        subscribed.clear()
+        unbanSubscribed.clear()
+    }
 
     private suspend fun runSession(url: String, resumed: Boolean): String? {
         var reconnectUrl: String? = null
@@ -106,6 +119,7 @@ class TwitchAutoModSocket(
                     }
                 }
                 var subscriber: Job? = null
+                var unbanSubscriber: Job? = null
                 for (frame in incoming) {
                     if (frame !is Frame.Text) continue
                     lastFrame.value = Clock.System.now().toEpochMilliseconds()
@@ -129,20 +143,29 @@ class TwitchAutoModSocket(
                                     }
                                 }
                             }
+                            unbanSubscriber?.cancel()
+                            unbanSubscriber = launch {
+                                unbanWanted.collectLatest { channels -> subscribeUnbanRequests(sessionId, channels) }
+                            }
                         }
                         "session_reconnect" -> {
                             reconnectUrl = ((payload?.get("session") as? JsonObject)?.text("reconnect_url"))
                             break
                         }
                         "revocation" -> {
-                            val condition = (payload?.get("subscription") as? JsonObject)?.get("condition") as? JsonObject
-                            condition?.text("broadcaster_user_id")?.let { id -> subscribedLock.withLock { subscribed.remove(id) } }
+                            val subscription = payload?.get("subscription") as? JsonObject
+                            val condition = subscription?.get("condition") as? JsonObject
+                            val unban = UnbanEventParser.isUnbanType(subscription?.text("type"))
+                            condition?.text("broadcaster_user_id")?.let { id ->
+                                subscribedLock.withLock { if (unban) unbanSubscribed.remove(id) else subscribed.remove(id) }
+                            }
                         }
                         "notification" -> handleNotification(metadata.text("subscription_type"), payload)
                     }
                 }
                 watchdog.cancel()
                 subscriber?.cancel()
+                unbanSubscriber?.cancel()
             }
         } catch (e: CancellationException) {
             throw e
@@ -168,11 +191,26 @@ class TwitchAutoModSocket(
         return true
     }
 
+    private suspend fun subscribeUnbanRequests(sessionId: String, channels: Set<String>) {
+        for (channelId in channels) {
+            if (subscribedLock.withLock { channelId in unbanSubscribed }) continue
+            val condition = mapOf("broadcaster_user_id" to channelId, "moderator_user_id" to moderatorId)
+            val created = apiClient.createEventSubSubscription(token, UnbanEventParser.CREATE, UnbanEventParser.VERSION, condition, sessionId)
+            val resolved = apiClient.createEventSubSubscription(token, UnbanEventParser.RESOLVE, UnbanEventParser.VERSION, condition, sessionId)
+            if (created is Result.Success && resolved is Result.Success) subscribedLock.withLock { unbanSubscribed += channelId }
+            else Napier.w("Unban request subscription failed for $channelId", tag = TAG)
+        }
+    }
+
     private fun Result<Unit>.isTransportLimit(): Boolean =
         ((this as? Result.Error)?.exception as? HelixApiException)?.status == HTTP_TOO_MANY
 
     private suspend fun handleNotification(type: String?, payload: JsonObject?) {
         val event = payload?.get("event") as? JsonObject ?: return
+        if (UnbanEventParser.isUnbanType(type)) {
+            UnbanEventParser.parse(type, event, Clock.System.now().toEpochMilliseconds())?.let { _unbanSignals.emit(it) }
+            return
+        }
         val parsed = when (type) {
             AutoModEventParser.HOLD -> AutoModEventParser.hold(event)
             AutoModEventParser.UPDATE -> AutoModEventParser.update(event)

@@ -15,7 +15,8 @@ data class RewardRedemption(
     val userInput: String?,
     val redeemedAtMs: Long,
     val imageUrl: String? = null,
-    val backgroundColor: Long? = null
+    val backgroundColor: Long? = null,
+    val queued: Boolean = true
 ) {
     val carriesChatMessage: Boolean get() = !userInput.isNullOrBlank()
 }

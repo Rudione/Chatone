@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.runtime.Composable
@@ -95,10 +96,12 @@ internal class GlassSegments(private val split: () -> Float) {
     internal var size by mutableStateOf(Size.Zero)
     internal var fieldCornerPx by mutableFloatStateOf(0f)
 
-    val outline: Path by derivedStateOf {
+    val rects: List<RoundRect> by derivedStateOf {
         val local = spans.values.map { it.copy(rect = it.rect.translate(-origin)) }
-        segmentOutline(segmentRects(local, size.height, split().coerceIn(0f, 1f), fieldCornerPx))
+        segmentRects(local, size.height, split().coerceIn(0f, 1f), fieldCornerPx)
     }
+
+    val outline: Path by derivedStateOf { segmentOutline(rects) }
 
     val outlineShape: Shape = GenericShape { _, _ -> addPath(outline) }
 }
@@ -179,6 +182,7 @@ internal fun SegmentedMessageBar(
     emoji: (@Composable () -> Unit)?,
     send: @Composable (size: () -> Dp) -> Unit,
     modifier: Modifier = Modifier,
+    halo: @Composable BoxScope.(shapes: () -> List<RoundRect>) -> Unit = {},
     field: @Composable BoxScope.(split: () -> Float) -> Unit
 ) {
     val density = LocalDensity.current
@@ -201,67 +205,71 @@ internal fun SegmentedMessageBar(
     val gap: () -> Dp = { SegmentGap * amount() }
     val side = metrics.rowMinHeight
 
-    Row(
-        modifier = modifier
-            .onSizeChanged { wide = it.width >= splitPx }
-            .onGloballyPositioned {
-                segments.origin = it.positionInRoot()
-                segments.size = it.size.toSize()
-            }
-            .backdropTarget(glass.backdrop, segments.outlineShape)
-            .graphicsLayer {
-                val frost = glass.progress()
-                val rest = if (surface.focused) ChatGlassFocusedElevation else ChatGlassRestingElevation
-                shadowElevation = rest.toPx() + glass.style.shadowBoost.toPx() * frost
-                shape = FixedPathShape(segments.outline)
-                clip = false
-                ambientShadowColor = lerp(surface.shadow, ChatGlassShadow, frost)
-                spotShadowColor = lerp(surface.shadow, ChatGlassShadow, frost)
-            }
-            .drawBehind {
-                val path = segments.outline
-                val frost = glass.progress()
-                drawPath(path, glass.fill(surface.resting()))
-                if (frost > 0f) drawPath(path, glass.rim(frost))
-                drawPath(path, surface.border(), style = Stroke(surface.borderWidth().toPx()))
-            },
-        verticalAlignment = Alignment.Bottom
-    ) {
-        if (emoji != null) {
-            Box(
-                modifier = Modifier.size(side).glassSegment(segments, SEGMENT_EMOJI, round = true),
-                contentAlignment = Alignment.Center
-            ) { emoji() }
-            Spacer(Modifier.layoutWidth(gap))
-        }
-        Box(modifier = Modifier.weight(1f).glassSegment(segments, SEGMENT_FIELD, round = false)) {
-            field(amount)
-        }
-        AnimatedVisibility(
-            visible = upload.progress != null || upload.link != null,
-            enter = expandHorizontally(expandFrom = Alignment.Start, clip = false) +
-                scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow), 0.4f) +
-                fadeIn(tween(140)),
-            exit = shrinkHorizontally(shrinkTowards = Alignment.Start, clip = false) +
-                scaleOut(tween(160), 0.4f) +
-                fadeOut(tween(120))
+    Box(modifier) {
+        halo { segments.rects }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { wide = it.width >= splitPx }
+                .onGloballyPositioned {
+                    segments.origin = it.positionInRoot()
+                    segments.size = it.size.toSize()
+                }
+                .backdropTarget(glass.backdrop, segments.outlineShape)
+                .graphicsLayer {
+                    val frost = glass.progress()
+                    val rest = if (surface.focused) ChatGlassFocusedElevation else ChatGlassRestingElevation
+                    shadowElevation = rest.toPx() + glass.style.shadowBoost.toPx() * frost
+                    shape = FixedPathShape(segments.outline)
+                    clip = false
+                    ambientShadowColor = lerp(surface.shadow, ChatGlassShadow, frost)
+                    spotShadowColor = lerp(surface.shadow, ChatGlassShadow, frost)
+                }
+                .drawBehind {
+                    val path = segments.outline
+                    val frost = glass.progress()
+                    drawPath(path, glass.fill(surface.resting()))
+                    if (frost > 0f) drawPath(path, glass.rim(frost))
+                    drawPath(path, surface.border(), style = Stroke(surface.borderWidth().toPx()))
+                },
+            verticalAlignment = Alignment.Bottom
         ) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Spacer(Modifier.layoutWidth(gap))
+            if (emoji != null) {
                 Box(
-                    modifier = Modifier.size(side).glassSegment(segments, SEGMENT_UPLOAD, round = true),
+                    modifier = Modifier.size(side).glassSegment(segments, SEGMENT_EMOJI, round = true),
                     contentAlignment = Alignment.Center
-                ) {
-                    MessageInputUploadButton(upload = upload, size = metrics.emojiTarget)
+                ) { emoji() }
+                Spacer(Modifier.layoutWidth(gap))
+            }
+            Box(modifier = Modifier.weight(1f).glassSegment(segments, SEGMENT_FIELD, round = false)) {
+                field(amount)
+            }
+            AnimatedVisibility(
+                visible = upload.progress != null || upload.link != null,
+                enter = expandHorizontally(expandFrom = Alignment.Start, clip = false) +
+                    scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow), 0.4f) +
+                    fadeIn(tween(140)),
+                exit = shrinkHorizontally(shrinkTowards = Alignment.Start, clip = false) +
+                    scaleOut(tween(160), 0.4f) +
+                    fadeOut(tween(120))
+            ) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Spacer(Modifier.layoutWidth(gap))
+                    Box(
+                        modifier = Modifier.size(side).glassSegment(segments, SEGMENT_UPLOAD, round = true),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MessageInputUploadButton(upload = upload, size = metrics.emojiTarget)
+                    }
                 }
             }
-        }
-        Spacer(Modifier.layoutWidth(gap))
-        Box(
-            modifier = Modifier.size(side).glassSegment(segments, SEGMENT_SEND, round = true),
-            contentAlignment = Alignment.Center
-        ) {
-            send { lerp(metrics.send, side, amount()) }
+            Spacer(Modifier.layoutWidth(gap))
+            Box(
+                modifier = Modifier.size(side).glassSegment(segments, SEGMENT_SEND, round = true),
+                contentAlignment = Alignment.Center
+            ) {
+                send { lerp(metrics.send, side, amount()) }
+            }
         }
     }
 }

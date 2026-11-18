@@ -1,5 +1,9 @@
 package io.rudione.chatone.presentation.chat.components
 
+import io.rudione.chatone.presentation.chat.aura.InputAura
+import io.rudione.chatone.presentation.chat.aura.inputAura
+import io.rudione.chatone.presentation.chat.aura.rememberInputAuraState
+import io.rudione.chatone.presentation.chat.aura.roundedShape
 import io.rudione.chatone.presentation.components.FitText
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.cancel
@@ -208,6 +212,7 @@ internal fun MessageInput(
         }.collectLatest { slowmodeFraction.animateTo(it, tween(150)) }
     }
     val showSlowmodeRing by remember { derivedStateOf { slowmodeFraction.value > 0f } }
+    val slowmodeActive by remember { derivedStateOf { slowmodeFraction.value > 0f && slowmodeFraction.value < 1f } }
     val slowmodeRemainingSeconds by remember {
         derivedStateOf { ((slowmodeRemainingMs + 999) / 1000).toInt().coerceAtLeast(0) }
     }
@@ -418,6 +423,19 @@ internal fun MessageInput(
             )
         }
 
+        val auraState = rememberInputAuraState(
+            aura = chrome.aura,
+            slowmodeActive = slowmodeActive,
+            slowmodeFraction = { slowmodeFraction.value },
+            slowmodeColor = slowmodeColor
+        )
+        val pillCornerPx = with(LocalDensity.current) { (glass?.style?.cornerRadius ?: PlainPillCorner).toPx() }
+        val halo: @Composable BoxScope.() -> Unit = {
+            Spacer(Modifier.matchParentSize().inputAura(auraState, AuraSpread) { size -> roundedShape(size, pillCornerPx) })
+        }
+        val sendHalo: @Composable BoxScope.() -> Unit = {
+            Spacer(Modifier.matchParentSize().inputAura(auraState, AuraSpread) { size -> roundedShape(size, size.minDimension) })
+        }
         if (glass != null && !metrics.touch) {
             SegmentedMessageBar(
                 glass = glass,
@@ -449,7 +467,8 @@ internal fun MessageInput(
                         end = glass.style.horizontalMargin,
                         top = glass.style.topMargin,
                         bottom = glass.style.bottomMargin
-                    )
+                    ),
+                halo = { shapes -> Spacer(Modifier.matchParentSize().inputAura(auraState, AuraSpread) { shapes() }) }
             ) { split ->
                 slowmodeRing()
                 if (isBanned) {
@@ -545,7 +564,9 @@ internal fun MessageInput(
                         )
                         limits()
                     }
-                }
+                },
+                halo = halo,
+                sendHalo = sendHalo
             )
         }
 
@@ -583,6 +604,8 @@ internal data class InputCompletionCallbacks(
     val onConfirmSlash: () -> Unit = {}
 )
 
+private val AuraSpread = 8.dp
+
 internal data class MessageInputChrome(
     val channelKey: String = "",
     val isBanned: Boolean = false,
@@ -596,7 +619,8 @@ internal data class MessageInputChrome(
     val glowIntensity: Float = 0f,
     val glowTriggerTs: Long = 0L,
     val slowModeSeconds: Int = 0,
-    val lastMessageSentAtMs: Long = 0L
+    val lastMessageSentAtMs: Long = 0L,
+    val aura: InputAura? = null
 )
 
 internal data class MessageInputActions(

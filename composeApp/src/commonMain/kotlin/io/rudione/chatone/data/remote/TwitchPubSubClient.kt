@@ -128,6 +128,14 @@ class TwitchPubSubClient(
                         )
                         Napier.d("Subscribed to PubSub topic: $predictionTopic", tag = TAG)
 
+                        val raidTopic = "${RaidEventParser.TOPIC_PREFIX}$currentChannelId"
+                        send(
+                            Frame.Text(
+                                """{"type":"LISTEN","nonce":"raid","data":{"topics":["$raidTopic"],"auth_token":"$currentToken"}}"""
+                            )
+                        )
+                        Napier.d("Subscribed to PubSub topic: $raidTopic", tag = TAG)
+
                         if (currentIsMod) {
                             val automodTopic = "automod-queue.$currentUserId.$currentChannelId"
                             val modActionsTopic =
@@ -222,6 +230,8 @@ class TwitchPubSubClient(
                         topic.startsWith("predictions-channel-v1.") -> handlePredictionUpdate(
                             messageStr
                         )
+
+                        topic.startsWith(RaidEventParser.TOPIC_PREFIX) -> handleRaidUpdate(topic, messageStr)
                     }
                 }
             }
@@ -236,8 +246,18 @@ class TwitchPubSubClient(
     }
 
     private fun handleChannelPoints(messageStr: String) {
+        RewardRedemptionParser.statusChange(messageStr)?.let { (channelId, redemptionId) ->
+            scope.launch { _events.emit(IrcEvent.RedemptionResolved(channelId, redemptionId)) }
+            return
+        }
         val redemption = RewardRedemptionParser.fromPubSub(messageStr) ?: return
         scope.launch { _events.emit(IrcEvent.RewardRedeemed(redemption)) }
+    }
+
+    private fun handleRaidUpdate(topic: String, messageStr: String) {
+        val event = RaidEventParser.parse(topic, messageStr) ?: return
+        Napier.d("PubSub raid ${event.update.phase} -> ${event.update.target?.login ?: "-"}", tag = TAG)
+        scope.launch { _events.emit(event) }
     }
 
     private fun handlePollUpdate(messageStr: String) {

@@ -190,6 +190,7 @@ import io.rudione.chatone.presentation.theme.luminance
 import io.rudione.chatone.util.EmoteAnimationCache
 import io.rudione.chatone.util.system.GlobalKeyDispatcher
 import io.rudione.chatone.presentation.chat.points.PointsSheetExtras
+import io.rudione.chatone.presentation.rewardqueue.RewardQueueShortcut
 import io.rudione.chatone.util.system.HotkeyBindings
 import io.rudione.chatone.util.system.isDesktopPlatform
 import io.rudione.chatone.util.automod.DisplayedChatChannels
@@ -323,6 +324,7 @@ fun ChatScreen(
     var showModPanel by remember { mutableStateOf(false) }
     var isFileDragOver by remember { mutableStateOf(false) }
     var showAutomodWindow by remember { mutableStateOf(false) }
+    val modWorkspaces = rememberModWorkspaces()
     val dockHost = LocalDockHost.current
     LaunchedEffect(streamerPrivacy.modActionsHidden) {
         if (streamerPrivacy.modActionsHidden) {
@@ -812,11 +814,17 @@ fun ChatScreen(
     val claimPoints = remember(viewModel) { { viewModel.sendEvent(ChatEvent.OnClaimPoints) } }
     val showHiddenPrediction = remember(viewModel) { { viewModel.sendEvent(ChatEvent.OnShowEventBanner("prediction")) } }
     val changeAutoClaim = remember(settingsViewModel) { { on: Boolean -> settingsViewModel.sendEvent(SettingsEvent.OnAutoClaimPointsChanged(on)) } }
+    val rewardQueueShortcut = remember(state.canModerate, state.channelId, channelLogin) {
+        if (state.canModerate && state.channelId.isNotEmpty() && channelLogin.isNotEmpty()) {
+            RewardQueueShortcut(state.channelId, channelLogin) { modWorkspaces.open(ModWorkspace.REWARD_QUEUE, state.channelId, channelLogin) }
+        } else null
+    }
     val pointsExtras = PointsSheetExtras(
         hiddenPrediction = state.livePrediction?.takeIf { it.id in state.hiddenEventIds },
         onShowPrediction = showHiddenPrediction,
         autoClaim = settingsState.autoClaimPoints,
-        onAutoClaimChange = changeAutoClaim
+        onAutoClaimChange = changeAutoClaim,
+        rewardQueue = rewardQueueShortcut
     )
     val dedupedLatest by rememberUpdatedState(dedupedMessages)
     val channelInSyncLatest by rememberUpdatedState(channelInSync)
@@ -1484,6 +1492,7 @@ fun ChatScreen(
                         channelLogin = channelLogin,
                         pinnedMacros = effectivePinnedMacros,
                         onOpenLocalAutomod = { showAutomodWindow = true },
+                        onOpenWorkspace = { modWorkspaces.open(it, state.channelId, channelLogin) },
                         onClose = { showModPanel = false }
                     )
                 }
@@ -1507,6 +1516,8 @@ fun ChatScreen(
                     onClose = { showAutomodWindow = false }
                 )
             }
+
+            ModWorkspaceWindows(modWorkspaces)
 
             val pointsDocked = dockHost != null && state.showPointsBitsPanel
             if (pointsDocked) {
@@ -1570,6 +1581,7 @@ fun ChatScreen(
                         channelLogin = channelLogin,
                         pinnedMacros = effectivePinnedMacros,
                         onOpenLocalAutomod = { showAutomodWindow = true },
+                        onOpenWorkspace = { modWorkspaces.open(it, state.channelId, channelLogin) },
                         onClose = { showModPanel = false }
                     )
                 }
@@ -1651,7 +1663,8 @@ fun ChatScreen(
                         glowIntensity = if (settingsState.chatInputEventGlow) state.inputGlowIntensity else 0f,
                         glowTriggerTs = state.inputGlowTriggerTs,
                         slowModeSeconds = if (!state.hasPrivilegedChatAccess) state.roomState.slowMode else 0,
-                        lastMessageSentAtMs = state.lastMessageSentAtMs
+                        lastMessageSentAtMs = state.lastMessageSentAtMs,
+                        aura = state.inputAura
                     ),
                     completions = InputCompletionState(
                         showEmote = state.showEmoteCompletions && state.emoteCompletions.isNotEmpty(),

@@ -9,6 +9,14 @@ import io.rudione.chatone.data.remote.TwitchChannelSettingsClient
 import org.koin.dsl.bind
 import io.rudione.chatone.presentation.auth.DeviceLoginViewModel
 import io.rudione.chatone.presentation.media.ClipEditorViewModel
+import io.rudione.chatone.presentation.unban.UnbanRequestsViewModel
+import io.rudione.chatone.presentation.rewardqueue.RewardQueueViewModel
+import io.rudione.chatone.data.remote.RewardQueueApi
+import io.rudione.chatone.data.repository.RewardQueueGateway
+import io.rudione.chatone.data.repository.RewardQueueRepository
+import io.rudione.chatone.data.remote.UnbanRequestsApi
+import io.rudione.chatone.data.repository.UnbanRequestsGateway
+import io.rudione.chatone.data.repository.UnbanRequestsRepository
 import io.rudione.chatone.domain.media.ReplayChatRenderer
 import io.rudione.chatone.data.repository.ReplayChatRepository
 import io.rudione.chatone.presentation.media.MediaViewerViewModel
@@ -275,6 +283,22 @@ val networkModule = module {
     }
     single { TwitchAutoModSocket(httpClient = get(), apiClient = get(), scope = get(IoScopeQualifier), networkMonitor = get()) }
     single { AutoModHub(socket = get(), apiClient = get(), sessions = get(), scope = get(IoScopeQualifier)) }
+    single { UnbanRequestsApi(httpClient = get(), clientId = AppConfig.TWITCH_CLIENT_ID, gql = get()) }
+    single { RewardQueueApi(gql = get()) }
+    single<RewardQueueGateway> {
+        RewardQueueRepository(api = get(), pubSub = get(), sessions = get(), scope = get(IoScopeQualifier))
+    }
+    single<UnbanRequestsGateway> {
+        UnbanRequestsRepository(
+            api = get(),
+            helix = get(),
+            gql = get(),
+            ivr = get(),
+            sessions = get(),
+            hub = get(),
+            scope = get(IoScopeQualifier)
+        )
+    }
     single { ImageUploaderClient(httpClient = get()) }
     single { MentionMuteRepository() }
     single<SoundFileStore> { LocalSoundFileStore(soundsRootDirectory(), IoDispatcher) }
@@ -716,6 +740,16 @@ val viewModelModule = module {
         )
     }
     viewModel { DeviceLoginViewModel(controller = get()) }
+    viewModel { (channelId: String, channelLogin: String) ->
+        RewardQueueViewModel(channelId = channelId, channelLogin = channelLogin, gateway = get())
+    }
+    viewModel { (channelId: String, channelLogin: String) ->
+        UnbanRequestsViewModel(
+            channelId = channelId,
+            channelLogin = channelLogin,
+            gateway = get()
+        )
+    }
     viewModel { params ->
         ClipEditorViewModel(
             login = params.get(),

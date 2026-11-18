@@ -299,9 +299,9 @@ class TwitchGqlClient(
 
     private fun JsonArray.dataNodeForOperation(operationName: String): JsonObject? {
         forEach { el ->
-            val obj = el.jsonObject
+            val obj = el as? JsonObject ?: return@forEach
             val opName =
-                obj["extensions"]?.jsonObject?.get("operationName")?.jsonPrimitive?.contentOrNull
+                (obj["extensions"] as? JsonObject)?.get("operationName")?.let { it as? JsonPrimitive }?.contentOrNull
             if (opName != null && opName.equals(operationName, ignoreCase = true)) return obj
         }
         return firstDataNode()
@@ -425,21 +425,50 @@ class TwitchGqlClient(
             }
         }
         if (r is Result.Error) return r
-        val node = (r as Result.Success).data.firstOrNull()?.jsonObject
-        node?.get("errors")?.let { return Result.Error(Exception(it.toString())) }
-        val payload = node?.get("data")?.jsonObject?.get("createRaid")?.jsonObject
-        val payloadError = payload?.get("error")
-        if (payloadError != null && payloadError !is JsonNull) {
-            val message = (payloadError as? JsonPrimitive)?.contentOrNull
-                ?: payloadError.jsonObject.let { obj ->
-                    obj["message"]?.jsonPrimitive?.contentOrNull
-                        ?: obj["reason"]?.jsonPrimitive?.contentOrNull
-                        ?: obj["code"]?.jsonPrimitive?.contentOrNull
-                }
-            return Result.Error(Exception(message ?: "Twitch rejected the raid action"))
-        }
-        val raidId = payload?.get("raid")?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
+        val response = (r as Result.Success).data
+        response.raidMutationFailure()?.let { return Result.Error(Exception(it)) }
+        val raidId = response.firstDataNode()?.get("data")?.asObjectOrNull()
+            ?.get("createRaid")?.asObjectOrNull()
+            ?.get("raid")?.asObjectOrNull()
+            ?.get("id")?.jsonPrimitive?.contentOrNull
         return if (raidId != null) Result.Success(raidId) else Result.Error(Exception("Failed to start raid"))
+    }
+
+    suspend fun isChannelEditor(channelLogin: String, channelId: String, token: String): Result<Boolean> {
+        if (channelLogin.isBlank() || channelId.isBlank() || token.isBlank()) {
+            return Result.Error(Exception("Missing channel or token"))
+        }
+        val r = inlineQuery(CHANNEL_EDITOR_QUERY, token, buildJsonObject { put("login", channelLogin.lowercase()) })
+        if (r is Result.Error) return r
+        val node = (r as Result.Success).data.firstDataNode()
+        node?.gqlErrorOrNull()?.let { return Result.Error(Exception(it)) }
+        val channel = node?.get("data")?.asObjectOrNull()?.get("user")?.asObjectOrNull()
+            ?: return Result.Error(Exception("Channel not found"))
+        if (channel["id"]?.jsonPrimitive?.contentOrNull != channelId) {
+            return Result.Error(Exception("Channel mismatch"))
+        }
+        val isEditor = channel["self"]?.asObjectOrNull()?.get("isEditor")?.jsonPrimitive?.booleanOrNull == true
+        return Result.Success(isEditor)
+    }
+
+    private fun JsonArray.raidMutationFailure(): String? {
+        val node = firstDataNode() ?: return "Empty response"
+        (node["errors"] as? JsonArray)?.takeIf { it.isNotEmpty() }?.let { errors ->
+            return errors.first().asObjectOrNull()?.get("message")?.jsonPrimitive?.contentOrNull ?: errors.toString()
+        }
+        val data = node["data"]?.asObjectOrNull() ?: return "Empty response"
+        for (payload in data.values) {
+            val error = payload.asObjectOrNull()?.get("error") ?: continue
+            if (error is JsonNull) continue
+            return (error as? JsonPrimitive)?.contentOrNull
+                ?: error.asObjectOrNull()?.let { obj ->
+                    listOf("code", "message", "reason").firstNotNullOfOrNull { key ->
+                        obj[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    }
+                }
+                ?: error.toString()
+        }
+        return null
     }
 
     suspend fun setChannelRole(
@@ -494,27 +523,20 @@ class TwitchGqlClient(
         }
     }
 
-    suspend fun cancelRaidGql(sourceId: String, token: String): Result<Unit> {
-        val r = persisted("CancelRaid", CANCEL_RAID_HASH, token) {
-            putJsonObject("input") {
-                put("sourceID", sourceId)
-            }
-        }
-        if (r is Result.Error) return r
-        val node = (r as Result.Success).data.firstOrNull()?.jsonObject
-        node?.get("errors")?.let { return Result.Error(Exception(it.toString())) }
-        return Result.Success(Unit)
-    }
+    suspend fun cancelRaidGql(sourceId: String, token: String): Result<Unit> =
+        raidControl("CancelRaid", CANCEL_RAID_HASH, sourceId, token)
 
-    suspend fun goRaidNow(sourceId: String, token: String): Result<Unit> {
-        val r = persisted("GoRaid", GO_RAID_HASH, token) {
+    suspend fun goRaidNow(sourceId: String, token: String): Result<Unit> =
+        raidControl("GoRaid", GO_RAID_HASH, sourceId, token)
+
+    private suspend fun raidControl(operation: String, hash: String, sourceId: String, token: String): Result<Unit> {
+        val r = persisted(operation, hash, token) {
             putJsonObject("input") {
                 put("sourceID", sourceId)
             }
         }
         if (r is Result.Error) return r
-        val node = (r as Result.Success).data.firstOrNull()?.jsonObject
-        node?.get("errors")?.let { return Result.Error(Exception(it.toString())) }
+        (r as Result.Success).data.raidMutationFailure()?.let { return Result.Error(Exception(it)) }
         return Result.Success(Unit)
     }
 
@@ -565,25 +587,25 @@ class TwitchGqlClient(
         )
         if (r !is Result.Success) return null
         val messagesNode = r.data.dataNodeForOperation("ViewerCardModLogsMessagesBySender")
-            ?.get("data")?.jsonObject
-            ?.get("viewerCardModLogs")?.jsonObject
-            ?.get("messages")?.jsonObject ?: return null
-        val edges = messagesNode["edges"]?.jsonArray ?: return null
-        val hasNextPage = messagesNode["pageInfo"]?.jsonObject
-            ?.get("hasNextPage")?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false
+            ?.get("data")?.asObjectOrNull()
+            ?.get("viewerCardModLogs")?.asObjectOrNull()
+            ?.get("messages")?.asObjectOrNull() ?: return null
+        val edges = messagesNode["edges"]?.asArrayOrNull() ?: return null
+        val hasNextPage = messagesNode["pageInfo"]?.asObjectOrNull()
+            ?.get("hasNextPage")?.asPrimitiveOrNull()?.contentOrNull?.toBooleanStrictOrNull() ?: false
 
         val messages = edges.mapNotNull { edge ->
-            val node = edge.jsonObject["node"]?.jsonObject ?: return@mapNotNull null
-            val id = node["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val entry = edge.asObjectOrNull() ?: return@mapNotNull null
+            val node = entry["node"]?.asObjectOrNull() ?: return@mapNotNull null
+            val id = node["id"]?.asPrimitiveOrNull()?.contentOrNull ?: return@mapNotNull null
             if (id.isBlank()) return@mapNotNull null
             GqlUsercardMessage(
                 id = id,
-                text = node["content"]?.jsonObject?.get("text")?.jsonPrimitive?.contentOrNull.orEmpty(),
-                sentAtEpochMs = parseIsoInstantOrNull(node["sentAt"]?.jsonPrimitive?.contentOrNull),
-                cursor = edge.jsonObject["cursor"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                isDeleted = node["isDeleted"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
-                    ?: false,
-                deletedBy = node["lastUpdatedBy"]?.jsonObject?.get("displayName")?.jsonPrimitive?.contentOrNull
+                text = node["content"]?.asObjectOrNull()?.get("text")?.asPrimitiveOrNull()?.contentOrNull.orEmpty(),
+                sentAtEpochMs = parseIsoInstantOrNull(node["sentAt"]?.asPrimitiveOrNull()?.contentOrNull),
+                cursor = entry["cursor"]?.asPrimitiveOrNull()?.contentOrNull.orEmpty(),
+                isDeleted = node["isDeleted"]?.asPrimitiveOrNull()?.contentOrNull?.toBooleanStrictOrNull() ?: false,
+                deletedBy = node["lastUpdatedBy"]?.asObjectOrNull()?.get("displayName")?.asPrimitiveOrNull()?.contentOrNull
             )
         }
         return GqlUsercardMessagePage(
@@ -1103,12 +1125,13 @@ class TwitchGqlClient(
         }
     }
 
-    private fun JsonArray.firstDataNode() = firstOrNull()?.jsonObject
+    private fun JsonArray.firstDataNode() = firstOrNull() as? JsonObject
     private fun JsonObject.gqlErrorOrNull(): String? =
         get("errors")?.let { it.toString() }
 
     private fun JsonElement.asObjectOrNull(): JsonObject? = this as? JsonObject
     private fun JsonElement.asArrayOrNull(): JsonArray? = this as? JsonArray
+    private fun JsonElement.asPrimitiveOrNull(): JsonPrimitive? = this as? JsonPrimitive
 
     suspend fun validateCustomToken(token: String): GqlTokenIdentity? {
         val q = "query ChatoneValidateToken { currentUser { id login displayName } }"
@@ -1658,6 +1681,8 @@ class TwitchGqlClient(
             "42a2a699ac85256d72fff2471c75803f7ffbc767ba790725de5ad5d6e0163648"
         private const val GO_RAID_HASH =
             "878ca88bed0c5a5f0687ad07562cffc0bf6a3136f15e5015c0f5f5f7f367f70a"
+        private const val CHANNEL_EDITOR_QUERY =
+            "query ChatoneChannelEditor(\$login: String!) { user(login: \$login) { id self { isEditor } } }"
         private const val MOD_USER_HASH =
             "46da4ec4229593fe4b1bce911c75625c299638e228262ff621f80d5067695a8a"
         private const val UNMOD_USER_HASH =

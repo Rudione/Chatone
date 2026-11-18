@@ -4,6 +4,7 @@ import io.rudione.chatone.data.remote.TwitchApiClient
 import io.rudione.chatone.data.remote.TwitchAutoModSocket
 import io.rudione.chatone.domain.model.IrcEvent
 import io.rudione.chatone.domain.moderation.AutoModQueue
+import io.rudione.chatone.domain.unban.UnbanRequestSignal
 import io.rudione.chatone.util.Result
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +33,7 @@ class AutoModHub(
     val pending: StateFlow<Map<String, List<IrcEvent.AutoModHeld>>> = _pending.asStateFlow()
 
     val events: SharedFlow<IrcEvent> = socket.events
+    val unbanSignals: SharedFlow<UnbanRequestSignal> = socket.unbanSignals
 
     init {
         scope.launch { socket.events.collect(::track) }
@@ -49,6 +51,11 @@ class AutoModHub(
 
     fun watch(channelId: String) {
         socket.watch(channelId)
+    }
+
+    fun watchUnbanRequests(channelId: String) {
+        ensureRunning()
+        socket.watchUnbanRequests(channelId)
     }
 
     fun pendingFor(channelId: String): List<IrcEvent.AutoModHeld> = _pending.value[channelId].orEmpty()

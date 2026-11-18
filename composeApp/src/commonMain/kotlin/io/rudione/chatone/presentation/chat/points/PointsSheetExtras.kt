@@ -43,6 +43,8 @@ import io.rudione.chatone.presentation.chat.components.OutcomeSplitBar
 import io.rudione.chatone.presentation.chat.components.eventDeadline
 import io.rudione.chatone.presentation.components.ChatoneSwitch
 import io.rudione.chatone.presentation.components.expressive.HelpHint
+import io.rudione.chatone.presentation.rewardqueue.RewardQueueEntryTile
+import io.rudione.chatone.presentation.rewardqueue.RewardQueueShortcut
 import io.rudione.chatone.util.format.groupedNumber
 import io.rudione.chatone.util.icons.TwitchPointsIcon
 import org.jetbrains.compose.resources.stringResource
@@ -56,12 +58,14 @@ data class PointsSheetExtras(
     val hiddenPrediction: PredictionData? = null,
     val onShowPrediction: () -> Unit = {},
     val autoClaim: Boolean = false,
-    val onAutoClaimChange: (Boolean) -> Unit = {}
+    val onAutoClaimChange: (Boolean) -> Unit = {},
+    val rewardQueue: RewardQueueShortcut? = null
 )
 
 @Composable
 internal fun PointsSheetExtrasBlock(extras: PointsSheetExtras, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        extras.rewardQueue?.let { RewardQueueEntryTile(it) }
         extras.hiddenPrediction?.let { HiddenPredictionCard(it, extras.onShowPrediction) }
         AutoClaimRow(extras.autoClaim, extras.onAutoClaimChange)
     }

@@ -12,6 +12,7 @@ import kotlin.time.Instant
 internal object RewardRedemptionParser {
 
     const val PUBSUB_REDEEMED = "reward-redeemed"
+    const val PUBSUB_STATUS_UPDATE = "redemption-status-update"
     const val EVENTSUB_REDEMPTION_ADD = "channel.channel_points_custom_reward_redemption.add"
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -35,8 +36,19 @@ internal object RewardRedemptionParser {
             userInput = redemption.text("user_input"),
             redeemedAtMs = epochMs(redemption.text("redeemed_at")),
             imageUrl = imageUrl(reward.obj("image")) ?: imageUrl(reward.obj("default_image")),
-            backgroundColor = hexColor(reward.text("background_color"))
+            backgroundColor = hexColor(reward.text("background_color")),
+            queued = redemption.text("status")?.equals("UNFULFILLED", ignoreCase = true) ?: true
         )
+    }
+
+    fun statusChange(message: String): Pair<String, String>? {
+        val root = runCatching { json.parseToJsonElement(message).jsonObject }.getOrNull() ?: return null
+        if (root.text("type") != PUBSUB_STATUS_UPDATE) return null
+        val redemption = root.obj("data")?.obj("redemption") ?: return null
+        val status = redemption.text("status") ?: return null
+        if (status.equals("UNFULFILLED", ignoreCase = true)) return null
+        val channelId = redemption.text("channel_id") ?: redemption.obj("reward")?.text("channel_id") ?: return null
+        return channelId to (redemption.text("id") ?: return null)
     }
 
     fun fromEventSub(event: JsonObject): RewardRedemption? {

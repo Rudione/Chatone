@@ -616,13 +616,15 @@ class TwitchApiClient(
         toBroadcasterId: String
     ): Result<Unit> {
         return try {
-            httpClient.post("$baseUrl/raids") {
+            val response = httpClient.post("$baseUrl/raids") {
                 header("Authorization", "Bearer $accessToken")
                 header("Client-Id", clientId)
                 parameter("from_broadcaster_id", fromBroadcasterId)
                 parameter("to_broadcaster_id", toBroadcasterId)
             }
-            Result.Success(Unit)
+            moderationResult("start raid", response)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Napier.e("Failed to start raid: ${e.message}", e, tag = TAG)
             Result.Error(e)
@@ -631,12 +633,14 @@ class TwitchApiClient(
 
     suspend fun cancelRaid(accessToken: String, broadcasterId: String): Result<Unit> {
         return try {
-            httpClient.delete("$baseUrl/raids") {
+            val response = httpClient.delete("$baseUrl/raids") {
                 header("Authorization", "Bearer $accessToken")
                 header("Client-Id", clientId)
                 parameter("broadcaster_id", broadcasterId)
             }
-            Result.Success(Unit)
+            moderationResult("cancel raid", response)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Napier.e("Failed to cancel raid: ${e.message}", e, tag = TAG)
             Result.Error(e)

@@ -28,7 +28,8 @@ import androidx.compose.ui.unit.dp
 import io.rudione.chatone.presentation.components.animatedBorder
 import io.rudione.chatone.presentation.theme.panelBlur
 
-private val PlainPillShape = RoundedCornerShape(24.dp)
+internal val PlainPillCorner = 24.dp
+private val PlainPillShape = RoundedCornerShape(PlainPillCorner)
 
 @Composable
 internal fun MessageInputPillBar(
@@ -39,7 +40,9 @@ internal fun MessageInputPillBar(
     bottomBarBlur: Float,
     showSend: Boolean,
     pill: @Composable BoxScope.() -> Unit,
-    send: @Composable () -> Unit
+    send: @Composable () -> Unit,
+    halo: @Composable BoxScope.() -> Unit = {},
+    sendHalo: @Composable BoxScope.() -> Unit = {}
 ) {
     Box(modifier = Modifier.fillMaxWidth()) {
         if (glass == null) {
@@ -67,34 +70,37 @@ internal fun MessageInputPillBar(
                 ),
             verticalAlignment = Alignment.Bottom
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .then(
-                        if (glass == null) {
-                            Modifier
-                                .shadow(
-                                    elevation = if (surface.focused) 4.dp else 1.dp,
-                                    shape = PlainPillShape,
-                                    ambientColor = surface.shadow,
-                                    spotColor = surface.shadow
+            Box(modifier = Modifier.weight(1f)) {
+                halo()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (glass == null) {
+                                Modifier
+                                    .shadow(
+                                        elevation = if (surface.focused) 4.dp else 1.dp,
+                                        shape = PlainPillShape,
+                                        ambientColor = surface.shadow,
+                                        spotColor = surface.shadow
+                                    )
+                                    .animatedBorder(surface.borderWidth, PlainPillShape, surface.border)
+                                    .clip(PlainPillShape)
+                                    .drawBehind { drawRect(surface.resting()) }
+                            } else {
+                                Modifier.chatInputGlassSurface(
+                                    glass = glass,
+                                    resting = surface.resting,
+                                    border = surface.border,
+                                    borderWidth = surface.borderWidth,
+                                    focused = surface.focused,
+                                    glow = surface.shadow
                                 )
-                                .animatedBorder(surface.borderWidth, PlainPillShape, surface.border)
-                                .clip(PlainPillShape)
-                                .drawBehind { drawRect(surface.resting()) }
-                        } else {
-                            Modifier.chatInputGlassSurface(
-                                glass = glass,
-                                resting = surface.resting,
-                                border = surface.border,
-                                borderWidth = surface.borderWidth,
-                                focused = surface.focused,
-                                glow = surface.shadow
-                            )
-                        }
-                    ),
-                content = pill
-            )
+                            }
+                        ),
+                    content = pill
+                )
+            }
             if (metrics.touch) {
                 AnimatedVisibility(
                     visible = showSend,
@@ -105,7 +111,12 @@ internal fun MessageInputPillBar(
                         scaleOut(tween(160), 0.3f) +
                         fadeOut(tween(120))
                 ) {
-                    Box(modifier = Modifier.padding(start = 6.dp)) { send() }
+                    Box(modifier = Modifier.padding(start = 6.dp)) {
+                        Box {
+                            sendHalo()
+                            send()
+                        }
+                    }
                 }
             }
         }

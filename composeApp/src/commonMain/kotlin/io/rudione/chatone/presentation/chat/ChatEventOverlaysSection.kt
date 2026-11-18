@@ -123,20 +123,21 @@ internal fun BoxScope.ChatEventOverlaysSection(
                 }
             )
         }
-        state.pendingRaidTarget?.let { target ->
+        state.raid?.let { raid ->
             add(
                 EventBannerItem(
                     key = "raid",
                     label = stringResource(Res.string.event_label_raid),
-                    endsAtMs = state.pendingRaidStartedAt + 90_000L,
-                    totalDurationMs = 90_000L
+                    endsAtMs = raid.endsAtMs.takeIf { raid.isCountingDown },
+                    totalDurationMs = raid.durationMs,
+                    summary = raid.target.label,
+                    countdownInContent = true
                 ) {
                     RaidBanner(
-                        targetLogin = target,
-                        startedAtMs = state.pendingRaidStartedAt,
-                        onCancel = { viewModel.sendEvent(ChatEvent.OnCancelRaid) },
-                        onRaidNow = { viewModel.sendEvent(ChatEvent.OnRaidNow) },
-                        accessToken = state.currentAccessToken
+                        raid = raid,
+                        canControl = state.canControlRaid,
+                        onLaunchNow = { viewModel.sendEvent(ChatEvent.OnRaidNow) },
+                        onCancel = { viewModel.sendEvent(ChatEvent.OnCancelRaid) }
                     )
                 }
             )

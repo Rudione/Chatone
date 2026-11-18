@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.chat
 
+import io.rudione.chatone.presentation.unban.rememberUnbanPendingCount
 import io.rudione.chatone.presentation.text.asString
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.chat_waiting_for_messages
@@ -83,8 +84,11 @@ internal fun ChatModerationPanelSection(
     channelLogin: String,
     pinnedMacros: List<Macro>,
     onOpenLocalAutomod: () -> Unit,
+    onOpenWorkspace: (ModWorkspace) -> Unit,
     onClose: () -> Unit
 ) {
+    val workspacesAvailable = state.canModerate && state.channelId.isNotEmpty()
+    val unbanCount = if (workspacesAvailable) rememberUnbanPendingCount(state.channelId) else null
     ModerationPanel(
         roomState = state.roomState,
         channelLogin = channelLogin,
@@ -103,7 +107,12 @@ internal fun ChatModerationPanelSection(
         onClose = onClose,
         accessToken = state.currentAccessToken,
         channelId = state.channelId,
-        isBroadcaster = state.isBroadcaster
+        isBroadcaster = state.isBroadcaster,
+        canRaid = state.canControlRaid,
+        onOpenUnbanRequests = if (workspacesAvailable) {
+            { onOpenWorkspace(ModWorkspace.UNBAN_REQUESTS) }
+        } else null,
+        unbanPendingCount = unbanCount
     )
 }
 
