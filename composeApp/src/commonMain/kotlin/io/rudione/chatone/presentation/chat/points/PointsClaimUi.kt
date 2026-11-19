@@ -65,6 +65,8 @@ import io.rudione.chatone.presentation.components.TactileIconButton
 import io.rudione.chatone.presentation.components.motion.IconMotion
 import io.rudione.chatone.presentation.components.motion.MotionIcon
 import io.rudione.chatone.util.icons.TwitchPointsIcon
+import io.rudione.chatone.presentation.chat.drops.DropGiftButton
+import io.rudione.chatone.presentation.chat.drops.DropNotice
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
@@ -248,6 +250,14 @@ private fun DrawScope.drawBubbles(seed: Long, t: Float, color: Color) {
     }
 }
 
+private data class PointsSlot(val claim: PointsClaim?, val drop: DropNotice?) {
+    val kind: Int get() = when {
+        drop != null -> 2
+        claim != null -> 1
+        else -> 0
+    }
+}
+
 @Composable
 fun PointsButton(
     claim: PointsClaim?,
@@ -257,11 +267,13 @@ fun PointsButton(
     iconSize: Dp,
     contentDescription: String,
     onOpen: () -> Unit,
-    onClaim: () -> Unit
+    onClaim: () -> Unit,
+    drop: DropNotice? = null,
+    onDropTap: () -> Unit = {}
 ) {
     AnimatedContent(
-        targetState = claim,
-        contentKey = { it != null },
+        targetState = PointsSlot(claim, drop),
+        contentKey = { it.kind },
         transitionSpec = {
             (scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), 0.4f) + fadeIn(tween(140)))
                 .togetherWith(scaleOut(tween(200), 0.4f) + fadeOut(tween(160)))
@@ -269,17 +281,19 @@ fun PointsButton(
         },
         contentAlignment = Alignment.Center,
         label = "pointsButton"
-    ) { shown ->
-        if (shown != null) {
-            ClaimChestButton(
-                claim = shown,
+    ) { slot ->
+        val shownDrop = slot.drop
+        val shownClaim = slot.claim
+        when {
+            shownDrop != null -> DropGiftButton(notice = shownDrop, size = size, iconSize = iconSize, onClick = onDropTap)
+            shownClaim != null -> ClaimChestButton(
+                claim = shownClaim,
                 claiming = claiming || claim == null,
                 size = size,
                 iconSize = iconSize,
                 onClaim = onClaim
             )
-        } else {
-            TactileIconButton(onClick = onOpen, size = size) { tint ->
+            else -> TactileIconButton(onClick = onOpen, size = size) { tint ->
                 MotionIcon(
                     imageVector = TwitchPointsIcon,
                     motion = IconMotion.Points,

@@ -220,7 +220,6 @@ import io.rudione.chatone.data.remote.TwitchEventSubClient
 import io.rudione.chatone.data.remote.TwitchGqlClient
 import io.rudione.chatone.data.remote.TwitchPubSubClient
 import io.rudione.chatone.data.remote.dto.ChannelData
-import io.rudione.chatone.data.remote.dto.UserEmoteData
 import io.rudione.chatone.data.repository.AccountAgeRepository
 import io.rudione.chatone.data.repository.AiAssistantController
 import io.rudione.chatone.data.repository.AiChatLine
@@ -230,6 +229,15 @@ import io.rudione.chatone.data.repository.AiHighlightWatch
 import io.rudione.chatone.data.repository.AiRuleDigest
 import io.rudione.chatone.data.repository.AiScanLine
 import io.rudione.chatone.data.repository.EnrichedPersonalEmoteBackfiller
+import io.rudione.chatone.data.repository.UserEmotesGateway
+import io.rudione.chatone.data.remote.emote.toGenericEmote
+import io.rudione.chatone.presentation.chat.emote.OwnEmotesController
+import io.rudione.chatone.presentation.chat.points.RedemptionBackfillController
+import io.rudione.chatone.presentation.chat.drops.DropNoticeController
+import io.rudione.chatone.presentation.chat.drops.DropsBadge
+import io.rudione.chatone.data.repository.DropsGateway
+import io.rudione.chatone.domain.points.RedemptionLog
+import io.rudione.chatone.data.repository.RewardQueueGateway
 import io.rudione.chatone.data.repository.LiveStreamsBoard
 import io.rudione.chatone.data.repository.MentionMuteRepository
 import io.rudione.chatone.data.repository.MessagePersistenceQueue
@@ -272,31 +280,6 @@ import com.russhwolf.settings.Settings
 import io.rudione.chatone.domain.model.Macro as ChatMacro
 import io.rudione.chatone.presentation.liveactivity.LiveEventActivities
 
-private fun buildTwitchEmote(
-    e: UserEmoteData,
-    template: String,
-    author: String
-): GenericEmote {
-    fun url(scale: String) = if (template.isNotEmpty()) {
-        template
-            .replace("{{id}}", e.id)
-            .replace("{{format}}", "default")
-            .replace("{{theme_mode}}", "dark")
-            .replace("{{scale}}", scale)
-    } else {
-        "https://static-cdn.jtvnw.net/emoticons/v2/${e.id}/default/dark/$scale"
-    }
-    return GenericEmote(
-        id = e.id,
-        code = e.name,
-        url1x = url("1.0"),
-        url2x = url("2.0"),
-        url3x = url("3.0"),
-        provider = EmoteProvider.TWITCH,
-        authorName = author
-    )
-}
-
 class ChatViewModel(
     private val chatRepository: ChatRepository,
     private val emoteRepository: EmoteRepository,
@@ -325,7 +308,11 @@ class ChatViewModel(
     channelBanGateway: ChannelBanGateway,
     private val channelUnbanGateway: ChannelUnbanGateway,
     private val autoModHub: AutoModHub,
-    private val liveStreamsBoard: LiveStreamsBoard
+    private val liveStreamsBoard: LiveStreamsBoard,
+    userEmotesGateway: UserEmotesGateway,
+    redemptionLog: RedemptionLog,
+    rewardQueue: RewardQueueGateway,
+    dropsGateway: DropsGateway
 ) : BaseViewModel<ChatState, ChatEvent, ChatEffect>(ChatState()) {
 
     private var gifAccessJob: Job? = null
@@ -465,6 +452,32 @@ class ChatViewModel(
         scope = viewModelScope,
         getState = { state.value },
         update = { transform -> update(transform) }
+    )
+
+    private val pubSubOwner = uniqueId("chat")
+
+    private val dropNotices = DropNoticeController(
+        scope = viewModelScope,
+        gateway = dropsGateway,
+        getState = { state.value },
+        update = { transform -> update(transform) },
+        onError = { message -> sendEffect(ChatEffect.ShowError(message)) }
+    )
+
+    private val redemptionBackfill = RedemptionBackfillController(
+        scope = viewModelScope,
+        log = redemptionLog,
+        queue = rewardQueue,
+        getState = { state.value },
+        publish = ::publishBackfilledRedemptions
+    )
+
+    private val ownEmotes = OwnEmotesController(
+        scope = viewModelScope,
+        gateway = userEmotesGateway,
+        getState = { state.value },
+        update = { transform -> update(transform) },
+        onChanged = { userId -> scheduleRetokenizeForUsers(setOf(userId)) }
     )
 
     private val roleController = ChannelRoleController(
@@ -653,6 +666,7 @@ class ChatViewModel(
         observeConnectionState()
         observeSevenTvEmoteChanges()
         observePersonalEmoteGrants()
+        dropNotices.start()
         viewModelScope.launch {
             SettingsViewModel.changeBroadcast.collect { _ ->
                 invalidateSettingsCache()
@@ -839,6 +853,11 @@ class ChatViewModel(
         )
     }
 
+    override fun onCleared() {
+        pubSubClient.release(pubSubOwner)
+        super.onCleared()
+    }
+
     override suspend fun onEvent(event: ChatEvent) {
         when (event) {
             is ChatEvent.OnInit -> initChannel(
@@ -849,6 +868,9 @@ class ChatViewModel(
                 event.userDisplayName
             )
 
+            ChatEvent.OnDropGiftTapped -> dropNotices.giftTapped()
+            ChatEvent.OnDropPopupDismissed -> dropNotices.dismissPopup()
+            is ChatEvent.OnClaimDrop -> dropNotices.claim(event.dropId)
             is ChatEvent.OnMessageInputChanged -> updateMessageInput(event.input)
             ChatEvent.OnSendMessage -> sendMessage(keepText = false)
             ChatEvent.OnSendMessageKeepText -> sendMessage(keepText = true)
@@ -1417,6 +1439,9 @@ class ChatViewModel(
         predictions.stopPredictionPolling()
         raids.reset()
         aura.reset()
+        ownEmotes.reset()
+        redemptionBackfill.reset()
+        dropNotices.reset()
 
         update {
             it.copy(
@@ -1471,6 +1496,8 @@ class ChatViewModel(
                 pointsClaim = null,
                 pointsClaiming = false,
                 pointsGain = null,
+                dropsBadge = DropsBadge(),
+                dropNotice = null,
                 isBanned = false,
                 banReason = "",
                 bannedUserIds = emptySet(),
@@ -1524,16 +1551,21 @@ class ChatViewModel(
                 } else {
                     launch { loadChannelEmotesAndBadges(resolvedChannelId) }
 
-                    launch { checkAndSetModStatus(resolvedChannelId) }
+                    launch {
+                        checkAndSetModStatus(resolvedChannelId)
+                        redemptionBackfill.restoreFromQueue()
+                    }
                     loadViewerRelationshipIfNeeded()
                     launch { fetchCurrentPin(resolvedChannelId) }
                     launch { polls.fetchCurrentPoll(channelLogin, resolvedChannelId) }
                     launch { predictions.fetchCurrentPrediction(channelLogin, resolvedChannelId) }
                     pointsController.loadContext(channelLogin, resolvedChannelId)
+                    dropNotices.onChannelReady(resolvedChannelId, channelLogin)
                     launch {
                         val s2 = state.value
                         if (s2.currentAccessToken.isNotEmpty() && s2.currentUserId.isNotEmpty()) {
-                            pubSubClient.connect(
+                            pubSubClient.watch(
+                                pubSubOwner,
                                 accessToken = s2.currentAccessToken,
                                 userId = s2.currentUserId,
                                 channelId = resolvedChannelId,
@@ -1571,54 +1603,7 @@ class ChatViewModel(
                     }
                 }
 
-                launch {
-                    val s2 = state.value
-                    if (s2.currentAccessToken.isNotEmpty() && s2.currentUserId.isNotEmpty()
-                        && s2.twitchSubscriberEmotes.isEmpty()
-                    ) {
-                        runCatching {
-                            val rawEmotes = mutableListOf<UserEmoteData>()
-                            var template = ""
-                            var cursor: String? = null
-                            var pages = 0
-                            do {
-                                val r = apiClient.getUserEmotes(
-                                    s2.currentAccessToken,
-                                    s2.currentUserId,
-                                    broadcasterId = s2.channelId.takeIf { it.isNotEmpty() },
-                                    after = cursor
-                                )
-                                if (r !is Result.Success) break
-                                if (template.isEmpty()) template = r.data.template
-                                rawEmotes += r.data.data
-                                cursor = r.data.pagination?.cursor?.takeIf { it.isNotEmpty() }
-                                pages++
-                            } while (cursor != null && pages < 20)
-
-                            if (rawEmotes.isNotEmpty()) {
-                                val ownerIds = rawEmotes
-                                    .mapNotNull { it.ownerId.takeIf { id -> id.isNotBlank() } }
-                                    .distinct()
-                                val ownerNames = mutableMapOf<String, String>()
-                                ownerIds.chunked(100).forEach { chunk ->
-                                    val ur = apiClient.getUsers(s2.currentAccessToken, ids = chunk)
-                                    if (ur is Result.Success)
-                                        ur.data.data.forEach { ownerNames[it.id] = it.displayName }
-                                }
-                                val emotes = rawEmotes.map { e ->
-                                    buildTwitchEmote(e, template, ownerNames[e.ownerId] ?: "")
-                                }
-                                update { it.copy(twitchSubscriberEmotes = emotes) }
-                                Napier.d("Loaded ${emotes.size} Twitch subscriber emotes", tag = TAG)
-                            }
-                        }.onFailure {
-                            Napier.w(
-                                "Failed to load Twitch subscriber emotes: ${it.message}",
-                                tag = TAG
-                            )
-                        }
-                    }
-                }
+                ownEmotes.sync()
 
                 launch {
                     val s2 = state.value
@@ -1629,7 +1614,7 @@ class ChatViewModel(
                             val r = apiClient.getChannelTwitchEmotes(s2.currentAccessToken, s2.channelId)
                             if (r is Result.Success) {
                                 val author = s2.channelDisplayName.ifBlank { s2.channelLogin }
-                                val emotes = r.data.data.map { buildTwitchEmote(it, r.data.template, author) }
+                                val emotes = r.data.data.map { it.toGenericEmote(r.data.template, author) }
                                 if (emotes.isNotEmpty()) update { it.copy(twitchChannelEmotes = emotes) }
                             }
                         }.onFailure {
@@ -1644,7 +1629,7 @@ class ChatViewModel(
                         runCatching {
                             val r = apiClient.getGlobalTwitchEmotes(s2.currentAccessToken)
                             if (r is Result.Success) {
-                                val emotes = r.data.data.map { buildTwitchEmote(it, r.data.template, "Twitch") }
+                                val emotes = r.data.data.map { it.toGenericEmote(r.data.template, "Twitch") }
                                 if (emotes.isNotEmpty()) update { it.copy(twitchGlobalEmotes = emotes) }
                             }
                         }.onFailure {
@@ -1707,7 +1692,7 @@ class ChatViewModel(
                 val token = state.value.currentAccessToken
                 val uid = state.value.currentUserId
                 if (token.isNotEmpty() && uid.isNotEmpty()) {
-                    pubSubClient.connect(accessToken = token, userId = uid, channelId = channelId, isMod = true)
+                    pubSubClient.watch(pubSubOwner, accessToken = token, userId = uid, channelId = channelId, isMod = true)
                     eventSubClient.connect(accessToken = token, userId = uid, channelId = channelId)
                 }
                 return
@@ -1731,7 +1716,8 @@ class ChatViewModel(
                     val token = state.value.currentAccessToken
                     val uid = state.value.currentUserId
                     if (token.isNotEmpty() && uid.isNotEmpty()) {
-                        pubSubClient.connect(
+                        pubSubClient.watch(
+                            pubSubOwner,
                             accessToken = token,
                             userId = uid,
                             channelId = channelId,
@@ -1834,24 +1820,33 @@ class ChatViewModel(
         val s = state.value
         if (s.channelId.isEmpty() || (redemption.channelId.isNotEmpty() && redemption.channelId != s.channelId)) return
         when (val route = rewardRouter.route(redemption)) {
-            is RedemptionRoute.Show -> addMessage(
-                DisplayMessage.RewardRedemptionMsg(
-                    id = "reward_${redemption.id}",
-                    timestamp = redemption.redeemedAtMs,
-                    channel = s.channelLogin,
-                    userId = redemption.userId,
-                    login = redemption.login,
-                    displayName = redemption.displayName,
-                    color = null,
-                    rewardTitle = redemption.rewardTitle.ifBlank { resolveRewardTitle(s.channelLogin, redemption.rewardId).orEmpty() },
-                    cost = redemption.cost,
-                    imageUrl = redemption.imageUrl,
-                    backgroundColor = redemption.backgroundColor
-                )
-            )
+            is RedemptionRoute.Show -> {
+                redemptionBackfill.record(redemption.copy(channelId = s.channelId))
+                addMessage(redemptionMessage(redemption, s.channelLogin))
+            }
             is RedemptionRoute.TitleOnly -> learnRewardTitle(s.channelLogin, route.rewardId, route.title)
             RedemptionRoute.Skip -> Unit
         }
+    }
+
+    private fun redemptionMessage(redemption: RewardRedemption, channelLogin: String) = DisplayMessage.RewardRedemptionMsg(
+        id = RedemptionBackfillController.MESSAGE_PREFIX + redemption.id,
+        timestamp = redemption.redeemedAtMs,
+        channel = channelLogin,
+        userId = redemption.userId,
+        login = redemption.login,
+        displayName = redemption.displayName,
+        color = null,
+        rewardTitle = redemption.rewardTitle.ifBlank { resolveRewardTitle(channelLogin, redemption.rewardId).orEmpty() },
+        cost = redemption.cost,
+        imageUrl = redemption.imageUrl,
+        backgroundColor = redemption.backgroundColor,
+        userInput = redemption.userInput
+    )
+
+    private fun publishBackfilledRedemptions(channelLogin: String, redemptions: List<RewardRedemption>) {
+        rewardRouter.markSeen(redemptions.map { it.id })
+        mergeHistoryMessages(channelLogin, redemptions.map { redemptionMessage(it, channelLogin) })
     }
 
     private fun learnRewardTitle(channelLogin: String, rewardId: String, title: String) {
@@ -1905,6 +1900,7 @@ class ChatViewModel(
         } finally {
             markWarm(channelLogin) { it.copy(history = true) }
         }
+        redemptionBackfill.restoreFromLog(channelLogin)
         backfillQuietChat(channelLogin)
     }
 
@@ -2184,7 +2180,7 @@ class ChatViewModel(
                         val tokens = MessageTokenizer.tokenize(
                             raw,
                             channelEmotes,
-                            personalEmotes = emoteRepository.getCachedPersonalEmotes(msg.userId)
+                            personalEmotes = personalEmotesFor(msg.userId)
                         )
                         put(msg.id, RetokenizedMessage(tokens, badgeRepository.resolveBadges(raw.badges, raw.channelId)))
                     }
@@ -2209,9 +2205,17 @@ class ChatViewModel(
 
     private class RetokenizedMessage(val tokens: List<MessageToken>, val badges: List<Badge>)
 
+    private fun personalEmotesFor(userId: String): List<GenericEmote> {
+        val sevenTv = emoteRepository.getCachedPersonalEmotes(userId)
+        val snapshot = state.value
+        if (userId.isEmpty() || userId != snapshot.currentUserId) return sevenTv
+        val own = snapshot.twitchSubscriberEmotes
+        return if (own.isEmpty()) sevenTv else sevenTv + own
+    }
+
     private fun chatMessageToDisplay(message: ChatMessage): DisplayMessage.PrivMsg {
         val channelEmotes = emoteRepository.getResolvedEmotes(message.channelName)
-        val personalEmotes = emoteRepository.getCachedPersonalEmotes(message.userId)
+        val personalEmotes = personalEmotesFor(message.userId)
         val tokens =
             MessageTokenizer.tokenize(message, channelEmotes, personalEmotes = personalEmotes)
         val resolvedBadges = badgeRepository.resolveBadges(message.badges, message.channelId)
@@ -2244,6 +2248,26 @@ class ChatViewModel(
             sevenTvPaint = cosmetics?.paint,
             sevenTvBadge = cosmetics?.badge
         )
+    }
+
+    private fun DisplayMessage.PrivMsg.withServerEcho(
+        echo: DisplayMessage.PrivMsg,
+        badges: List<Badge>?
+    ): DisplayMessage.PrivMsg {
+        val local = rawMessage
+        val server = echo.rawMessage
+        val merged = when {
+            server == null -> local
+            local == null || server.replyParentMsgId != null || local.replyParentMsgId == null -> server
+            else -> server.copy(
+                replyParentMsgId = local.replyParentMsgId,
+                replyParentUserLogin = local.replyParentUserLogin,
+                replyParentDisplayName = local.replyParentDisplayName,
+                replyParentMsgBody = local.replyParentMsgBody,
+                replyThreadParentMsgId = local.replyThreadParentMsgId
+            )
+        }
+        return copy(badges = badges ?: this.badges, tokens = echo.tokens, rawMessage = merged)
     }
 
     private fun observeMessages() {
@@ -2316,17 +2340,13 @@ class ChatViewModel(
                                 dm is DisplayMessage.PrivMsg && dm.id == incomingId
                             }
                             if (existingIdx != -1) {
-
                                 alreadyExists = true
-                                if (resolvedEchoBadges != null) {
-                                    val existing =
-                                        st.messages[existingIdx] as DisplayMessage.PrivMsg
-                                    val updated = existing.copy(badges = resolvedEchoBadges)
-                                    val newList = st.messages.toMutableList()
-                                    newList[existingIdx] = updated
-                                    return@update st.copy(messages = newList)
-                                }
-                                return@update st
+                                val existing = st.messages[existingIdx] as DisplayMessage.PrivMsg
+                                val updated = existing.withServerEcho(displayMsg, resolvedEchoBadges)
+                                if (updated == existing) return@update st
+                                val newList = st.messages.toMutableList()
+                                newList[existingIdx] = updated
+                                return@update st.copy(messages = newList)
                             }
 
                             val idx = st.messages.indexOfLast { dm ->
@@ -2338,15 +2358,13 @@ class ChatViewModel(
                             if (idx != -1) {
                                 patched = true
                                 val existing = st.messages[idx] as DisplayMessage.PrivMsg
-                                val updated = existing.copy(
-                                    id = incomingId,
-                                    badges = resolvedEchoBadges ?: existing.badges
-                                )
+                                val updated = existing.withServerEcho(displayMsg, resolvedEchoBadges).copy(id = incomingId)
                                 val newList = st.messages.toMutableList()
                                 newList[idx] = updated
                                 st.copy(messages = newList)
                             } else st
                         }
+                        ownEmotes.onOwnEcho(message.emotes.map { it.id })
                         if (alreadyExists) {
                             Napier.d(
                                 "IRC echo for already-known $incomingId, skipping duplicate",
@@ -2566,6 +2584,10 @@ class ChatViewModel(
                                 raids.onRaidUpdate(state.value.channelId, RaidUpdate(RaidPhase.CANCELLED))
                             }
                             auraForNotice(msgIdLower, event.tags)
+                            val viewer = state.value
+                            if (OwnEmotesController.grantsEmotes(msgIdLower, event.tags, viewer.currentUserId, viewer.currentUserLogin)) {
+                                ownEmotes.onEntitlementGranted()
+                            }
                             if ((event.msgId ?: "").equals("raid", ignoreCase = true)) {
                                 val raider = event.tags["msg-param-displayName"]
                                     ?: event.tags["login"] ?: ""
@@ -2860,7 +2882,8 @@ class ChatViewModel(
                                 val s2 = state.value
                                 syncAutoMod(s2.channelId)
                                 if (s2.channelId.isNotEmpty() && s2.currentAccessToken.isNotEmpty() && s2.currentUserId.isNotEmpty()) {
-                                    pubSubClient.connect(
+                                    pubSubClient.watch(
+                                        pubSubOwner,
                                         accessToken = s2.currentAccessToken,
                                         userId = s2.currentUserId,
                                         channelId = s2.channelId,
@@ -3219,7 +3242,7 @@ class ChatViewModel(
             val channelEmotes = emoteRepository.getResolvedEmotes(channelLogin)
             fun refresh(msg: DisplayMessage.PrivMsg): DisplayMessage.PrivMsg {
                 if (msg.userId in userIds && msg.rawMessage != null) {
-                    val personal = emoteRepository.getCachedPersonalEmotes(msg.userId)
+                    val personal = personalEmotesFor(msg.userId)
                     val newTokens = MessageTokenizer.tokenize(
                         msg.rawMessage,
                         channelEmotes,

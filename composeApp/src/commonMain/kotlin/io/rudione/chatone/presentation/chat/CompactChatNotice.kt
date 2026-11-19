@@ -14,7 +14,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -198,24 +200,21 @@ internal fun CompactChatNotice(
                 }
             }
         ) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
                 val author = notice.author
                 if (notice.anonymous || author == null) {
-                    Text(stringResource(Res.string.chat_notice_anonymous), fontSize = fontSize.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                    Text(stringResource(Res.string.chat_notice_anonymous), fontSize = fontSize.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
-                    ChatNickname(
-                        author,
-                        fontSizeSp = fontSize + 1f,
-                        modifier = Modifier.weight(1f, fill = false),
-                        onClick = { onOpenUser(author) }
-                    )
+                    ChatNickname(author, fontSizeSp = fontSize + 1f, onClick = { onOpenUser(author) })
                 }
-                Spacer(Modifier.width(4.dp))
                 if (viewers != null) {
                     GlowCount(groupedNumber(count.toLong()), glow = accent, strength = tier / 8f, fontSizeSp = fontSize)
-                    Spacer(Modifier.width(4.dp))
                 }
-                Text(label, fontSize = fontSize.sp, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, fontSize = fontSize.sp, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (viewers == null) {
                 Spacer(Modifier.width(4.dp))

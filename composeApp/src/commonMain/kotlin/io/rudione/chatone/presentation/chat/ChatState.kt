@@ -1,5 +1,7 @@
 package io.rudione.chatone.presentation.chat
 
+import io.rudione.chatone.presentation.chat.drops.DropNotice
+import io.rudione.chatone.presentation.chat.drops.DropsBadge
 import io.rudione.chatone.presentation.text.UiText
 import io.rudione.chatone.presentation.chat.points.PointsClaim
 import io.rudione.chatone.presentation.chat.points.PointsGain
@@ -86,6 +88,8 @@ data class ChatState(
     val pointsClaim: PointsClaim? = null,
     val pointsClaiming: Boolean = false,
     val pointsGain: PointsGain? = null,
+    val dropsBadge: DropsBadge = DropsBadge(),
+    val dropNotice: DropNotice? = null,
 
     val sentMessageHistory: List<String> = emptyList(),
     val historyIndex: Int = -1,

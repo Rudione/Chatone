@@ -40,6 +40,10 @@ class RewardRedemptionRouter(private val memory: Int = 256) {
         }
     }
 
+    fun markSeen(ids: Collection<String>) {
+        ids.forEach { if (it.isNotBlank()) remember(it) }
+    }
+
     fun reset() = seen.clear()
 
     private fun remember(id: String): Boolean {

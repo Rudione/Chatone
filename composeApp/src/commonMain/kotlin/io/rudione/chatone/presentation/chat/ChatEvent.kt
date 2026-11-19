@@ -108,4 +108,8 @@ sealed class ChatEvent : UiEvent {
     object OnClearUploadedLink : ChatEvent()
 
     data class OnScrollbackPinned(val pinned: Boolean) : ChatEvent()
+
+    object OnDropGiftTapped : ChatEvent()
+    object OnDropPopupDismissed : ChatEvent()
+    data class OnClaimDrop(val dropId: String) : ChatEvent()
 }

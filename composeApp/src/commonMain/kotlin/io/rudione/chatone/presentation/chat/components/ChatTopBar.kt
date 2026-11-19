@@ -1,6 +1,7 @@
 package io.rudione.chatone.presentation.chat.components
 
 
+import io.rudione.chatone.presentation.chat.drops.DropNotice
 import io.rudione.chatone.presentation.chat.points.PointsButton
 import io.rudione.chatone.presentation.chat.points.claimLabel
 import io.rudione.chatone.presentation.chat.points.PointsClaim
@@ -280,8 +281,10 @@ data class TopBarPoints(
     val claim: PointsClaim? = null,
     val claiming: Boolean = false,
     val gain: PointsGain? = null,
+    val drop: DropNotice? = null,
     val onWanted: () -> Unit = {},
-    val onClaim: () -> Unit = {}
+    val onClaim: () -> Unit = {},
+    val onDropTap: () -> Unit = {}
 )
 
 @Composable
@@ -350,7 +353,9 @@ private fun TopBarActions(
                     iconSize = metrics.icon,
                     contentDescription = stringResource(Res.string.main_channel_badges_bits),
                     onOpen = callbacks.onOpenPointsBits,
-                    onClaim = points.onClaim
+                    onClaim = points.onClaim,
+                    drop = points.drop,
+                    onDropTap = points.onDropTap
                 )
             }
         }

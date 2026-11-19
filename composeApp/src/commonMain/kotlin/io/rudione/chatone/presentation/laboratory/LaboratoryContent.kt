@@ -88,6 +88,7 @@ import androidx.compose.foundation.verticalScroll
 import io.rudione.chatone.presentation.components.FitText
 import io.rudione.chatone.presentation.components.rows.SwitchRow
 import io.rudione.chatone.presentation.profile.editor.ProfileEditorEmbedded
+import io.rudione.chatone.presentation.laboratory.badges.LabBadgesPage
 import io.rudione.chatone.presentation.settings.SettingsEvent
 import io.rudione.chatone.presentation.settings.SettingsState
 import io.rudione.chatone.presentation.settings.components.SettingsGroup
@@ -106,13 +107,20 @@ internal fun LaboratoryContent(settings: SettingsState, onEvent: (SettingsEvent)
     val enabled by repository.enabled.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
     LaboratoryPager { selected ->
-        if (selected == 1) {
-            ProfileEditorEmbedded(Modifier.fillMaxSize())
-            return@LaboratoryPager
+        when (selected) {
+            LabTab.PROFILE -> {
+                ProfileEditorEmbedded(Modifier.fillMaxSize())
+                return@LaboratoryPager
+            }
+            LabTab.BADGES -> {
+                LabBadgesPage(Modifier.fillMaxSize())
+                return@LaboratoryPager
+            }
+            else -> Unit
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (selected) {
-                0 -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LabTab.OVERVIEW -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     WatchOverview(records)
                     SettingsGroup(stringResource(Res.string.lab_tracking)) {
                         SwitchRow(

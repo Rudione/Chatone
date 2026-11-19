@@ -84,7 +84,7 @@ internal fun ChatModerationPanelSection(
     channelLogin: String,
     pinnedMacros: List<Macro>,
     onOpenLocalAutomod: () -> Unit,
-    onOpenWorkspace: (ModWorkspace) -> Unit,
+    onOpenWorkspace: (ChatWorkspace) -> Unit,
     onClose: () -> Unit
 ) {
     val workspacesAvailable = state.canModerate && state.channelId.isNotEmpty()
@@ -110,7 +110,7 @@ internal fun ChatModerationPanelSection(
         isBroadcaster = state.isBroadcaster,
         canRaid = state.canControlRaid,
         onOpenUnbanRequests = if (workspacesAvailable) {
-            { onOpenWorkspace(ModWorkspace.UNBAN_REQUESTS) }
+            { onOpenWorkspace(ChatWorkspace.UNBAN_REQUESTS) }
         } else null,
         unbanPendingCount = unbanCount
     )

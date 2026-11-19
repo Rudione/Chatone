@@ -2,6 +2,21 @@ package io.rudione.chatone.di
 
 import io.rudione.chatone.util.system.isDesktopPlatform
 import io.rudione.chatone.data.repository.UploaderPresetsRepository
+import io.rudione.chatone.data.repository.UserEmotesGateway
+import io.rudione.chatone.data.repository.UserEmotesRepository
+import io.rudione.chatone.data.repository.AvailableBadgesGateway
+import io.rudione.chatone.data.repository.AvailableBadgesRepository
+import io.rudione.chatone.data.remote.BadgeTrackerClient
+import io.rudione.chatone.presentation.laboratory.badges.LabBadgesViewModel
+import io.rudione.chatone.data.repository.DropsGateway
+import io.rudione.chatone.data.repository.DropsCatalogGateway
+import io.rudione.chatone.data.repository.DropsCatalogRepository
+import io.rudione.chatone.data.repository.DropsRepository
+import io.rudione.chatone.data.remote.drops.DropsApi
+import io.rudione.chatone.data.remote.drops.DropsCatalogApi
+import io.rudione.chatone.data.remote.stream.WatchBeaconClient
+import io.rudione.chatone.data.repository.RedemptionLogRepository
+import io.rudione.chatone.domain.points.RedemptionLog
 import io.rudione.chatone.data.repository.UploadHistoryRepository
 import io.rudione.chatone.data.repository.WatchHistoryRepository
 import io.rudione.chatone.presentation.profile.editor.ProfileEditorLauncher
@@ -11,6 +26,7 @@ import io.rudione.chatone.presentation.auth.DeviceLoginViewModel
 import io.rudione.chatone.presentation.media.ClipEditorViewModel
 import io.rudione.chatone.presentation.unban.UnbanRequestsViewModel
 import io.rudione.chatone.presentation.rewardqueue.RewardQueueViewModel
+import io.rudione.chatone.presentation.drops.DropsViewModel
 import io.rudione.chatone.data.remote.RewardQueueApi
 import io.rudione.chatone.data.repository.RewardQueueGateway
 import io.rudione.chatone.data.repository.RewardQueueRepository
@@ -181,6 +197,7 @@ import chatone.composeapp.generated.resources.Res
 import io.rudione.chatone.data.repository.ForbiddenWordsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
@@ -199,6 +216,7 @@ import io.rudione.chatone.data.sound.soundsRootDirectory
 import io.rudione.chatone.domain.sound.MentionSoundService
 import io.rudione.chatone.presentation.settings.sound.MentionSoundViewModel
 import io.rudione.chatone.util.media.NotificationSoundPlayer
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
@@ -266,12 +284,15 @@ val networkModule = module {
 
     single {
         val moderationAuth: ModerationAuthStore = get()
+        val scope: CoroutineScope = get(IoScopeQualifier)
         TwitchPubSubClient(
             httpClient = get(),
-            scope = get(IoScopeQualifier),
+            scope = scope,
             channelEventsToken = moderationAuth::resolveToken,
             networkMonitor = get()
-        )
+        ).also { client ->
+            scope.launch { moderationAuth.identity.drop(1).collect { client.refreshTokens() } }
+        }
     }
     single {
         TwitchEventSubClient(
@@ -285,6 +306,12 @@ val networkModule = module {
     single { AutoModHub(socket = get(), apiClient = get(), sessions = get(), scope = get(IoScopeQualifier)) }
     single { UnbanRequestsApi(httpClient = get(), clientId = AppConfig.TWITCH_CLIENT_ID, gql = get()) }
     single { RewardQueueApi(gql = get()) }
+    single { DropsApi(gql = get()) }
+    single<DropsGateway> { DropsRepository(api = get(), sessions = get(), pubSub = get(), scope = get(IoScopeQualifier)) }
+    single { DropsCatalogApi(gql = get()) }
+    single<DropsCatalogGateway> {
+        DropsCatalogRepository(api = get(), claims = get(), sessions = get(), pubSub = get(), scope = get(IoScopeQualifier))
+    }
     single<RewardQueueGateway> {
         RewardQueueRepository(api = get(), pubSub = get(), sessions = get(), scope = get(IoScopeQualifier))
     }
@@ -332,6 +359,8 @@ val networkModule = module {
     single { TwitchChatterFameClient(httpClient = get()) }
     single { RolesTvClient(httpClient = get()) }
     single { BadgeHqClient(httpClient = get()) }
+    single { BadgeTrackerClient(httpClient = get()) }
+    single<AvailableBadgesGateway> { AvailableBadgesRepository(tracker = get(), badgeHq = get(), sessions = get()) }
     single { CommunityBadgeClient(httpClient = get()) }
     single { ProfileBadgeRepository(badgeHq = get(), community = get()) }
     single { MentionRepository(get()) }
@@ -684,6 +713,8 @@ val settingsModule = module {
     single<MentionReadStore> { MentionReadRepository(settings = get()) }
     single { RecentChannelsRepository(settings = get()) }
     single { LiveStreamsBoard() }
+    single<UserEmotesGateway> { UserEmotesRepository(apiClient = get()) }
+    single<RedemptionLog> { RedemptionLogRepository(settings = get()) }
     single { SettingsNavigator() }
     single { ScreenChatController(settings = get()) }
 }
@@ -719,7 +750,11 @@ val viewModelModule = module {
             channelBanGateway = get(),
             channelUnbanGateway = get(),
             autoModHub = get(),
-            liveStreamsBoard = get()
+            liveStreamsBoard = get(),
+            userEmotesGateway = get(),
+            redemptionLog = get(),
+            rewardQueue = get(),
+            dropsGateway = get()
         )
     }
     viewModel { SettingsViewModel(get(), get(), get()) }
@@ -740,8 +775,12 @@ val viewModelModule = module {
         )
     }
     viewModel { DeviceLoginViewModel(controller = get()) }
+    viewModel { LabBadgesViewModel(gateway = get()) }
     viewModel { (channelId: String, channelLogin: String) ->
         RewardQueueViewModel(channelId = channelId, channelLogin = channelLogin, gateway = get())
+    }
+    viewModel { (channelId: String, channelLogin: String) ->
+        DropsViewModel(channelId = channelId, channelLogin = channelLogin, gateway = get(), catalog = get())
     }
     viewModel { (channelId: String, channelLogin: String) ->
         UnbanRequestsViewModel(
@@ -787,10 +826,11 @@ val streamModule = module {
     single<StreamManifestSource> { get<TwitchPlaybackClient>() }
     single<StreamAdBreakSource> { TwitchAdBreakResolver(client = get()) }
     single { TwitchWatchClient(httpClient = get(), transport = get()) }
+    single { WatchBeaconClient(httpClient = get(), transport = get()) }
     single { WatchStreakRepository(client = get(), sessions = get()) }
     single<WatchStreakSource> { get<WatchStreakRepository>() }
     single<WatchActivitySink> {
-        MinuteWatchedReporter(client = get(), sessions = get(), streaks = get(), scope = get(IoScopeQualifier))
+        MinuteWatchedReporter(client = get(), beacons = get(), sessions = get(), streaks = get(), scope = get(IoScopeQualifier))
     }
     viewModel {
         StreamPlayerViewModel(

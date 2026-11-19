@@ -165,6 +165,10 @@ sealed class IrcEvent {
 
     data class RedemptionResolved(val channelId: String, val redemptionId: String) : IrcEvent()
 
+    data class DropProgressed(val dropId: String, val channelId: String, val watchedMinutes: Int, val requiredMinutes: Int) : IrcEvent()
+
+    data class DropClaimable(val dropId: String, val channelId: String, val instanceId: String) : IrcEvent()
+
     data class PollUpdated(
         val channelId: String,
         val poll: PollData?

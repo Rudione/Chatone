@@ -165,7 +165,7 @@ internal fun NoticeHeader(icon: ImageVector, text: String, color: Color, modifie
             style = MaterialTheme.typography.labelMedium,
             color = color,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -286,6 +286,7 @@ internal fun ModerationMsgItem(
             message.moderatorLogin?.takeIf { it.isNotBlank() }?.let { mod ->
                 Text(
                     stringResource(Res.string.mod_row_by, mod),
+                    modifier = Modifier.widthIn(max = ModeratorTagMaxWidth),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = rowFontSize * 0.9f,
                         lineHeight = rowLineHeight
@@ -326,38 +327,44 @@ private fun RowScope.ModerationTargetContent(
     onUsernameClick: ((String) -> Unit)?
 ) {
     val targetUser = message.targetUser
-    if (targetUser != null && message.action != DisplayMessage.ModerationMsg.ModerationAction.CLEAR) {
+    FlowRow(
+        Modifier.weight(1f, fill = false),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) {
+        if (targetUser != null && message.action != DisplayMessage.ModerationMsg.ModerationAction.CLEAR) {
+            Text(
+                targetUser,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = fontSize,
+                    lineHeight = lineHeight
+                ),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (onUsernameClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onUsernameClick(targetUser) }
+                } else Modifier
+            )
+        }
         Text(
-            targetUser,
+            predicate,
             style = MaterialTheme.typography.bodySmall.copy(
                 fontSize = fontSize,
                 lineHeight = lineHeight
             ),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = if (onUsernameClick != null) {
-                Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onUsernameClick(targetUser) }
-            } else Modifier
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.66f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.width(6.dp))
     }
-    Text(
-        predicate,
-        style = MaterialTheme.typography.bodySmall.copy(
-            fontSize = fontSize,
-            lineHeight = lineHeight
-        ),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.66f),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f, fill = false)
-    )
 }
+
+private val ModeratorTagMaxWidth = 128.dp
 
 @Composable
 private fun RowScope.AutoModResolutionContent(

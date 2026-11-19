@@ -1,15 +1,17 @@
 package io.rudione.chatone.presentation.chat
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,51 +100,20 @@ internal fun StreakChatNotice(
         },
         footer = footer
     ) {
-        StreakSentenceRow(Modifier.weight(1f)) {
+        FlowRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
             val author = notice.author
             if (author == null) {
                 Text(stringResource(Res.string.chat_notice_anonymous), fontSize = fontSize.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
                 ChatNickname(author, fontSizeSp = fontSize + 1f, onClick = { onOpenUser(author) })
             }
-            Text(before, fontSize = fontSize.sp, color = scheme.onSurfaceVariant, maxLines = 1)
+            if (before.isNotEmpty()) Text(before, fontSize = fontSize.sp, color = scheme.onSurfaceVariant)
             GlowCount(groupedNumber(streak.toLong()), glow = numberGlow, strength = 0.3f + 0.14f * level, fontSizeSp = fontSize)
-            Text(after, fontSize = fontSize.sp, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun StreakSentenceRow(modifier: Modifier, content: @Composable () -> Unit) {
-    Layout(content, modifier) { measurables, constraints ->
-        val (nick, before, count, after) = measurables
-        val gap = 3.dp.roundToPx()
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val beforeP = before.measure(loose)
-        val countP = count.measure(loose)
-        val lineHeight = maxOf(beforeP.height, countP.height)
-        val nickWant = nick.maxIntrinsicWidth(lineHeight)
-        val afterWant = after.maxIntrinsicWidth(lineHeight)
-        val gaps = gap * (1 + (if (beforeP.width > 0) 1 else 0) + (if (afterWant > 0) 1 else 0))
-        val rest = if (constraints.hasBoundedWidth) {
-            (constraints.maxWidth - beforeP.width - countP.width - gaps).coerceAtLeast(0)
-        } else nickWant + afterWant
-        val nickWidth = if (nickWant + afterWant <= rest) nickWant
-        else minOf(nickWant, maxOf((rest * 0.45f).toInt(), rest - afterWant))
-        val nickP = nick.measure(loose.copy(maxWidth = nickWidth))
-        val afterP = after.measure(loose.copy(maxWidth = (rest - nickP.width).coerceAtLeast(0)))
-        val parts = listOf(nickP, beforeP, countP, afterP)
-        val height = parts.maxOf { it.height }
-        val used = parts.sumOf { it.width } + gaps
-        val width = if (constraints.hasBoundedWidth) used.coerceIn(constraints.minWidth, constraints.maxWidth) else used
-        layout(width, height) {
-            var x = 0
-            parts.forEach { part ->
-                if (part.width > 0) {
-                    part.placeRelative(x, (height - part.height) / 2)
-                    x += part.width + gap
-                }
-            }
+            if (after.isNotEmpty()) Text(after, fontSize = fontSize.sp, color = scheme.onSurfaceVariant)
         }
     }
 }

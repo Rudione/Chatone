@@ -29,6 +29,7 @@ import io.rudione.chatone.presentation.chat.components.PinnedMessageBar
 import io.rudione.chatone.presentation.chat.components.RaidBanner
 import io.rudione.chatone.presentation.components.DockHost
 import io.rudione.chatone.presentation.components.insetBottom
+import io.rudione.chatone.presentation.chat.drops.DropRewardPopupHost
 import kotlin.time.Instant
 import io.rudione.chatone.presentation.chat.components.EventBannerItem
 import io.rudione.chatone.presentation.chat.components.PollBanner
@@ -247,6 +248,13 @@ internal fun BoxScope.ChatEventOverlaysSection(
             )
         }
     }
+
+    DropRewardPopupHost(
+        notice = state.dropNotice,
+        bottomInsetPx = bottomInsetPx,
+        onClaim = { dropId -> viewModel.sendEvent(ChatEvent.OnClaimDrop(dropId)) },
+        onDismiss = { viewModel.sendEvent(ChatEvent.OnDropPopupDismissed) }
+    )
 
     if (state.showPointsBitsPanel && dockHost == null) {
         ChatSpillRequest(key = "points")

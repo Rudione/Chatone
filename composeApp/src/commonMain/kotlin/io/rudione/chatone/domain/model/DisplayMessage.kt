@@ -88,7 +88,8 @@ sealed class DisplayMessage {
         val rewardTitle: String,
         val cost: Long,
         val imageUrl: String? = null,
-        val backgroundColor: Long? = null
+        val backgroundColor: Long? = null,
+        val userInput: String? = null
     ) : DisplayMessage()
 
     data class NotableChatterMsg(

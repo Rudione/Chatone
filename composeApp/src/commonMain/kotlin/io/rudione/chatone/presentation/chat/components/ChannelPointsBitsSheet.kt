@@ -82,7 +82,6 @@ import io.rudione.chatone.icons.lucide.X
 import io.rudione.chatone.presentation.components.ChatoneTextField
 import io.rudione.chatone.presentation.components.FitText
 import io.rudione.chatone.presentation.components.expressive.SwipeDismissSheet
-import io.rudione.chatone.presentation.points.WatchStreakCard
 import io.rudione.chatone.presentation.settings.SettingsState
 import io.rudione.chatone.util.format.groupedNumber
 import io.rudione.chatone.util.icons.TwitchBitsIcon
@@ -310,10 +309,7 @@ private fun ColumnScope.PointsSheetBody(
     val pointsBitsTwitchOnlyRewardsText = stringResource(Res.string.points_bits_twitch_only_rewards)
     val pointsBitsUnavailableRewardsText = stringResource(Res.string.points_bits_unavailable_rewards)
     SheetHeader(balance, pointsIconUrl, bitsCount, onClose)
-    PointsSheetExtrasBlock(extras)
-    if (streak != null) {
-        WatchStreakCard(streak, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-    }
+    PointsSheetExtrasBlock(extras, streak)
     when {
         isLoading -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(modifier = Modifier.size(28.dp))
