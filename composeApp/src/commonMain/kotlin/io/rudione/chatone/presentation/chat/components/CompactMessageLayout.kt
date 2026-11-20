@@ -158,13 +158,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
@@ -178,13 +174,14 @@ import io.rudione.chatone.domain.model.MentionEntry
 import io.rudione.chatone.domain.model.ModActionButton
 import io.rudione.chatone.presentation.chat.components.BadgeVisual
 import io.rudione.chatone.presentation.chat.components.ChannelHeaderBlock
+import io.rudione.chatone.presentation.chat.components.LinkHoverAnchor
+import io.rudione.chatone.presentation.chat.components.rememberLinkHover
+import io.rudione.chatone.presentation.chat.components.urlAt
 import io.rudione.chatone.presentation.chat.components.ChatTopBar
 import io.rudione.chatone.presentation.chat.components.BadgeIcon
 import io.rudione.chatone.presentation.chat.components.roomModeLabels
 import io.rudione.chatone.presentation.chat.rendering.MessageTranslationLine
 import io.rudione.chatone.presentation.chat.rendering.rawTokenText
-import io.rudione.chatone.presentation.chat.components.rememberLinkHoverPreview
-import io.rudione.chatone.presentation.chat.components.LinkHoverPopup
 import io.rudione.chatone.presentation.chat.components.ModActionConfirmDialog
 import io.rudione.chatone.presentation.chat.components.PendingModAction
 import io.rudione.chatone.presentation.chat.components.ChatSearchBar
@@ -729,8 +726,7 @@ internal fun CompactMessageContentWithIndent(
     val uriHandler = LocalUriHandler.current
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     val inlineSettings = LocalChatMediaSettings.current
-    var hoveredUrl by remember { mutableStateOf<String?>(null) }
-    var hoverOffset by remember { mutableStateOf(IntOffset.Zero) }
+    val linkHover = rememberLinkHover()
 
     Box(modifier = Modifier.fillMaxWidth()) {
         val density = LocalDensity.current
@@ -822,7 +818,8 @@ internal fun CompactMessageContentWithIndent(
                     .then(
                         if (!isDesktopPlatform) Modifier else Modifier.pointerInput(
                             message.id,
-                            annotatedString
+                            annotatedString,
+                            linkHover
                         ) {
                             awaitPointerEventScope {
                                 while (true) {
@@ -831,19 +828,15 @@ internal fun CompactMessageContentWithIndent(
                                     when (event.type) {
                                         PointerEventType.Move, PointerEventType.Enter -> {
                                             textLayoutResult?.let { layout ->
-                                                val charOffset = layout.getOffsetForPosition(pos)
-                                                val urlAnn = annotatedString.getStringAnnotations(
-                                                    "url",
-                                                    charOffset,
-                                                    charOffset
-                                                ).firstOrNull()
-                                                hoveredUrl = urlAnn?.item
-                                                hoverOffset =
+                                                linkHover.hover(
+                                                    layout.urlAt(annotatedString, pos),
                                                     IntOffset(pos.x.toInt(), pos.y.toInt())
+                                                )
                                             }
                                         }
 
-                                        PointerEventType.Exit -> hoveredUrl = null
+                                        PointerEventType.Exit -> linkHover.leave()
+                                        PointerEventType.Scroll, PointerEventType.Press -> linkHover.dismiss()
                                         else -> {}
                                     }
                                     if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed &&
@@ -891,34 +884,7 @@ internal fun CompactMessageContentWithIndent(
             )
         }
         if (isDesktopPlatform) ChatSelectionContainer(content = messageText) else messageText()
-        val hoverPreview = rememberLinkHoverPreview(hoveredUrl, hoverOffset)
-        hoverPreview.url?.let { url ->
-            PortalPopup(
-                popupPositionProvider = object : PopupPositionProvider {
-                    override fun calculatePosition(
-                        anchorBounds: IntRect,
-                        windowSize: IntSize,
-                        layoutDirection: LayoutDirection,
-                        popupContentSize: IntSize
-                    ): IntOffset {
-                        val x = anchorBounds.left + hoverPreview.offset.x + 16
-                        val yBelow = anchorBounds.top + hoverPreview.offset.y + 24
-                        val yAbove = anchorBounds.top + hoverPreview.offset.y - popupContentSize.height - 8
-                        val finalY =
-                            if (yBelow + popupContentSize.height > windowSize.height) yAbove else yBelow
-                        val finalX =
-                            if (x + popupContentSize.width > windowSize.width) windowSize.width - popupContentSize.width - 8 else x
-                        return IntOffset(finalX, finalY)
-                    }
-                },
-                properties = PopupProperties(
-                    focusable = false,
-                    dismissOnBackPress = false,
-                    dismissOnClickOutside = false,
-                    clippingEnabled = false
-                )
-            ) { LinkHoverPopup(url = url, onHoverChanged = { hoverPreview.popupHovered = it }) }
-        }
+        LinkHoverAnchor(linkHover)
         if (showContextMenu) {
             PortalPopup(
                 alignment = Alignment.TopStart,

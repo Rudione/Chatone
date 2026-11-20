@@ -1893,6 +1893,7 @@ class ChatViewModel(
 
     private val historyLoadsInFlight = mutableSetOf<String>()
     private val historyUnavailableChannels = mutableSetOf<String>()
+    private val historyNoticeShown = mutableSetOf<String>()
 
     private suspend fun loadRecentMessages(channelLogin: String) {
         try {
@@ -1920,11 +1921,14 @@ class ChatViewModel(
             if (key in historyUnavailableChannels) return
 
             var recent: RecentMessagesResult.Success? = null
+            val attempts = mutableListOf<RecentMessagesResult>()
             val retryDelays = listOf(0L, 800L, 2_000L, 5_000L, 12_000L)
             for (delayMs in retryDelays) {
                 if (delayMs > 0) delay(delayMs.milliseconds)
                 if (state.value.channelLogin != channelLogin) return
-                when (val result = recentMessagesClient.getRecentMessages(channelLogin, limit = maxMessages)) {
+                val result = recentMessagesClient.getRecentMessages(channelLogin, limit = maxMessages)
+                attempts += result
+                when (result) {
                     is RecentMessagesResult.Success -> {
                         recent = result
                     }
@@ -1938,17 +1942,7 @@ class ChatViewModel(
                 if (recent != null) break
             }
             if (recent == null) {
-                if (!loadedAnything && state.value.channelLogin == channelLogin) {
-                    addMessage(
-                        DisplayMessage.SystemMsg(
-                            id = uniqueId("history_fail"),
-                            timestamp = Clock.System.now().toEpochMilliseconds(),
-                            channel = "#$channelLogin",
-                            text = getString(Res.string.chat_vm_history_failed),
-                            type = DisplayMessage.SystemMsg.SystemType.NOTICE
-                        )
-                    )
-                }
+                if (!loadedAnything) noteHistoryUnavailable(channelLogin, attempts)
                 return
             }
             mergeHistoryResult(channelLogin, recent)
@@ -1959,6 +1953,23 @@ class ChatViewModel(
         } finally {
             historyLoadsInFlight.remove(key)
         }
+    }
+
+    private suspend fun noteHistoryUnavailable(channelLogin: String, attempts: List<RecentMessagesResult>) {
+        val key = channelLogin.lowercase()
+        val current = state.value
+        if (current.channelLogin != channelLogin) return
+        if (!ChatHistoryNotice.shouldShow(attempts, current.messages, key in historyNoticeShown)) return
+        historyNoticeShown += key
+        addMessage(
+            DisplayMessage.SystemMsg(
+                id = uniqueId("history_fail"),
+                timestamp = Clock.System.now().toEpochMilliseconds(),
+                channel = "#$channelLogin",
+                text = getString(Res.string.chat_vm_history_failed),
+                type = DisplayMessage.SystemMsg.SystemType.NOTICE
+            )
+        )
     }
 
     private suspend fun mergeHistoryResult(channelLogin: String, history: RecentMessagesResult.Success) {

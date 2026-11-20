@@ -10,6 +10,7 @@ import io.rudione.chatone.domain.model.ChatMessage
 import io.rudione.chatone.domain.model.IrcEvent
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.coroutines.cancellation.CancellationException
 
 @Serializable
 data class RecentMessagesResponse(
@@ -74,6 +75,8 @@ class RecentMessagesClient(
             }
 
             IrcHistoryParser.parse(response.messages)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Napier.w("Failed to get recent messages for $channelName: ${e.message}", tag = TAG)
             RecentMessagesResult.Failed

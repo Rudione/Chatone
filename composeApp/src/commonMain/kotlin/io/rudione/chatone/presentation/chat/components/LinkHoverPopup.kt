@@ -17,17 +17,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,58 +37,28 @@ import androidx.compose.ui.unit.dp
 import io.ktor.client.HttpClient
 import io.rudione.chatone.di.UntrustedContentClientQualifier
 import io.rudione.chatone.presentation.components.LiquidGlassSurface
+import io.rudione.chatone.presentation.components.LocalImagePreviewController
 import io.rudione.chatone.presentation.theme.luminance
 import io.rudione.chatone.util.media.LinkPreview
 import io.rudione.chatone.util.media.LinkPreviewCache
-import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
-import kotlin.time.Duration.Companion.milliseconds
 import io.rudione.chatone.icons.lucide.Link
 import io.rudione.chatone.icons.lucide.Lucide
 import io.rudione.chatone.icons.lucide.Play
 import io.rudione.chatone.icons.lucide.Volume2
 import io.ktor.http.Url
 
-@Stable
-internal class LinkHoverPreviewState {
-    var url by mutableStateOf<String?>(null)
-    var offset by mutableStateOf(IntOffset.Zero)
-    var popupHovered by mutableStateOf(false)
-}
-
 @Composable
-internal fun rememberLinkHoverPreview(url: String?, offset: IntOffset): LinkHoverPreviewState {
-    val state = remember { LinkHoverPreviewState() }
-    SideEffect {
-        if (url != null) {
-            state.url = url
-            state.offset = offset
-        }
-    }
-    LaunchedEffect(url, state.popupHovered) {
-        if (url == null && !state.popupHovered) {
-            delay(350)
-            state.url = null
-        }
-    }
-    return state
-}
-
-@Composable
-fun LinkHoverPopup(url: String, onHoverChanged: (Boolean) -> Unit = {}) {
-    val hoverChanged by rememberUpdatedState(onHoverChanged)
+internal fun LinkHoverPopup(url: String, onPointerArrived: () -> Unit) {
+    val pointerArrived by rememberUpdatedState(onPointerArrived)
     val httpClient: HttpClient = koinInject(UntrustedContentClientQualifier)
     var preview by remember(url) { mutableStateOf(LinkPreviewCache.cached(url)) }
 
     LaunchedEffect(url) {
-        if (preview == null) {
-            delay(250.milliseconds)
-            preview = LinkPreviewCache.fetch(httpClient, url)
-        }
+        if (preview == null) preview = LinkPreviewCache.fetch(httpClient, url)
     }
 
     val displayUrl = if (url.length > 60) url.take(57) + "…" else url
-    val p = preview
 
     val baseColor = MaterialTheme.colorScheme.surface
     val isDark = baseColor.luminance() < 0.5f
@@ -107,132 +74,143 @@ fun LinkHoverPopup(url: String, onHoverChanged: (Boolean) -> Unit = {}) {
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
-                        when (awaitPointerEvent().type) {
-                            PointerEventType.Enter -> hoverChanged(true)
-                            PointerEventType.Exit -> hoverChanged(false)
-                        }
+                        awaitPointerEvent()
+                        pointerArrived()
                     }
                 }
             }
     ) {
-        when {
+        CompositionLocalProvider(LocalImagePreviewController provides null) {
+            LinkPreviewBody(url, preview, displayUrl, textColor, textSecondary, textTertiary)
+        }
+    }
+}
 
-            p == null || p.isEmpty -> {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        Lucide.Link,
-                        contentDescription = null,
-                        tint = textColor.copy(alpha = 0.6f),
-                        modifier = Modifier.size(12.dp)
+@Composable
+private fun LinkPreviewBody(
+    url: String,
+    p: LinkPreview?,
+    displayUrl: String,
+    textColor: Color,
+    textSecondary: Color,
+    textTertiary: Color
+) {
+    when {
+        p == null || p.isEmpty -> {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Lucide.Link,
+                    contentDescription = null,
+                    tint = textColor.copy(alpha = 0.6f),
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(displayUrl, style = MaterialTheme.typography.labelSmall, color = textColor, maxLines = 1)
+            }
+        }
+
+        p.mediaType == LinkPreview.MediaType.AUDIO -> {
+            MediaFileCard(
+                icon = Lucide.Volume2,
+                iconTint = Color(0xFF43A047),
+                typeLine = buildString {
+                    append("Audio")
+                    if (!p.fileExtension.isNullOrBlank()) append(" (${p.fileExtension!!.uppercase()})")
+                },
+                fileName = p.title ?: displayUrl,
+                fileSize = p.fileSize,
+                textColor = textColor,
+                textSecondary = textSecondary
+            )
+        }
+
+        p.mediaType == LinkPreview.MediaType.VIDEO -> {
+            MediaFileCard(
+                icon = Lucide.Play,
+                iconTint = Color(0xFF1E88E5),
+                typeLine = buildString {
+                    append("Video")
+                    if (!p.fileExtension.isNullOrBlank()) append(" (${p.fileExtension!!.uppercase()})")
+                },
+                fileName = p.title ?: displayUrl,
+                fileSize = p.fileSize,
+                textColor = textColor,
+                textSecondary = textSecondary
+            )
+        }
+
+        p.isImage -> {
+            ExpandableImagePreview(
+                imageUrl = p.imageUrl ?: url,
+                description = p.title ?: displayUrl,
+                contentScale = ContentScale.Fit,
+                imageModifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .heightIn(max = 220.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+        }
+
+        else -> {
+            Column(
+                modifier = Modifier.padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                if (!p.imageUrl.isNullOrBlank()) {
+                    ExpandableImagePreview(
+                        imageUrl = p.imageUrl,
+                        description = p.title ?: displayUrl,
+                        contentScale = ContentScale.Crop,
+                        imageModifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp)
+                            .clip(RoundedCornerShape(7.dp))
                     )
-                    Text(displayUrl, style = MaterialTheme.typography.labelSmall, color = textColor, maxLines = 1)
                 }
-            }
-
-            p.mediaType == LinkPreview.MediaType.AUDIO -> {
-                MediaFileCard(
-                    icon = Lucide.Volume2,
-                    iconTint = Color(0xFF43A047),
-                    typeLine = buildString {
-                        append("Audio")
-                        if (!p.fileExtension.isNullOrBlank()) append(" (${p.fileExtension!!.uppercase()})")
-                    },
-                    fileName = p.title ?: displayUrl,
-                    fileSize = p.fileSize,
-                    textColor = textColor,
-                    textSecondary = textSecondary
-                )
-            }
-
-            p.mediaType == LinkPreview.MediaType.VIDEO -> {
-                MediaFileCard(
-                    icon = Lucide.Play,
-                    iconTint = Color(0xFF1E88E5),
-                    typeLine = buildString {
-                        append("Video")
-                        if (!p.fileExtension.isNullOrBlank()) append(" (${p.fileExtension!!.uppercase()})")
-                    },
-                    fileName = p.title ?: displayUrl,
-                    fileSize = p.fileSize,
-                    textColor = textColor,
-                    textSecondary = textSecondary
-                )
-            }
-
-            p.isImage -> {
-                ExpandableImagePreview(
-                    imageUrl = p.imageUrl ?: url,
-                    description = p.title ?: displayUrl,
-                    contentScale = ContentScale.Fit,
-                    imageModifier = Modifier
-                        .widthIn(max = 320.dp)
-                        .heightIn(max = 220.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                )
-            }
-
-            else -> {
-                Column(
-                    modifier = Modifier.padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    if (!p.imageUrl.isNullOrBlank()) {
-                        ExpandableImagePreview(
-                            imageUrl = p.imageUrl,
-                            description = p.title ?: displayUrl,
-                            contentScale = ContentScale.Crop,
-                            imageModifier = Modifier
-                                .fillMaxWidth()
-                                .height(120.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                        )
-                    }
-                    if (!p.title.isNullOrBlank()) {
-                        Text(
-                            p.title,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textColor,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (p.isYouTube) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (!p.channelName.isNullOrBlank()) {
-                                Text(p.channelName, style = MaterialTheme.typography.labelSmall, color = textSecondary, maxLines = 1)
-                            }
-                            if (!p.duration.isNullOrBlank()) {
-                                Surface(
-                                    color = Color.Black.copy(alpha = 0.5f),
-                                    shape = RoundedCornerShape(3.dp)
-                                ) {
-                                    Text(
-                                        p.duration,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                    )
-                                }
+                if (!p.title.isNullOrBlank()) {
+                    Text(
+                        p.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (p.isYouTube) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (!p.channelName.isNullOrBlank()) {
+                            Text(p.channelName, style = MaterialTheme.typography.labelSmall, color = textSecondary, maxLines = 1)
+                        }
+                        if (!p.duration.isNullOrBlank()) {
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(3.dp)
+                            ) {
+                                Text(
+                                    p.duration,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
                             }
                         }
                     }
-
-                    val host = runCatching { Url(url).host }.getOrNull() ?: displayUrl
-                    Text(
-                        p.siteName?.takeIf { it.isNotBlank() } ?: host,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = textTertiary,
-                        maxLines = 1
-                    )
                 }
+
+                val host = runCatching { Url(url).host }.getOrNull() ?: displayUrl
+                Text(
+                    p.siteName?.takeIf { it.isNotBlank() } ?: host,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = textTertiary,
+                    maxLines = 1
+                )
             }
         }
     }

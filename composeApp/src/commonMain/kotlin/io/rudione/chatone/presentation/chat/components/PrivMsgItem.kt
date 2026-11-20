@@ -166,14 +166,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import io.ktor.client.HttpClient
@@ -189,6 +185,9 @@ import io.rudione.chatone.domain.model.Macro
 import io.rudione.chatone.domain.model.MentionEntry
 import io.rudione.chatone.domain.model.ModActionButton
 import io.rudione.chatone.presentation.chat.components.ChannelHeaderBlock
+import io.rudione.chatone.presentation.chat.components.LinkHoverAnchor
+import io.rudione.chatone.presentation.chat.components.rememberLinkHover
+import io.rudione.chatone.presentation.chat.components.urlAt
 import io.rudione.chatone.domain.moderation.ModSliderAction
 import io.rudione.chatone.presentation.chat.modslider.ModSliderBinding
 import io.rudione.chatone.presentation.chat.modslider.ModSliderGrabZone
@@ -203,8 +202,6 @@ import io.rudione.chatone.presentation.chat.components.roomModeLabels
 import io.rudione.chatone.presentation.chat.rendering.MessageTranslationLine
 import io.rudione.chatone.presentation.chat.rendering.rawTokenText
 import io.rudione.chatone.presentation.chat.components.ExpandableImagePreview
-import io.rudione.chatone.presentation.chat.components.rememberLinkHoverPreview
-import io.rudione.chatone.presentation.chat.components.LinkHoverPopup
 import io.rudione.chatone.presentation.chat.components.ModActionConfirmDialog
 import io.rudione.chatone.presentation.chat.components.PendingModAction
 import io.rudione.chatone.presentation.chat.components.ChatSearchBar
@@ -975,9 +972,8 @@ fun PrivMsgItem(
                     )
                 }
 
-                var hoveredUrl by remember { mutableStateOf<String?>(null) }
+                val linkHover = rememberLinkHover()
                 var hoveredEmote by remember { mutableStateOf<GenericEmote?>(null) }
-                var hoverOffset by remember { mutableStateOf(IntOffset.Zero) }
 
                 nickname.paint?.let { paint ->
                     registerPaintedNick(
@@ -1117,7 +1113,8 @@ fun PrivMsgItem(
                                     if (!isDesktopPlatform) Modifier else Modifier.pointerInput(
                                         message.id,
                                         annotatedString,
-                                        emoteKeyMap
+                                        emoteKeyMap,
+                                        linkHover
                                     ) {
                                         awaitPointerEventScope {
                                             while (true) {
@@ -1133,13 +1130,10 @@ fun PrivMsgItem(
                                                             val charOffset =
                                                                 layout.getOffsetForPosition(pos)
 
-                                                            val urlAnn =
-                                                                annotatedString.getStringAnnotations(
-                                                                    "url",
-                                                                    charOffset,
-                                                                    charOffset
-                                                                ).firstOrNull()
-                                                            hoveredUrl = urlAnn?.item
+                                                            linkHover.hover(
+                                                                layout.urlAt(annotatedString, pos),
+                                                                IntOffset(pos.x.toInt(), pos.y.toInt())
+                                                            )
 
                                                             val inlineAnn =
                                                                 annotatedString.getStringAnnotations(
@@ -1166,21 +1160,19 @@ fun PrivMsgItem(
                                                             }
                                                             if (newHoveredEmote != hoveredEmote) hoveredEmote =
                                                                 newHoveredEmote
-                                                            hoverOffset =
-                                                                IntOffset(
-                                                                    pos.x.toInt(),
-                                                                    pos.y.toInt()
-                                                                )
                                                         }
                                                     }
 
                                                     PointerEventType.Exit -> {
-                                                        hoveredUrl = null
+                                                        linkHover.leave()
                                                         if (hoveredEmote != null) hoveredEmote =
                                                             null
                                                     }
 
+                                                    PointerEventType.Scroll -> linkHover.dismiss()
+
                                                     PointerEventType.Press -> {
+                                                        linkHover.dismiss()
                                                         if (event.buttons.isSecondaryPressed && event.changes.none { it.isConsumed }) {
                                                             textLayoutResult?.let { layout ->
                                                                 val charOffset =
@@ -1279,37 +1271,7 @@ fun PrivMsgItem(
                     }
                     if (isDesktopPlatform) ChatSelectionContainer(content = messageText) else messageText()
 
-                    val hoverPreview = rememberLinkHoverPreview(hoveredUrl, hoverOffset)
-                    hoverPreview.url?.let { url ->
-                        PortalPopup(
-                            popupPositionProvider = object : PopupPositionProvider {
-                                override fun calculatePosition(
-                                    anchorBounds: IntRect,
-                                    windowSize: IntSize,
-                                    layoutDirection: LayoutDirection,
-                                    popupContentSize: IntSize
-                                ): IntOffset {
-                                    val x = anchorBounds.left + hoverPreview.offset.x + 16
-                                    val yBelow = anchorBounds.top + hoverPreview.offset.y + 24
-                                    val yAbove =
-                                        anchorBounds.top + hoverPreview.offset.y - popupContentSize.height - 8
-                                    val finalY =
-                                        if (yBelow + popupContentSize.height > windowSize.height) yAbove else yBelow
-                                    val finalX =
-                                        if (x + popupContentSize.width > windowSize.width) windowSize.width - popupContentSize.width - 8 else x
-                                    return IntOffset(finalX, finalY)
-                                }
-                            },
-                            properties = PopupProperties(
-                                focusable = false,
-                                dismissOnBackPress = false,
-                                dismissOnClickOutside = false,
-                                clippingEnabled = false
-                            )
-                        ) {
-                            LinkHoverPopup(url = url, onHoverChanged = { hoverPreview.popupHovered = it })
-                        }
-                    }
+                    LinkHoverAnchor(linkHover)
                 }
 
                 if (showContextMenu) {
