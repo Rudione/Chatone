@@ -8,6 +8,8 @@ import io.rudione.chatone.domain.model.ChatSubscription
 import io.rudione.chatone.domain.model.IrcEvent
 
 internal object ChatNoticeParser {
+    const val PLAIN_PLAN = "plain"
+
     fun parse(event: IrcEvent.UserNotice, timestamp: Long): ChatNoticeDetails {
         val tags = event.tags
         val type = event.msgId.orEmpty().lowercase()
@@ -60,6 +62,7 @@ internal object ChatNoticeParser {
         "prime" -> ChatSubTier.Prime
         "2000" -> ChatSubTier.Tier2
         "3000" -> ChatSubTier.Tier3
+        PLAIN_PLAN -> ChatSubTier.Plain
         else -> ChatSubTier.Tier1
     }
 }

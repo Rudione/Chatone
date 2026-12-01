@@ -1,5 +1,7 @@
 package io.rudione.chatone.presentation.main.components.sidebar
 
+import io.rudione.chatone.data.platform.twitch.TwitchPlatform
+import io.rudione.chatone.domain.platform.PlatformRegistry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -107,7 +109,12 @@ class ChannelContextMenuSceneTest {
         val events = mutableListOf<MainEvent>()
         val opened = mutableListOf<String>()
         val drag = SidebarDragState()
-        val koin = koinApplication { modules(module { single { PageNavigator(isSupported = true) } }) }
+        val koin = koinApplication {
+            modules(module {
+                single { PageNavigator(isSupported = true) }
+                single { PlatformRegistry(listOf(TwitchPlatform())) }
+            })
+        }
         val uris = object : UriHandler {
             override fun openUri(uri: String) {
                 opened += uri

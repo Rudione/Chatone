@@ -56,6 +56,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import io.rudione.chatone.presentation.notifications.startNotificationServices
 import org.koin.core.context.startKoin
+import io.rudione.chatone.data.repository.StreamerModeAutomation
 import kotlin.time.Duration.Companion.milliseconds
 import io.rudione.chatone.util.system.DesktopTrayHolder
 import java.awt.Frame
@@ -86,6 +87,7 @@ fun main() {
     val accountManager = koin.get<AccountManager>()
     AnimatedEmoteProxy.setProvider { accountManager.activeProxy.value }
     koin.startNotificationServices()
+    koin.get<StreamerModeAutomation>().start()
 
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
         delay(3000)

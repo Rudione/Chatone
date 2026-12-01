@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.chat.components
 
+import io.rudione.chatone.domain.model.ChannelRef
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,11 +30,13 @@ internal fun inputRoomModeLabels(state: ChatState): List<String> {
         if (remaining > 0) delay(remaining)
         now = Clock.System.now().toEpochMilliseconds()
     }
-    if (state.isMod || state.isBroadcaster || state.isGrandMod || state.viewerBadges == null || !state.roomStateReceived) return emptyList()
+    val twitch = ChannelRef.isTwitchKey(state.channelLogin)
+    if (state.isMod || state.isBroadcaster || state.isGrandMod || !state.roomStateReceived) return emptyList()
+    if (twitch && state.viewerBadges == null) return emptyList()
     val privileged = state.hasPrivilegedChatAccess
     val subscriber = state.ownSubTier > 0 || (relationship?.subscriptionTier ?: 0) > 0
     return buildList {
-        if (!privileged && room.subsOnly && !subscriber) add(stringResource(Res.string.chat_requires_subscription))
+        if (twitch && !privileged && room.subsOnly && !subscriber) add(stringResource(Res.string.chat_requires_subscription))
         if (!privileged && room.followersOnly >= 0 && relationship != null) {
             if (followedAt == null) add(stringResource(Res.string.chat_requires_follow))
             else if (followDeadline != null && now < followDeadline) {

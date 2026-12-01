@@ -20,6 +20,7 @@ internal object PubSubEventRouter {
             topic.startsWith(PubSubTopics.PREDICTIONS) -> PubSubLiveEventParser.prediction(channelId, payload)
             topic.startsWith(RaidEventParser.TOPIC_PREFIX) -> RaidEventParser.parse(topic, payload)
             topic.startsWith(PubSubTopics.USER_DROPS) -> DropEventParser.parse(payload)
+            topic.startsWith(PubSubTopics.BROADCAST_SETTINGS) -> BroadcastSettingsParser.parse(channelId, payload)
             else -> null
         }
     }

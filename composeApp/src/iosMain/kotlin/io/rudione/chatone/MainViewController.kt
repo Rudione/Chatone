@@ -9,6 +9,7 @@ import io.rudione.chatone.presentation.stream.lowlatency.LowLatencyPlayerProvide
 import io.rudione.chatone.presentation.system.VideoAwareHostController
 import io.rudione.chatone.util.media.AppImageLoaderInstaller
 import io.rudione.chatone.util.system.IosNotificationRouter
+import io.rudione.chatone.util.system.NotificationAccess
 import io.rudione.chatone.util.system.observeAppForeground
 import org.koin.core.context.startKoin
 import platform.UIKit.UIViewController
@@ -19,7 +20,7 @@ fun MainViewController(lowLatencyPlayers: LowLatencyPlayerProvider?): UIViewCont
         modules(appModules() + listOfNotNull(lowLatencyPlayers?.let(::lowLatencyPlayerModule)))
     }.koin
     koin.get<AppImageLoaderInstaller>().install()
-    observeAppForeground()
+    observeAppForeground(onBecameActive = NotificationAccess::refresh)
     IosNotificationRouter.install()
     koin.startNotificationServices()
     IosLiveEventBridge.install(koin.get(), koin.get(), koin.get(), koin.get())

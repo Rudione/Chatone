@@ -242,11 +242,20 @@ internal fun rememberNoticeEntrance(
     enabled: Boolean,
     durationMillis: Int = 680,
     easing: Easing = FastOutSlowInEasing
+): Animatable<Float, *>? = rememberNoticeEntrance(notice.id, notice.timestamp, enabled, durationMillis, easing)
+
+@Composable
+internal fun rememberNoticeEntrance(
+    id: String,
+    timestamp: Long,
+    enabled: Boolean,
+    durationMillis: Int = 680,
+    easing: Easing = FastOutSlowInEasing
 ): Animatable<Float, *>? {
-    val fresh = remember(notice.id) {
-        enabled && Clock.System.now().toEpochMilliseconds() - notice.timestamp in 0L..10_000L
+    val fresh = remember(id) {
+        enabled && Clock.System.now().toEpochMilliseconds() - timestamp in 0L..10_000L
     }
-    val entrance = if (enabled) remember(notice.id) { Animatable(if (fresh) 0f else 1f) } else null
+    val entrance = if (enabled) remember(id) { Animatable(if (fresh) 0f else 1f) } else null
     if (fresh && entrance != null) LaunchedEffect(entrance) {
         entrance.animateTo(1f, tween(durationMillis, easing = easing))
     }
@@ -295,7 +304,7 @@ internal fun GlowCount(text: String, glow: Color, strength: Float, fontSizeSp: F
 @Composable
 internal fun NoticeBar(
     accent: Color,
-    leading: @Composable () -> Unit,
+    leading: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     glow: DropShadow? = null,
     decoration: Modifier = Modifier,
@@ -325,7 +334,7 @@ internal fun NoticeBar(
 private fun NoticeCard(
     accent: Color,
     tint: Float,
-    leading: @Composable () -> Unit,
+    leading: (@Composable () -> Unit)?,
     modifier: Modifier,
     decoration: Modifier,
     header: Modifier,
@@ -339,15 +348,19 @@ private fun NoticeCard(
         .padding(horizontal = 7.dp, vertical = 2.dp)
     if (footer == null) {
         Row(card.then(header), verticalAlignment = Alignment.CenterVertically) {
-            leading()
-            Spacer(Modifier.width(6.dp))
+            if (leading != null) {
+                leading()
+                Spacer(Modifier.width(6.dp))
+            }
             content()
         }
     } else {
         Column(card) {
             Row(Modifier.fillMaxWidth().then(header), verticalAlignment = Alignment.CenterVertically) {
-                leading()
-                Spacer(Modifier.width(6.dp))
+                if (leading != null) {
+                    leading()
+                    Spacer(Modifier.width(6.dp))
+                }
                 content()
             }
             footer()

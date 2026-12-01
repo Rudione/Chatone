@@ -1104,9 +1104,11 @@ fun LiquidGlassTooltipBox(
 @Composable
 fun LiquidGlassRichTooltipBox(
     tooltipContent: @Composable () -> Unit,
+    enabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     HoverTooltipBox(
+        enabled = enabled,
         tooltip = {
             DisableSelection {
                 LiquidGlassSurface(

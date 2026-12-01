@@ -1123,6 +1123,7 @@ private fun providerName(p: EmoteProvider): String = when (p) {
     EmoteProvider.SEVEN_TV -> "7TV"
     EmoteProvider.BTTV -> "BTTV"
     EmoteProvider.FFZ -> "FFZ"
+    EmoteProvider.KICK -> "Kick"
 }
 
 @Composable
@@ -1238,6 +1239,7 @@ internal fun EmoteTab(
     val twitchGlobal: List<GenericEmote> = channelEmotes.twitchGlobal
     val twitchSubscribed = remember(personalEmotes) { personalEmotes.filter { it.provider == EmoteProvider.TWITCH } }
     val hasTwitch = twitchChannel.isNotEmpty() || twitchGlobal.isNotEmpty()
+    val nativeLabel = providerName(twitchChannel.firstOrNull()?.provider ?: twitchGlobal.firstOrNull()?.provider ?: EmoteProvider.TWITCH)
     val hasSub = twitchSubscribed.isNotEmpty()
     val sevenTv = channelEmotes.byProvider[EmoteProvider.SEVEN_TV] ?: emptyList()
     val bttv = channelEmotes.byProvider[EmoteProvider.BTTV] ?: emptyList()
@@ -1255,7 +1257,8 @@ internal fun EmoteTab(
         sevenTv.size,
         bttv.size,
         ffz.size,
-        hasGifs
+        hasGifs,
+        nativeLabel
     ) {
         buildList {
             if (favoriteEmotes.isNotEmpty()) {
@@ -1265,7 +1268,7 @@ internal fun EmoteTab(
             if (hasTwitch || hasSub) {
                 add(
                     TabEntry(
-                        "Twitch",
+                        nativeLabel,
                         PickerTab.Twitch,
                         twitchChannel.size + twitchGlobal.size + twitchSubscribed.size
                     )
@@ -1294,15 +1297,16 @@ internal fun EmoteTab(
         twitchSubscribed,
         sevenTv,
         bttv,
-        ffz
+        ffz,
+        nativeLabel
     ) {
         val channelName = twitchChannel.firstOrNull()?.authorName?.takeIf { it.isNotBlank() }
         when (currentTab?.tab) {
             PickerTab.Favorites -> listOf(EmoteSection(null, favoriteEmotes))
             PickerTab.All -> buildList {
-                if (twitchChannel.isNotEmpty()) add(EmoteSection(channelName?.let { "Twitch · $it" }
-                    ?: "Twitch", twitchChannel))
-                if (twitchGlobal.isNotEmpty()) add(EmoteSection("Twitch Global", twitchGlobal))
+                if (twitchChannel.isNotEmpty()) add(EmoteSection(channelName?.let { "$nativeLabel · $it" }
+                    ?: nativeLabel, twitchChannel))
+                if (twitchGlobal.isNotEmpty()) add(EmoteSection("$nativeLabel Global", twitchGlobal))
                 if (sevenTv.isNotEmpty()) add(EmoteSection("7TV", sevenTv))
                 if (bttv.isNotEmpty()) add(EmoteSection("BTTV", bttv))
                 if (ffz.isNotEmpty()) add(EmoteSection("FFZ", ffz))

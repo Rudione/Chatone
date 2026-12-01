@@ -107,9 +107,9 @@ fun RowDivider() {
 }
 
 internal object SettingsRowMetrics {
-    val horizontal: Dp = if (isDesktopPlatform) 14.dp else 18.dp
-    val vertical: Dp = if (isDesktopPlatform) 6.dp else 10.dp
-    val minHeight: Dp = if (isDesktopPlatform) 44.dp else 56.dp
+    val horizontal: Dp = if (isDesktopPlatform) 12.dp else 16.dp
+    val vertical: Dp = if (isDesktopPlatform) 5.dp else 9.dp
+    val minHeight: Dp = if (isDesktopPlatform) 40.dp else 52.dp
     val inset: Dp = 5.dp
     val insetVertical: Dp = 2.dp
     val shape = RoundedCornerShape(if (isDesktopPlatform) 12.dp else 18.dp)

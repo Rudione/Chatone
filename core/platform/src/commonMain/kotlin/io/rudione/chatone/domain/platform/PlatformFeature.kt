@@ -1,0 +1,21 @@
+package io.rudione.chatone.domain.platform
+
+enum class PlatformFeature {
+    ANONYMOUS_READ,
+    SEND_MESSAGES,
+    REPLIES,
+    RECENT_HISTORY,
+    DELETE_MESSAGES,
+    TIMEOUT_USERS,
+    BAN_USERS,
+    CHAT_MODES,
+    PAID_MESSAGES,
+    POLLS,
+    PREDICTIONS,
+    CHANNEL_POINTS,
+    WHISPERS,
+    RAIDS,
+    PINNED_MESSAGES,
+    THIRD_PARTY_EMOTES,
+    STREAM_PLAYBACK
+}

@@ -6,6 +6,7 @@ import io.rudione.chatone.data.local.MessageEntity
 import io.rudione.chatone.data.remote.TwitchApiClient
 import io.rudione.chatone.data.remote.TwitchIrcClient
 import io.rudione.chatone.domain.model.Channel
+import io.rudione.chatone.domain.model.ChannelRef
 import io.rudione.chatone.domain.model.ChatMessage
 import io.rudione.chatone.domain.model.IrcEvent
 import io.rudione.chatone.domain.model.TwitchAccount
@@ -80,6 +81,7 @@ class ChatRepositoryImpl(
     }
 
     override suspend fun joinChannel(channelName: String) {
+        if (!ChannelRef.isTwitchKey(channelName)) return
         Napier.d("Joining channel: $channelName", tag = TAG)
         ircClient.joinChannel(channelName)
 
@@ -93,12 +95,13 @@ class ChatRepositoryImpl(
     }
 
     override suspend fun partChannel(channelName: String) {
+        if (!ChannelRef.isTwitchKey(channelName)) return
         Napier.d("Leaving channel: $channelName", tag = TAG)
         ircClient.partChannel(channelName)
     }
 
     override suspend fun sendMessage(channelName: String, message: String) {
-        Napier.d("Sending message to $channelName: $message", tag = TAG)
+        if (!ChannelRef.isTwitchKey(channelName)) return
         ircClient.sendMessage(channelName, message)
     }
 

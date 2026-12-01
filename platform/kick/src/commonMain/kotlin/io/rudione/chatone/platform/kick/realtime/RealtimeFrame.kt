@@ -1,0 +1,14 @@
+package io.rudione.chatone.platform.kick.realtime
+
+import kotlinx.serialization.json.JsonObject
+
+internal sealed interface RealtimeFrame {
+    data object Ping : RealtimeFrame
+    data class Connected(val silenceLimitMs: Long, val refreshInMs: Long?) : RealtimeFrame
+    data class Refreshed(val refreshInMs: Long?) : RealtimeFrame
+    data class Subscribed(val topic: String) : RealtimeFrame
+    data class Failed(val code: String, val fatal: Boolean) : RealtimeFrame
+    data class Publication(val topic: String, val event: String, val data: JsonObject) : RealtimeFrame
+    data object Disconnected : RealtimeFrame
+    data object Ignored : RealtimeFrame
+}

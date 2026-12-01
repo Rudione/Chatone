@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.chat
 
+import io.rudione.chatone.domain.model.ChannelRef
 import io.rudione.chatone.presentation.chat.drops.DropNotice
 import io.rudione.chatone.presentation.chat.drops.DropsBadge
 import io.rudione.chatone.presentation.text.UiText
@@ -63,6 +64,9 @@ data class ChatState(
     val mentionCount: Int = 0,
 
     val replyingTo: DisplayMessage.PrivMsg? = null,
+    val platformSendBlock: PlatformSendBlock? = null,
+    val platformRewardsAvailable: Boolean = false,
+    val platformSelfId: String = "",
 
     val pinnedMessage: DisplayMessage.PrivMsg? = null,
     val pinId: String? = null,
@@ -129,6 +133,10 @@ data class ChatState(
         get() = isMod || isBroadcaster || isGrandMod ||
             (roleOverrides[currentUserId]?.vip ?: viewerBadges.orEmpty().any { it.id == "vip" })
     val canModerate: Boolean get() = isMod || isBroadcaster
+
+    val twitchModTools: Boolean get() = canModerate && (channelLogin.isEmpty() || ChannelRef.isTwitchKey(channelLogin))
+
+    val selfUserId: String get() = if (channelLogin.isNotEmpty() && !ChannelRef.isTwitchKey(channelLogin)) platformSelfId else currentUserId
     val canManageRoles: Boolean get() = isBroadcaster || isGrandMod
     val canControlRaid: Boolean get() = isBroadcaster || raidAccess != RaidAccess.NONE
 
@@ -143,3 +151,5 @@ data class RoomState(
     val subsOnly: Boolean = false,
     val r9k: Boolean = false
 )
+
+enum class PlatformSendBlock { READ_ONLY, SIGN_IN }

@@ -35,15 +35,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import io.rudione.chatone.data.repository.AccountManager
 import io.rudione.chatone.icons.lucide.LogOut
 import io.rudione.chatone.icons.lucide.Lucide
 import io.rudione.chatone.icons.lucide.Trash2
-import io.rudione.chatone.presentation.account.AccountActions
-import io.rudione.chatone.presentation.account.AccountAddDialog
-import io.rudione.chatone.presentation.account.AccountListLoader
-import io.rudione.chatone.presentation.account.AccountsSettingsSectionCompact
-import io.rudione.chatone.presentation.account.rememberAccountUiState
+import io.rudione.chatone.presentation.account.connected.ConnectedAccountsSection
 import io.rudione.chatone.presentation.settings.SettingsEvent
 import io.rudione.chatone.presentation.settings.SettingsViewModel
 import io.rudione.chatone.presentation.settings.components.BlockedUsersSection
@@ -51,25 +46,13 @@ import io.rudione.chatone.presentation.settings.components.FirstPartyTokenCard
 import io.rudione.chatone.presentation.settings.components.SettingsGroup
 import io.rudione.chatone.presentation.settings.components.StreamerModeCard
 import io.rudione.chatone.presentation.settings.settingsAnchor
-import org.koin.compose.koinInject
 
 @Composable
 internal fun AccountContent(viewModel: SettingsViewModel) {
     val state by viewModel.state.collectAsState()
-    val accountManager = koinInject<AccountManager>()
-    val accountActions = koinInject<AccountActions>()
-    val accountLoader = koinInject<AccountListLoader>()
-    val accountUi = rememberAccountUiState(accountLoader, accountManager)
-    var showAddAccountDialog by remember { mutableStateOf(false) }
 
     SettingsGroup(stringResource(Res.string.accounts_title)) {
-        AccountsSettingsSectionCompact(
-            accounts = accountUi.accounts,
-            accountManager = accountManager,
-            onAddAccount = { showAddAccountDialog = true },
-            onRemoveAccount = { accountActions.remove(it) },
-            onSetPrimary = { accountActions.setPrimary(it) }
-        )
+        ConnectedAccountsSection()
     }
     SettingsGroup(stringResource(Res.string.settings_account)) {
         AccountSessionBody(
@@ -93,13 +76,6 @@ internal fun AccountContent(viewModel: SettingsViewModel) {
         onRefresh = { viewModel.sendEvent(SettingsEvent.OnLoadBlockedUsers) }
     )
     StreamerModeCard()
-
-    if (showAddAccountDialog) {
-        AccountAddDialog(
-            onDismiss = { showAddAccountDialog = false },
-            onAccountAdded = { accountActions.setPrimary(it) }
-        )
-    }
 }
 
 @Composable

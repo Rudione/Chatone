@@ -236,10 +236,13 @@ import chatone.composeapp.generated.resources.settings_window
 import chatone.composeapp.generated.resources.streamer_hide_mod
 import chatone.composeapp.generated.resources.streamer_hide_thumbs
 import chatone.composeapp.generated.resources.streamer_mask_tokens
-import chatone.composeapp.generated.resources.streamer_mode_hide_data
-import chatone.composeapp.generated.resources.streamer_mode_obs
+import chatone.composeapp.generated.resources.streamer_mode_help
+import chatone.composeapp.generated.resources.streamer_mode_switch
+import chatone.composeapp.generated.resources.streamer_trigger_hint
+import chatone.composeapp.generated.resources.streamer_trigger_title
 import chatone.composeapp.generated.resources.streamer_mode_title
 import chatone.composeapp.generated.resources.streamer_suppress_notif
+import chatone.composeapp.generated.resources.streamer_stream_updates
 import chatone.composeapp.generated.resources.theme_accent_color
 import chatone.composeapp.generated.resources.theme_accent_color_hint
 import chatone.composeapp.generated.resources.uploader_ask_on_upload
@@ -636,7 +639,7 @@ private suspend fun collectCatalog(context: SettingsCatalogContext): List<Catalo
         section(SettingsSection.ACCOUNT) {
             group(text(Res.string.accounts_title)) {
                 entry(text(Res.string.accounts_title), keywords = "аккаунты несколько аккаунтов переключить основной accounts switch primary multi")
-                entry(text(Res.string.accounts_add), keywords = "добавить аккаунт войти login add account")
+                entry(text(Res.string.accounts_add), keywords = "добавить аккаунт войти login add account twitch твич kick кик платформы platforms")
                 entry(text(Res.string.accounts_proxy_title), text(Res.string.accounts_proxy_desc), "прокси socks http proxy")
             }
             group(text(Res.string.settings_account)) {
@@ -651,11 +654,13 @@ private suspend fun collectCatalog(context: SettingsCatalogContext): List<Catalo
                 entry(text(Res.string.blocked_users_show_messages), keywords = "сообщения заблокированных blocked messages")
             }
             group(text(Res.string.streamer_mode_title)) {
-                entry(text(Res.string.streamer_mode_hide_data), text(Res.string.streamer_mode_obs), "стример режим obs приватность скрывать streamer mode privacy")
+                entry(text(Res.string.streamer_mode_switch), text(Res.string.streamer_mode_help), "стример режим obs приватность скрывать streamer mode privacy")
+                entry(text(Res.string.streamer_trigger_title), text(Res.string.streamer_trigger_hint), "автоматически obs эфир трей стрим automatic auto live tray")
                 entry(text(Res.string.streamer_mask_tokens), keywords = "токены маска tokens")
                 entry(text(Res.string.streamer_hide_mod), keywords = "мод действия mod actions")
                 entry(text(Res.string.streamer_hide_thumbs), keywords = "превью thumbnails")
                 entry(text(Res.string.streamer_suppress_notif), keywords = "уведомления notifications")
+                entry(text(Res.string.streamer_stream_updates), keywords = "название категория теги стрим обновлён title category tags stream update")
             }
         }
         section(SettingsSection.ABOUT) {

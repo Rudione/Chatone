@@ -14,6 +14,22 @@ internal object SchemaHealer {
         "CREATE INDEX IF NOT EXISTS upload_history_time ON UploadHistoryEntity(uploadedAtMs)",
         "CREATE TABLE IF NOT EXISTS UploaderPresetEntity (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL)",
         """
+        CREATE TABLE IF NOT EXISTS PlatformAccountEntity (
+            platform TEXT NOT NULL,
+            userId TEXT NOT NULL,
+            login TEXT NOT NULL,
+            displayName TEXT NOT NULL,
+            avatarUrl TEXT NOT NULL,
+            accessToken TEXT NOT NULL,
+            refreshToken TEXT NOT NULL,
+            expiresAt INTEGER NOT NULL,
+            scopes TEXT NOT NULL,
+            siteOrigin TEXT NOT NULL,
+            createdAt INTEGER NOT NULL,
+            PRIMARY KEY (platform, userId)
+        )
+        """,
+        """
         CREATE TABLE IF NOT EXISTS ChannelFolderEntity (
             id TEXT NOT NULL PRIMARY KEY,
             name TEXT NOT NULL,

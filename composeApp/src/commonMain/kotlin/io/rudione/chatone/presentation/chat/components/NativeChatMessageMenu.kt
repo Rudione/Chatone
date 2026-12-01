@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.chat.components
 
+import io.rudione.chatone.domain.model.ChannelRef
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
@@ -34,7 +35,7 @@ internal fun Modifier.nativeChatMessageMenu(
         add(NativeMessageAction(stringResource(Res.string.chat_reply_to), "arrowshape.turn.up.left", action = onReply))
         add(NativeMessageAction(stringResource(Res.string.chat_copy_message), "doc.on.doc", action = onCopy))
         add(NativeMessageAction(stringResource(Res.string.chat_translate), "character.bubble", action = onTranslate))
-        if (isMod) add(NativeMessageAction(stringResource(Res.string.ui_pin), "pin", action = onPin))
+        if (isMod && ChannelRef.isTwitchKey(message.channel)) add(NativeMessageAction(stringResource(Res.string.ui_pin), "pin", action = onPin))
     }
     return nativeMessageMenu(NativeMessageMenu(message.displayName, plainText, actions), true) { point ->
         layout()?.let { result ->

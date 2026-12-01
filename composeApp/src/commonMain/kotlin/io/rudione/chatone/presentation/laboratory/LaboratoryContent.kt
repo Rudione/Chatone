@@ -1,5 +1,11 @@
 package io.rudione.chatone.presentation.laboratory
 
+import chatone.composeapp.generated.resources.lab_platform_all
+import io.rudione.chatone.presentation.components.platform.platformName
+import io.rudione.chatone.presentation.components.platform.platformColor
+import io.rudione.chatone.presentation.components.platform.PlatformMark
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.domain.model.ChannelRef
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -165,12 +171,25 @@ internal fun LaboratoryContent(settings: SettingsState, onEvent: (SettingsEvent)
 internal fun WatchOverview(records: List<WatchDay>) {
     var range by remember { mutableIntStateOf(7) }
     var showAllChannels by remember { mutableStateOf(false) }
+    var platformFilter by remember { mutableStateOf<PlatformId?>(null) }
+    val platforms = remember(records) { records.map { ChannelRef.platformOfKey(it.channel) }.distinct() }
     val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
-    val insights = remember(records, range, today) { WatchInsights.calculate(records, today, range.takeUnless { it == 365 }) }
+    val insights = remember(records, range, today, platformFilter) {
+        val scoped = platformFilter?.let { platform -> records.filter { ChannelRef.platformOfKey(it.channel) == platform } } ?: records
+        WatchInsights.calculate(scoped, today, range.takeUnless { it == 365 })
+    }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(7 to Res.string.lab_range_week, 30 to Res.string.lab_range_month, 365 to Res.string.lab_range_all).forEach { (days, label) ->
                 ChatoneChip(stringResource(label), { range = days }, selected = range == days)
+            }
+        }
+        if (platforms.size > 1) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                ChatoneChip(stringResource(Res.string.lab_platform_all), { platformFilter = null }, selected = platformFilter == null)
+                platforms.forEach { platform ->
+                    ChatoneChip(platformName(platform), { platformFilter = platform }, selected = platformFilter == platform, accent = platformColor(platform))
+                }
             }
         }
         Column(
@@ -198,7 +217,7 @@ internal fun WatchOverview(records: List<WatchDay>) {
         if (insights.channels.isNotEmpty()) SettingsGroup(stringResource(Res.string.lab_top_channels)) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 insights.channels.take(12).forEachIndexed { index, channel ->
-                    WatchChannelRow(channel, insights.totalMs, index, channel.channel)
+                    WatchChannelRow(channel, insights.totalMs, index, channel.channel, showMark = platforms.size > 1)
                 }
                 if (insights.channels.size > 12) {
                     TextButton(onClick = { showAllChannels = true }) { Text(stringResource(Res.string.lab_all_channels)) }
@@ -213,7 +232,7 @@ internal fun WatchOverview(records: List<WatchDay>) {
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(insights.channels, key = { _, row -> row.channel }) { index, channel ->
-                    WatchChannelRow(channel, insights.totalMs, index, channel.channel)
+                    WatchChannelRow(channel, insights.totalMs, index, channel.channel, showMark = platforms.size > 1)
                 }
             }
         },
@@ -230,7 +249,7 @@ private fun WatchMetric(value: Int, label: String, modifier: Modifier) {
 }
 
 @Composable
-private fun WatchChannelRow(channel: ChannelWatchTime, totalMs: Long, index: Int, name: String) {
+private fun WatchChannelRow(channel: ChannelWatchTime, totalMs: Long, index: Int, name: String, showMark: Boolean) {
     val fraction by animateFloatAsState(channel.durationMs.toFloat() / totalMs.coerceAtLeast(1L), tween(350), label = "channelShare")
     val accent = when (index % 3) {
         0 -> MaterialTheme.colorScheme.primary
@@ -240,7 +259,9 @@ private fun WatchChannelRow(channel: ChannelWatchTime, totalMs: Long, index: Int
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FitText(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, marquee = false, modifier = Modifier.weight(1f))
+            val ref = remember(name) { ChannelRef.fromKey(name) }
+            if (ref != null && (showMark || !ChannelRef.isTwitchKey(name))) PlatformMark(ref.platform, size = 14.dp)
+            FitText(ref?.slug ?: name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, marquee = false, modifier = Modifier.weight(1f))
             Text(durationLabel(channel.durationMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("${channel.sharePercent}%", style = MaterialTheme.typography.labelSmall, color = accent)
         }

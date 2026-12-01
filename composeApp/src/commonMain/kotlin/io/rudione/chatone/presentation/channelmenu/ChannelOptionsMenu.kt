@@ -13,6 +13,7 @@ import chatone.composeapp.generated.resources.main_viewers_list
 import chatone.composeapp.generated.resources.mute_mentions_for_channel
 import chatone.composeapp.generated.resources.screen_chat_menu_close
 import chatone.composeapp.generated.resources.screen_chat_menu_open
+import chatone.composeapp.generated.resources.stream_dashboard_open
 import chatone.composeapp.generated.resources.unmute_mentions_for_channel
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.layout.ColumnScope
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import io.rudione.chatone.data.repository.MentionMuteRepository
 import io.rudione.chatone.icons.lucide.Bell
 import io.rudione.chatone.icons.lucide.CircleUser
+import io.rudione.chatone.icons.lucide.LayoutDashboard
 import io.rudione.chatone.icons.lucide.BellOff
 import io.rudione.chatone.icons.lucide.Lucide
 import io.rudione.chatone.icons.lucide.MessageSquare
@@ -49,7 +51,8 @@ import org.koin.compose.koinInject
 @Immutable
 class ChannelMenuActions(
     val onShowViewers: () -> Unit,
-    val onSetMentionsMuted: (Boolean) -> Unit
+    val onSetMentionsMuted: (Boolean) -> Unit,
+    val onOpenDashboard: (() -> Unit)? = null
 )
 
 @Immutable
@@ -59,7 +62,7 @@ class ChannelMenuModel(
     val actions: ChannelMenuActions
 )
 
-fun busChannelMenu(channelLogin: String, canSeeViewers: Boolean): ChannelMenuModel =
+fun busChannelMenu(channelLogin: String, canSeeViewers: Boolean, onOpenDashboard: (() -> Unit)? = null): ChannelMenuModel =
     ChannelMenuModel(
         channelLogin = channelLogin,
         canSeeViewers = canSeeViewers,
@@ -70,7 +73,8 @@ fun busChannelMenu(channelLogin: String, canSeeViewers: Boolean): ChannelMenuMod
                     channelLogin,
                     muted
                 )
-            }
+            },
+            onOpenDashboard = onOpenDashboard
         )
     )
 
@@ -90,6 +94,13 @@ fun ChannelOptionsMenu(
     val profiles: PageNavigator = koinInject()
     val uriHandler = LocalUriHandler.current
     ChatoneDropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest, offset = offset) {
+        model.actions.onOpenDashboard?.let { openDashboard ->
+            ChannelMenuItem(stringResource(Res.string.stream_dashboard_open), Lucide.LayoutDashboard) {
+                onDismissRequest()
+                openDashboard()
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+        }
         if (profiles.isSupported && login.isNotBlank()) {
             ChannelMenuItem(
                 stringResource(Res.string.channel_page_menu_profile),

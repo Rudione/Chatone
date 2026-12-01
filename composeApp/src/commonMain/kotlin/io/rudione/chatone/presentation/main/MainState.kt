@@ -10,6 +10,9 @@ import io.rudione.chatone.domain.model.TwitchAccount
 import io.rudione.chatone.domain.model.WhisperConversation
 import io.rudione.chatone.presentation.main.components.sidebar.FolderColors
 import io.rudione.chatone.domain.model.SidebarLayout
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.domain.platform.PlatformDescriptor
+import io.rudione.chatone.domain.platform.channel.ChannelProfile
 
 data class MainState(
     val accounts: List<TwitchAccount> = emptyList(),
@@ -28,6 +31,10 @@ data class MainState(
     val miniRailCollapsed: Boolean = false,
     val isAddChannelDialogVisible: Boolean = false,
     val addChannelQuery: String = "",
+    val addChannelPlatform: PlatformId = PlatformId.Twitch,
+    val addChannelPreview: ChannelProfile? = null,
+    val isResolvingPreview: Boolean = false,
+    val platforms: List<PlatformDescriptor> = emptyList(),
     val searchResults: List<Channel> = emptyList(),
     val isSearching: Boolean = false,
     val isConnected: Boolean = false,

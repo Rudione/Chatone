@@ -1,5 +1,8 @@
 package io.rudione.chatone.presentation.settings.components
 
+import io.rudione.chatone.presentation.components.SettingsPanelTitle
+import io.rudione.chatone.presentation.components.settingsReveal
+import io.rudione.chatone.presentation.components.settingsPanel
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.close
 import chatone.composeapp.generated.resources.settings_pin_window
@@ -51,37 +54,20 @@ internal fun SettingsSurface(
 }
 
 @Composable
-internal fun Modifier.settingsCard(): Modifier {
-    val shape = RoundedCornerShape(SettingsCardRadius)
-    val edge = MaterialTheme.colorScheme.onSurface
-    return this
-        .clip(shape)
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f))
-        .border(1.dp, Brush.verticalGradient(listOf(edge.copy(alpha = 0.10f), edge.copy(alpha = 0.02f))), shape)
-}
-
-private val SettingsCardRadius = if (isDesktopPlatform) 18.dp else 26.dp
+internal fun Modifier.settingsCard(seed: String? = null): Modifier = settingsPanel(seed)
 
 @Composable
-internal fun SettingsGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier = (if (title != null) Modifier.settingsAnchor(title) else Modifier).fillMaxWidth()) {
-        if (title != null) {
-            HighlightedSettingsText(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 8.dp, start = 6.dp)
-            )
-        }
+internal fun SettingsGroup(title: String? = null, help: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier = (if (title != null) Modifier.settingsAnchor(title) else Modifier).fillMaxWidth().settingsReveal()) {
+        if (title != null) SettingsPanelTitle(title, help)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .settingsCard()
+                .settingsPanel(title)
                 .padding(vertical = 4.dp),
             content = content
         )
-        Spacer(Modifier.height(if (isDesktopPlatform) 8.dp else 12.dp))
+        Spacer(Modifier.height(if (isDesktopPlatform) 6.dp else 10.dp))
     }
 }
 

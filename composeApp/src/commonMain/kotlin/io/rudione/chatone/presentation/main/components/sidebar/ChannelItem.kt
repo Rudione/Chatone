@@ -1,5 +1,7 @@
 package io.rudione.chatone.presentation.main.components.sidebar
 
+import io.rudione.chatone.domain.model.ChannelRef
+import io.rudione.chatone.presentation.components.platform.PlatformCornerBadge
 import chatone.composeapp.generated.resources.ui_close
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.main_move_to_folder
@@ -113,7 +115,8 @@ internal fun CompactChannelAvatar(
     currentFolderId: String?,
     liveNotifyEnabled: Boolean,
     actions: ChannelMenuActions,
-    indented: Boolean = false
+    indented: Boolean = false,
+    showPlatform: Boolean = false
 ) {
     var showTooltip by remember { mutableStateOf(false) }
     var menuAt by remember { mutableStateOf<IntOffset?>(null) }
@@ -242,6 +245,15 @@ internal fun CompactChannelAvatar(
                 modifier = Modifier.align(Alignment.BottomEnd)
                     .offset(x = 1.5.dp, y = 1.5.dp)
             )
+            if (showPlatform) {
+                PlatformCornerBadge(
+                    platform = remember(channel.login) { ChannelRef.platformOfKey(channel.login) },
+                    avatarSize = 24.dp,
+                    ringColor = MaterialTheme.colorScheme.surfaceContainer,
+                    corner = Alignment.BottomStart,
+                    badgeSize = CompactBadgeSize
+                )
+            }
         }
     }
 }
@@ -255,7 +267,8 @@ internal fun ChannelItemWithDrag(
     currentFolderId: String?,
     liveNotifyEnabled: Boolean,
     actions: ChannelMenuActions,
-    dragState: SidebarDragState
+    dragState: SidebarDragState,
+    showPlatform: Boolean = false
 ) {
     var menuAnchor by remember { mutableStateOf<ChannelMenuAnchor?>(null) }
     val menu: @Composable (ChannelMenuAnchor) -> Unit = { anchor ->
@@ -299,19 +312,30 @@ internal fun ChannelItemWithDrag(
                 )
                 Spacer(Modifier.width(6.dp))
             }
-            if (channel.profileImageUrl.isNotEmpty()) {
-                AsyncImage(
-                    model = channel.profileImageUrl,
-                    contentDescription = channel.displayName,
-                    modifier = Modifier.size(22.dp).clip(CircleShape)
-                )
-            } else {
-                Text(
-                    text = "#",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Bold
-                )
+            Box(contentAlignment = Alignment.Center) {
+                if (channel.profileImageUrl.isNotEmpty()) {
+                    AsyncImage(
+                        model = channel.profileImageUrl,
+                        contentDescription = channel.displayName,
+                        modifier = Modifier.size(ListAvatarSize).clip(CircleShape)
+                    )
+                } else {
+                    Text(
+                        text = "#",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold,
+                        modifier = if (showPlatform) Modifier.size(ListAvatarSize).wrapContentSize() else Modifier
+                    )
+                }
+                if (showPlatform) {
+                    PlatformCornerBadge(
+                        platform = remember(channel.login) { ChannelRef.platformOfKey(channel.login) },
+                        avatarSize = ListAvatarSize,
+                        ringColor = MaterialTheme.colorScheme.surfaceContainer,
+                        badgeSize = ListBadgeSize
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             Text(
@@ -357,3 +381,7 @@ internal fun ChannelItemWithDrag(
         (menuAnchor as? ChannelMenuAnchor.Pointer)?.let { menu(it) }
     }
 }
+
+private val ListAvatarSize = 22.dp
+private val ListBadgeSize = 11.dp
+private val CompactBadgeSize = 10.dp

@@ -190,6 +190,13 @@ kotlin {
             implementation(libs.coil.svg)
             implementation(libs.kotlinx.atomicfu)
             implementation(projects.core.icons)
+            api(projects.core.common)
+            api(projects.core.security)
+            api(projects.core.network)
+            api(projects.core.mvi)
+            api(projects.core.model)
+            api(projects.core.platform)
+            implementation(projects.platform.kick)
         }
 
         commonTest.dependencies {

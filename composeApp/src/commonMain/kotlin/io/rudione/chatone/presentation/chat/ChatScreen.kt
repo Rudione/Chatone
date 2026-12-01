@@ -1,7 +1,12 @@
 package io.rudione.chatone.presentation.chat
 
+import io.rudione.chatone.domain.model.ChannelRef
+import io.rudione.chatone.presentation.components.platform.platformName
+import chatone.composeapp.generated.resources.chat_platform_read_only
+import chatone.composeapp.generated.resources.chat_platform_sign_in_to_chat
 import io.rudione.chatone.presentation.drops.DropsShortcut
 import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
+import io.rudione.chatone.presentation.chat.broadcast.StreamUpdateNotice
 import io.rudione.chatone.presentation.chat.threads.LocalReplyThreadOpener
 import io.rudione.chatone.presentation.text.asString
 import io.rudione.chatone.presentation.text.resolve
@@ -326,6 +331,13 @@ fun ChatScreen(
     var isFileDragOver by remember { mutableStateOf(false) }
     var showAutomodWindow by remember { mutableStateOf(false) }
     val workspaces = rememberChatWorkspaces()
+    val openStreamDashboard = rememberStreamDashboardOpener(
+        workspaces = workspaces,
+        streamerMode = streamerPrivacy.enabled,
+        isBroadcaster = state.isBroadcaster && state.channelLogin.equals(channelLogin, ignoreCase = true),
+        channelId = state.channelId,
+        channelLogin = channelLogin
+    )
     val dockHost = LocalDockHost.current
     LaunchedEffect(streamerPrivacy.modActionsHidden) {
         if (streamerPrivacy.modActionsHidden) {
@@ -760,7 +772,7 @@ fun ChatScreen(
         }
     }
 
-    val modPanelDocked = dockHost != null && showModPanel && state.canModerate && !streamerPrivacy.modActionsHidden
+    val modPanelDocked = dockHost != null && showModPanel && state.twitchModTools && !streamerPrivacy.modActionsHidden
     val slashSuggestions = remember(state.messageInput, state.isMod, state.isBroadcaster, state.canManageRoles, settingsState.chatCommands) {
         val builtIn = SlashCommand.suggest(
             state.messageInput,
@@ -816,8 +828,8 @@ fun ChatScreen(
     val dropGiftTapped = remember(viewModel) { { viewModel.sendEvent(ChatEvent.OnDropGiftTapped) } }
     val showHiddenPrediction = remember(viewModel) { { viewModel.sendEvent(ChatEvent.OnShowEventBanner("prediction")) } }
     val changeAutoClaim = remember(settingsViewModel) { { on: Boolean -> settingsViewModel.sendEvent(SettingsEvent.OnAutoClaimPointsChanged(on)) } }
-    val rewardQueueShortcut = remember(state.canModerate, state.channelId, channelLogin) {
-        if (state.canModerate && state.channelId.isNotEmpty() && channelLogin.isNotEmpty()) {
+    val rewardQueueShortcut = remember(state.twitchModTools, state.channelId, channelLogin) {
+        if (state.twitchModTools && state.channelId.isNotEmpty() && channelLogin.isNotEmpty()) {
             RewardQueueShortcut(state.channelId, channelLogin) { workspaces.open(ChatWorkspace.REWARD_QUEUE, state.channelId, channelLogin) }
         } else null
     }
@@ -924,10 +936,14 @@ fun ChatScreen(
                         isMod = state.canModerate,
                         modModeEnabled = state.modModeEnabled,
                         modPanelOpen = showModPanel,
+                        showRewardQueue = state.platformRewardsAvailable,
                         pinnedMacros = effectivePinnedMacros,
                         onBack = callbacks.onNavigateBack,
                         onToggleModMode = { viewModel.sendEvent(ChatEvent.OnToggleModMode) },
-                        onOpenModPanel = { showModPanel = !showModPanel },
+                        onOpenModPanel = {
+                            if (ChannelRef.isTwitchKey(channelLogin)) showModPanel = !showModPanel
+                            else if (state.platformRewardsAvailable) workspaces.open(ChatWorkspace.REWARD_QUEUE, state.channelId, channelLogin)
+                        },
                         onExecuteMacro = { macro ->
                             viewModel.sendEvent(
                                 ChatEvent.OnExecuteMacro(
@@ -957,7 +973,8 @@ fun ChatScreen(
                         isCompact = !options.isWideScreen,
                         showMenuButton = !options.isWideScreen && !options.isMultiChat,
                         menuBadgeCount = options.menuBadgeCount,
-                        barHeight = settingsState.chatTopBarHeight.dp
+                        barHeight = settingsState.chatTopBarHeight.dp,
+                        onOpenStreamDashboard = openStreamDashboard
                     )
                 }
             }
@@ -1117,7 +1134,7 @@ fun ChatScreen(
                                                     showBadges = settingsState.showBadges,
                                                     repeatCount = rowDecorations.repeatCountByMsgId[message.id] ?: 1,
                                                     isMod = state.canModerate || message.isBroadcaster,
-                                                    currentUserId = state.currentUserId,
+                                                    currentUserId = state.selfUserId,
                                                     emoteSize = settingsState.emoteSize,
                                                     customModButtons = settingsState.customModButtons,
                                                     allModButtons = liveModButtons ?: settingsState.allModButtons,
@@ -1251,6 +1268,14 @@ fun ChatScreen(
                                                         )
                                                     }
                                                 )
+                                                is DisplayMessage.StreamUpdateMsg -> StreamUpdateNotice(
+                                                    message = message,
+                                                    chatFontSizeSp = when (settingsState.fontSize) {
+                                                        SettingsState.FontSize.SMALL -> 12f
+                                                        SettingsState.FontSize.MEDIUM -> 15f
+                                                        SettingsState.FontSize.LARGE -> 18f
+                                                    }
+                                                )
                                                 is DisplayMessage.NotableChatterMsg -> NotableChatterItem(
                                                     message = message,
                                                     chatFontSizeSp = when (settingsState.fontSize) {
@@ -1322,7 +1347,7 @@ fun ChatScreen(
                                                             )
                                                         }
                                                     },
-                                                    onUnbanByLogin = if (state.canModerate) { login ->
+                                                    onUnbanByLogin = if (state.twitchModTools) { login ->
                                                         viewModel.sendEvent(ChatEvent.OnUnbanUser(message.targetUserId.orEmpty(), login))
                                                     } else null
                                                 )
@@ -1373,7 +1398,7 @@ fun ChatScreen(
                                                             timestampFormat = SettingsState.TimestampFormat.OFF,
                                                             showBadges = settingsState.showBadges,
                                                             isMod = state.canModerate,
-                                                            currentUserId = state.currentUserId,
+                                                            currentUserId = state.selfUserId,
                                                             emoteSize = settingsState.emoteSize,
                                                             customModButtons = settingsState.customModButtons,
                                                             allModButtons = liveModButtons ?: settingsState.allModButtons,
@@ -1582,7 +1607,7 @@ fun ChatScreen(
                     )
             ) {
                 AnimatedVisibility(
-                    visible = showModPanel && state.canModerate && !modPanelDocked && !streamerPrivacy.modActionsHidden,
+                    visible = showModPanel && state.twitchModTools && !modPanelDocked && !streamerPrivacy.modActionsHidden,
                     enter = expandVertically(tween(250)) + fadeIn(tween(200)),
                     exit = shrinkVertically(tween(250)) + fadeOut(tween(200))
                 ) {
@@ -1661,6 +1686,13 @@ fun ChatScreen(
                         placeholderText = when {
                             state.isBanned -> "You are banned" + (state.banReason?.let { " — $it" }
                                 ?: "") + " in #${state.channelLogin}"
+
+                            state.platformSendBlock != null && !ChannelRef.isTwitchKey(state.channelLogin) ->
+                                stringResource(
+                                    if (state.platformSendBlock == PlatformSendBlock.READ_ONLY) Res.string.chat_platform_read_only
+                                    else Res.string.chat_platform_sign_in_to_chat,
+                                    platformName(ChannelRef.platformOfKey(state.channelLogin))
+                                )
 
                             state.channelLogin.isNotEmpty() -> {
                                 val name = state.channelDisplayName.ifBlank { state.channelLogin }

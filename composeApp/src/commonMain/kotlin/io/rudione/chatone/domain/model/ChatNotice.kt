@@ -18,7 +18,7 @@ data class ChatGiftBundle(
     val lastTimestamp: Long
 )
 
-enum class ChatSubTier { Prime, Tier1, Tier2, Tier3 }
+enum class ChatSubTier { Prime, Tier1, Tier2, Tier3, Plain }
 
 data class ChatSubscription(
     val tier: ChatSubTier,

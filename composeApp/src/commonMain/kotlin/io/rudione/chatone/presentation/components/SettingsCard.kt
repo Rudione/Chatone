@@ -1,5 +1,9 @@
 package io.rudione.chatone.presentation.components
 
+import io.rudione.chatone.presentation.components.rows.HighlightedSettingsText
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import io.rudione.chatone.util.system.isDesktopPlatform
 import io.rudione.chatone.presentation.settings.settingsAnchor
 import io.rudione.chatone.presentation.components.expressive.HelpHint
 import androidx.compose.foundation.background
@@ -29,47 +33,30 @@ fun SettingsCard(
     help: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(modifier = Modifier.settingsAnchor(title).fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(bottom = 6.dp, start = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 0.8.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (!help.isNullOrBlank()) HelpHint(title = title, text = help, size = 24.dp)
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
-                            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.60f)
-                        )
-                    )
-                )
-                .border(
-                    1.dp,
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.20f),
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.06f)
-                        )
-                    ),
-                    RoundedCornerShape(16.dp)
-                )
-        ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                content()
-            }
-        }
+    Column(modifier = Modifier.settingsAnchor(title).fillMaxWidth().settingsReveal()) {
+        SettingsPanelTitle(title, help)
+        Column(
+            modifier = Modifier.fillMaxWidth().settingsPanel(title).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            content = content
+        )
+        Spacer(Modifier.height(if (isDesktopPlatform) 6.dp else 10.dp))
+    }
+}
+
+@Composable
+internal fun SettingsPanelTitle(title: String, help: String?) {
+    Row(
+        modifier = Modifier.padding(bottom = 6.dp, start = 6.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        HighlightedSettingsText(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (!help.isNullOrBlank()) HelpHint(title = title, text = help, size = 22.dp)
     }
 }

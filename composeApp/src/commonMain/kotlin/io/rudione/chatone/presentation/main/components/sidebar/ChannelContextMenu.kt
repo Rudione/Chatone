@@ -1,5 +1,11 @@
 package io.rudione.chatone.presentation.main.components.sidebar
 
+import io.rudione.chatone.domain.platform.PlatformFeature
+import io.rudione.chatone.domain.model.ChannelRef
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.domain.platform.PlatformRegistry
+import io.rudione.chatone.presentation.components.platform.platformName
+import chatone.composeapp.generated.resources.main_open_on_platform
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
@@ -178,7 +184,14 @@ private fun ChannelMenuItems(
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val channelUrl = TwitchLinks.channelUrl(channel.login)
+    val registry = koinInject<PlatformRegistry>()
+    val platform = remember(channel.login) { ChannelRef.platformOfKey(channel.login) }
+    val twitchChannel = platform == PlatformId.Twitch
+    val playable = twitchChannel || registry.descriptorOf(platform)?.supports(PlatformFeature.STREAM_PLAYBACK) == true
+    val channelUrl = remember(channel.login) {
+        if (twitchChannel) TwitchLinks.channelUrl(channel.login)
+        else ChannelRef.fromKey(channel.login)?.let(registry::linkOf)
+    }
     var showQualities by remember { mutableStateOf(false) }
     var showFolders by remember { mutableStateOf(foldersOpen) }
 
@@ -188,14 +201,14 @@ private fun ChannelMenuItems(
     }
 
     Column {
-        if (pages.isSupported) {
+        if (twitchChannel && pages.isSupported) {
             LiquidGlassDropdownItem(
                 text = stringResource(Res.string.channel_page_menu_profile),
                 icon = Lucide.CircleUser,
                 onClick = { run { pages.openChannel(channel.login) } }
             )
         }
-        if (streamLauncher.opensInApp) {
+        if (playable && streamLauncher.opensInApp) {
             LiquidGlassDropdownItem(
                 text = stringResource(Res.string.main_watch_in_player),
                 icon = Lucide.Play,
@@ -218,7 +231,8 @@ private fun ChannelMenuItems(
         }
         if (channelUrl != null) {
             LiquidGlassDropdownItem(
-                text = stringResource(Res.string.main_open_on_twitch),
+                text = if (twitchChannel) stringResource(Res.string.main_open_on_twitch)
+                else stringResource(Res.string.main_open_on_platform, platformName(platform)),
                 icon = Lucide.ExternalLink,
                 onClick = { run { uriHandler.openUri(channelUrl) } }
             )
@@ -266,11 +280,13 @@ private fun ChannelMenuItems(
             )
         }
         MenuDivider()
-        LiquidGlassDropdownItem(
-            text = stringResource(if (liveNotifyEnabled) Res.string.main_live_notify_off else Res.string.main_live_notify_on),
-            icon = if (liveNotifyEnabled) Lucide.BellRing else Lucide.Bell,
-            onClick = { run(actions.onToggleLiveNotify) }
-        )
+        if (twitchChannel) {
+            LiquidGlassDropdownItem(
+                text = stringResource(if (liveNotifyEnabled) Res.string.main_live_notify_off else Res.string.main_live_notify_on),
+                icon = if (liveNotifyEnabled) Lucide.BellRing else Lucide.Bell,
+                onClick = { run(actions.onToggleLiveNotify) }
+            )
+        }
         LiquidGlassDropdownItem(
             text = stringResource(if (channel.notificationsMuted) Res.string.unmute_mentions_for_channel else Res.string.mute_mentions_for_channel),
             icon = Lucide.AtSign,

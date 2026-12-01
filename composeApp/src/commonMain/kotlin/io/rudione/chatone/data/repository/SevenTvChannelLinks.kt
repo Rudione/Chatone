@@ -1,12 +1,14 @@
 package io.rudione.chatone.data.repository
 
+import io.rudione.chatone.data.remote.emote.SevenTvApiClient
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
 data class SevenTvChannelLink(
-    val twitchChannelId: String,
+    val platformUserId: String,
     val emoteSetId: String?,
-    val sevenTvUserId: String?
+    val sevenTvUserId: String?,
+    val platform: String = SevenTvApiClient.PLATFORM_TWITCH
 )
 
 internal class SevenTvChannelLinks {

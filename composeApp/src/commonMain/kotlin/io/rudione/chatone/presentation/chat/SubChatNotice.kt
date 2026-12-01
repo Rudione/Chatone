@@ -92,8 +92,10 @@ internal fun SubChatNotice(
                         ChatNickname(author, fontSizeSp = fontSize + 1f, onClick = { onOpenUser(author) })
                     }
                 }
-                Spacer(Modifier.width(6.dp))
-                SubTierChip(subscription.tier, look, fontSize)
+                if (subscription.tier != ChatSubTier.Plain) {
+                    Spacer(Modifier.width(6.dp))
+                    SubTierChip(subscription.tier, look, fontSize)
+                }
             }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -116,6 +118,7 @@ private fun SubTierChip(tier: ChatSubTier, look: SubTierLook, fontSize: Float) {
         ChatSubTier.Tier1 -> stringResource(Res.string.chat_notice_sub_tier, 1)
         ChatSubTier.Tier2 -> stringResource(Res.string.chat_notice_sub_tier, 2)
         ChatSubTier.Tier3 -> stringResource(Res.string.chat_notice_sub_tier, 3)
+        ChatSubTier.Plain -> return
     }
     val surface = MaterialTheme.colorScheme.surface
     val ink = remember(look, surface) { readableOn(look.chipInk, surface, ACCENT_MIN_CONTRAST) }

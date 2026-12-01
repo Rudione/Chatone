@@ -911,13 +911,14 @@ class TwitchApiClient(
                 put("user_id", JsonPrimitive(broadcasterId))
                 if (description.isNotBlank()) put("description", JsonPrimitive(description))
             }
-            httpClient.post("$baseUrl/streams/markers") {
+            val response = httpClient.post("$baseUrl/streams/markers") {
                 header("Authorization", "Bearer $accessToken")
                 header("Client-Id", clientId)
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
-            Result.Success(Unit)
+            if (response.status.isSuccess()) Result.Success(Unit)
+            else Result.Error(HelixApiException(response.status.value, "Failed to create stream marker: ${response.status}"))
         } catch (e: Exception) {
             Napier.e("Failed to create stream marker: ${e.message}", e, tag = TAG)
             Result.Error(e)

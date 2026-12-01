@@ -29,9 +29,9 @@ class SevenTvV4Client(private val httpClient: HttpClient) {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    suspend fun fetchUser(twitchUserId: String): SevenTvUserCosmetic? {
+    suspend fun fetchUser(twitchUserId: String, platform: SevenTvPlatform = SevenTvPlatform.TWITCH): SevenTvUserCosmetic? {
         val body = buildJsonObject {
-            put("query", USER_QUERY)
+            put("query", if (platform == SevenTvPlatform.KICK) KICK_USER_QUERY else USER_QUERY)
             put("variables", buildJsonObject { put("id", twitchUserId) })
         }
         val text = try {
@@ -245,5 +245,9 @@ class SevenTvV4Client(private val httpClient: HttpClient) {
               }
             }
         """.trimIndent()
+
+        private val KICK_USER_QUERY = USER_QUERY.replace("platform: TWITCH", "platform: KICK")
     }
 }
+
+enum class SevenTvPlatform { TWITCH, KICK }

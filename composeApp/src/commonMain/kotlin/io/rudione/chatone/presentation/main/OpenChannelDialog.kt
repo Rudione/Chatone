@@ -1,5 +1,12 @@
 package io.rudione.chatone.presentation.main
 
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.domain.platform.PlatformDescriptor
+import io.rudione.chatone.domain.platform.channel.ChannelProfile
+import io.rudione.chatone.presentation.components.platform.PlatformMark
+import io.rudione.chatone.presentation.main.channels.ChannelPreviewRow
+import io.rudione.chatone.presentation.main.channels.PlatformSelector
+import androidx.compose.animation.scaleIn
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.browse_live
 import chatone.composeapp.generated.resources.cancel
@@ -102,7 +109,13 @@ fun OpenChannelDialog(
     onOpenSpecialTab: (OpenChannelTab) -> Unit,
     onDismiss: () -> Unit,
     openLogins: Set<String> = emptySet(),
-    onFollowedSelected: (List<FollowedChannel>) -> Unit = {}
+    onFollowedSelected: (List<FollowedChannel>) -> Unit = {},
+    platforms: List<PlatformDescriptor> = emptyList(),
+    selectedPlatform: PlatformId = PlatformId.Twitch,
+    preview: ChannelProfile? = null,
+    isResolvingPreview: Boolean = false,
+    onPlatformSelected: (PlatformId) -> Unit = {},
+    onOpenTyped: () -> Unit = {}
 ) {
     val openChannelChannelLabelText = stringResource(Res.string.open_channel_channel_label)
     val openChannelChannelDescText = stringResource(Res.string.open_channel_channel_desc)
@@ -147,10 +160,7 @@ fun OpenChannelDialog(
 
     fun confirm() {
         when (selected) {
-            OpenChannelTab.CHANNEL ->
-                if (query.isNotBlank()) onChannelSelected(
-                    query.trim().lowercase().removePrefix("#"), "", ""
-                )
+            OpenChannelTab.CHANNEL -> if (query.isNotBlank()) onOpenTyped()
 
             OpenChannelTab.FOLLOWING -> followed.picked().takeIf { it.isNotEmpty() }
                 ?.let(onFollowedSelected)
@@ -190,11 +200,16 @@ fun OpenChannelDialog(
                                     {
                                         ChannelSearchInline(
                                             query = query,
-                                            searchResults = searchResults,
-                                            isSearching = isSearching,
+                                            searchResults = if (selectedPlatform == PlatformId.Twitch) searchResults else emptyList(),
+                                            isSearching = isSearching || isResolvingPreview,
                                             onQueryChange = onQueryChange,
                                             onSearch = onSearch,
-                                            onChannelSelected = onChannelSelected
+                                            onChannelSelected = onChannelSelected,
+                                            platforms = platforms,
+                                            selectedPlatform = selectedPlatform,
+                                            preview = preview,
+                                            onPlatformSelected = onPlatformSelected,
+                                            onOpenTyped = onOpenTyped
                                         )
                                     }
                                 }
@@ -303,21 +318,38 @@ private fun ChannelSearchInline(
     isSearching: Boolean,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
-    onChannelSelected: (String, String, String) -> Unit
+    onChannelSelected: (String, String, String) -> Unit,
+    platforms: List<PlatformDescriptor>,
+    selectedPlatform: PlatformId,
+    preview: ChannelProfile?,
+    onPlatformSelected: (PlatformId) -> Unit,
+    onOpenTyped: () -> Unit
 ) {
     Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 8.dp)) {
+        if (platforms.size > 1) {
+            PlatformSelector(platforms, selectedPlatform, onPlatformSelected)
+            Spacer(Modifier.height(8.dp))
+        }
         ChatoneTextField(
             value = query,
             onValueChange = onQueryChange,
             modifier = Modifier.fillMaxWidth(),
             placeholder = stringResource(Res.string.main_channel_name_placeholder),
             leading = {
-                Text(
-                    "#",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                if (platforms.size > 1) {
+                    AnimatedContent(
+                        targetState = selectedPlatform,
+                        transitionSpec = { (fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.7f)) togetherWith fadeOut(tween(100)) },
+                        label = "openChannelPlatformMark"
+                    ) { platform -> PlatformMark(platform, size = 16.dp) }
+                } else {
+                    Text(
+                        "#",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             },
             trailing = {
                 if (isSearching) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -325,12 +357,22 @@ private fun ChannelSearchInline(
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = {
-                if (query.isNotBlank()) onChannelSelected(
-                    query.trim().lowercase().removePrefix("#"), "", ""
-                )
-            })
+            keyboardActions = KeyboardActions(onGo = { if (query.isNotBlank()) onOpenTyped() })
         )
+        AnimatedVisibility(
+            visible = preview != null,
+            enter = expandVertically(tween(200)) + fadeIn(tween(160)),
+            exit = shrinkVertically(tween(160)) + fadeOut(tween(100))
+        ) {
+            preview?.let { profile ->
+                Column {
+                    Spacer(Modifier.height(8.dp))
+                    ChannelPreviewRow(profile, onClick = {
+                        onChannelSelected(profile.channel.key, profile.avatarUrl, profile.displayName)
+                    })
+                }
+            }
+        }
         if (searchResults.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             LazyColumn(

@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.main
 
+import io.rudione.chatone.domain.model.ChannelRef
 import io.rudione.chatone.presentation.components.LocalSidebarExpanded
 import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
 import io.rudione.chatone.presentation.text.resolve
@@ -170,7 +171,7 @@ private fun MainScreenContent(
     )
     val floatingPlayer = streamUi?.floating
     val streamChannelPanel: @Composable (String, Modifier) -> Unit = { login, panelModifier ->
-        StreamChannelPanelSlot(
+        if (ChannelRef.isTwitchKey(login)) StreamChannelPanelSlot(
             streamLogin = login,
             state = state,
             onEvent = viewModel::sendEvent,
@@ -1293,6 +1294,12 @@ private fun MainScreenContent(
                 viewModel.sendEvent(MainEvent.HideAddChannelDialog)
             },
             onDismiss = { viewModel.sendEvent(MainEvent.HideAddChannelDialog) },
+            platforms = state.platforms,
+            selectedPlatform = state.addChannelPlatform,
+            preview = state.addChannelPreview,
+            isResolvingPreview = state.isResolvingPreview,
+            onPlatformSelected = { platform -> viewModel.sendEvent(MainEvent.SetAddChannelPlatform(platform)) },
+            onOpenTyped = { viewModel.sendEvent(MainEvent.OpenTypedChannel) },
             openLogins = remember(state.openChannels) { state.openChannels.mapTo(HashSet()) { it.login } },
             onFollowedSelected = { picked ->
                 viewModel.sendEvent(

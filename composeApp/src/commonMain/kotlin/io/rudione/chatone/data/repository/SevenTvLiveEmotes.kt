@@ -62,11 +62,15 @@ class SevenTvLiveEmotes(
     }
 
     fun watchChannel(channelLogin: String, twitchChannelId: String) {
+        watchEmoteSets(channelLogin)
+        source.subscribeToTwitchChannel(twitchChannelId)
+    }
+
+    fun watchEmoteSets(channelLogin: String) {
         emotes.sevenTvLink(channelLogin)?.let { link ->
             link.emoteSetId?.let(source::subscribeToEmoteSet)
             link.sevenTvUserId?.let(source::subscribeToUser)
         }
-        source.subscribeToTwitchChannel(twitchChannelId)
     }
 
     fun watchPersonalSet(emoteSetId: String) = source.subscribeToPersonalSet(emoteSetId)

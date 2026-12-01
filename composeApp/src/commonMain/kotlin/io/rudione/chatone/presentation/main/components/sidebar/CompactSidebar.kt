@@ -110,6 +110,7 @@ internal fun CompactSidebar(
     val extra = ChatoneTheme.extraColors
     val glowEnabled = LocalWallpaperController.current.state.glowEffectsEnabled
     val compactShape = RoundedCornerShape(ChatoneTileDefaults.radius)
+    val showPlatforms = rememberMixesPlatforms(state)
 
     Column(
         modifier = Modifier
@@ -239,7 +240,8 @@ internal fun CompactSidebar(
                             currentFolderId = folder.id,
                             liveNotifyEnabled = channel.login.lowercase() in state.liveNotifyChannels,
                             actions = rememberChannelMenuActions(channel.login, onEvent),
-                            indented = true
+                            indented = true,
+                            showPlatform = showPlatforms
                         )
                     }
                     Spacer(Modifier.height(2.dp))
@@ -260,7 +262,8 @@ internal fun CompactSidebar(
                     currentFolderId = null,
                     liveNotifyEnabled = channel.login.lowercase() in state.liveNotifyChannels,
                     actions = rememberChannelMenuActions(channel.login, onEvent),
-                    indented = false
+                    indented = false,
+                    showPlatform = showPlatforms
                 )
             }
 

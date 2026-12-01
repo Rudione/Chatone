@@ -129,6 +129,7 @@ private fun providerBadge(provider: EmoteProvider): Pair<String, Color> = when (
     EmoteProvider.SEVEN_TV -> "7TV" to Color(0xFF0288D1)
     EmoteProvider.BTTV -> "BTTV" to Color(0xFF43A047)
     EmoteProvider.FFZ -> "FFZ" to Color(0xFF8E24AA)
+    EmoteProvider.KICK -> "Kick" to Color(0xFF53FC18)
     EmoteProvider.TWITCH -> "Twitch" to Color(0xFF9146FF)
 }
 

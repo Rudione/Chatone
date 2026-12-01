@@ -1,5 +1,10 @@
 package io.rudione.chatone.di
 
+import io.rudione.chatone.data.platform.rewards.PlatformRewardQueue
+import io.rudione.chatone.data.platform.rewards.RoutingRewardQueue
+import io.rudione.chatone.data.platform.PlatformStreamManifestSource
+import io.rudione.chatone.data.platform.TwitchOnlyAdBreakSource
+import io.rudione.chatone.data.platform.TwitchOnlyWatchActivity
 import io.rudione.chatone.util.system.isDesktopPlatform
 import io.rudione.chatone.data.repository.UploaderPresetsRepository
 import io.rudione.chatone.data.repository.UserEmotesGateway
@@ -21,6 +26,17 @@ import io.rudione.chatone.data.repository.UploadHistoryRepository
 import io.rudione.chatone.data.repository.WatchHistoryRepository
 import io.rudione.chatone.presentation.profile.editor.ProfileEditorLauncher
 import io.rudione.chatone.data.remote.TwitchChannelSettingsClient
+import io.rudione.chatone.data.repository.BroadcastRepository
+import io.rudione.chatone.data.repository.HelixBroadcastSnapshots
+import io.rudione.chatone.data.repository.StreamUpdateFeed
+import io.rudione.chatone.data.repository.HelixOwnStreamStatus
+import io.rudione.chatone.data.repository.StreamerModeAutomation
+import io.rudione.chatone.data.repository.AccountNicknameColors
+import io.rudione.chatone.domain.streamer.OwnStreamStatus
+import io.rudione.chatone.util.system.streamingAppProbe
+import io.rudione.chatone.domain.broadcast.BroadcastGateway
+import io.rudione.chatone.domain.broadcast.BroadcastSnapshotSource
+import io.rudione.chatone.presentation.broadcast.StreamDashboardViewModel
 import org.koin.dsl.bind
 import io.rudione.chatone.presentation.auth.DeviceLoginViewModel
 import io.rudione.chatone.presentation.media.ClipEditorViewModel
@@ -312,8 +328,13 @@ val networkModule = module {
     single<DropsCatalogGateway> {
         DropsCatalogRepository(api = get(), claims = get(), sessions = get(), pubSub = get(), scope = get(IoScopeQualifier))
     }
+    single { RewardQueueRepository(api = get(), pubSub = get(), sessions = get(), scope = get(IoScopeQualifier)) }
     single<RewardQueueGateway> {
-        RewardQueueRepository(api = get(), pubSub = get(), sessions = get(), scope = get(IoScopeQualifier))
+        RoutingRewardQueue(
+            twitch = get<RewardQueueRepository>(),
+            platforms = PlatformRewardQueue(registry = get(), accounts = get()),
+            scope = get(IoScopeQualifier)
+        )
     }
     single<UnbanRequestsGateway> {
         UnbanRequestsRepository(
@@ -411,6 +432,19 @@ val networkModule = module {
     single<MediaModeration> { MediaModerationRepository(helix = get(), sessions = get()) }
     single { TwitchVanityClient(transport = get(), gql = get()) }
     single { TwitchChannelSettingsClient(httpClient = get(), clientId = AppConfig.TWITCH_CLIENT_ID) }
+    single<BroadcastSnapshotSource> { HelixBroadcastSnapshots(sessions = get(), client = get()) }
+    single {
+        val streamerMode = get<StreamerModeController>()
+        StreamUpdateFeed(
+            events = get<TwitchPubSubClient>().events,
+            snapshots = get(),
+            scope = get(IoScopeQualifier),
+            refreshEnabled = { streamerMode.state.value.streamUpdatesShown }
+        )
+    }
+    single<BroadcastGateway> {
+        BroadcastRepository(sessions = get(), client = get(), helix = get(), board = get(), feed = get())
+    }
     single { SevenTvVanityClient(httpClient = get()) }
     single<ProfileVanityGateway> {
         ProfileVanityRepository(
@@ -461,6 +495,16 @@ val networkModule = module {
         )
     }
     single { StreamerModeController(settings = get()) }
+    single { AccountNicknameColors(auth = get(), api = get(), scope = get(IoScopeQualifier)) }
+    single<OwnStreamStatus> { HelixOwnStreamStatus(sessions = get(), api = get(), board = get()) }
+    single {
+        StreamerModeAutomation(
+            controller = get(),
+            probe = streamingAppProbe(),
+            ownStream = get(),
+            scope = get(IoScopeQualifier)
+        )
+    }
     single { AiConsentStore(settings = get()) }
     single { AiAssistantClient(httpClient = get(), consent = get<AiConsentStore>()) }
     single { OllamaClient(httpClient = get()) }
@@ -754,7 +798,11 @@ val viewModelModule = module {
             userEmotesGateway = get(),
             redemptionLog = get(),
             rewardQueue = get(),
-            dropsGateway = get()
+            dropsGateway = get(),
+            platformRegistry = get(),
+            platformActions = get(),
+            streamUpdates = get(),
+            streamerMode = get()
         )
     }
     viewModel { SettingsViewModel(get(), get(), get()) }
@@ -778,6 +826,9 @@ val viewModelModule = module {
     viewModel { LabBadgesViewModel(gateway = get()) }
     viewModel { (channelId: String, channelLogin: String) ->
         RewardQueueViewModel(channelId = channelId, channelLogin = channelLogin, gateway = get())
+    }
+    viewModel { (channelId: String, channelLogin: String) ->
+        StreamDashboardViewModel(channelId = channelId, channelLogin = channelLogin, gateway = get())
     }
     viewModel { (channelId: String, channelLogin: String) ->
         DropsViewModel(channelId = channelId, channelLogin = channelLogin, gateway = get(), catalog = get())
@@ -823,14 +874,24 @@ val streamModule = module {
             }
         )
     }
-    single<StreamManifestSource> { get<TwitchPlaybackClient>() }
-    single<StreamAdBreakSource> { TwitchAdBreakResolver(client = get()) }
+    single<StreamManifestSource> {
+        val httpClientFactory = get<HttpClientFactory>()
+        val accountManager = get<AccountManager>()
+        PlatformStreamManifestSource(
+            twitch = get<TwitchPlaybackClient>(),
+            registry = get(),
+            httpClient = { httpClientFactory.forAccount(accountManager.activeAccountId.value) }
+        )
+    }
+    single<StreamAdBreakSource> { TwitchOnlyAdBreakSource(TwitchAdBreakResolver(client = get())) }
     single { TwitchWatchClient(httpClient = get(), transport = get()) }
     single { WatchBeaconClient(httpClient = get(), transport = get()) }
     single { WatchStreakRepository(client = get(), sessions = get()) }
     single<WatchStreakSource> { get<WatchStreakRepository>() }
     single<WatchActivitySink> {
-        MinuteWatchedReporter(client = get(), beacons = get(), sessions = get(), streaks = get(), scope = get(IoScopeQualifier))
+        TwitchOnlyWatchActivity(
+            MinuteWatchedReporter(client = get(), beacons = get(), sessions = get(), streaks = get(), scope = get(IoScopeQualifier))
+        )
     }
     viewModel {
         StreamPlayerViewModel(
@@ -855,7 +916,8 @@ fun appModules(): List<Module> = listOf(
     platformStreamModule,
     notificationModule,
     platformBrowseModule,
-    platformLoginReturnModule
+    platformLoginReturnModule,
+    streamingPlatformsModule
 )
 
 private const val MENTION_TAG_SOUND_FILE = "files/sounds/mention_tag.wav"

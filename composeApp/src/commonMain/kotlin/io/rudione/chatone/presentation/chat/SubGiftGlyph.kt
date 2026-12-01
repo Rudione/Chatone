@@ -143,7 +143,7 @@ private val Tier3Look = SubTierLook(
 
 internal fun subTierLook(tier: ChatSubTier): SubTierLook = when (tier) {
     ChatSubTier.Prime -> PrimeLook
-    ChatSubTier.Tier1 -> Tier1Look
+    ChatSubTier.Tier1, ChatSubTier.Plain -> Tier1Look
     ChatSubTier.Tier2 -> Tier2Look
     ChatSubTier.Tier3 -> Tier3Look
 }

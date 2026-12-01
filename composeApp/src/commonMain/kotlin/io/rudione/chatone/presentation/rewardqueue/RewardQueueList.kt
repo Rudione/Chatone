@@ -1,5 +1,7 @@
 package io.rudione.chatone.presentation.rewardqueue
 
+import chatone.composeapp.generated.resources.reward_queue_empty_hint_platform
+import io.rudione.chatone.domain.model.ChannelRef
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -110,7 +112,11 @@ internal fun RedemptionList(
                 QueueMode.EMPTY -> EmptyState(
                     icon = Lucide.Gift,
                     title = stringResource(if (state.filter.narrowed) Res.string.reward_queue_empty_filtered else Res.string.reward_queue_empty),
-                    hint = if (state.filter.narrowed) null else stringResource(Res.string.reward_queue_empty_hint)
+                    hint = when {
+                        state.filter.narrowed -> null
+                        ChannelRef.isTwitchKey(state.channelId) -> stringResource(Res.string.reward_queue_empty_hint)
+                        else -> stringResource(Res.string.reward_queue_empty_hint_platform)
+                    }
                 )
                 QueueMode.LIST -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),

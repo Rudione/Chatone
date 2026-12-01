@@ -13,6 +13,7 @@ object TwitchLinks {
     private val LOGIN = Regex("^[a-z0-9_]{1,25}$")
     private val SLUG = Regex("^[A-Za-z0-9_-]{3,100}$")
     private val VIDEO_ID = Regex("^[0-9]{1,20}$")
+    private val CATEGORY_ID = Regex("^[0-9]{1,20}$")
     private val TIME = Regex("^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$")
     private val RESERVED = setOf(
         "directory", "videos", "settings", "p", "search", "downloads", "jobs", "turbo", "popout", "subs",
@@ -21,6 +22,10 @@ object TwitchLinks {
     )
 
     fun channelUrl(login: String): String? = loginOrNull(login)?.let { "https://www.twitch.tv/$it" }
+
+    fun boxArtUrl(categoryId: String, width: Int = 52, height: Int = 72): String? =
+        categoryId.trim().takeIf { CATEGORY_ID.matches(it) && it != "0" }
+            ?.let { "https://static-cdn.jtvnw.net/ttv-boxart/$it-${width}x$height.jpg" }
 
     fun viewerCardUrl(channel: String, login: String): String? {
         val room = loginOrNull(channel) ?: return channelUrl(login)

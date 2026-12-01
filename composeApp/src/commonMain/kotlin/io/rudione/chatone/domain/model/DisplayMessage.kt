@@ -3,6 +3,7 @@ package io.rudione.chatone.domain.model
 import androidx.compose.runtime.Immutable
 import io.rudione.chatone.util.chat.MessageToken
 import io.rudione.chatone.domain.moderation.AutoModContext
+import io.rudione.chatone.domain.broadcast.BroadcastChange
 
 @Immutable
 sealed class DisplayMessage {
@@ -103,6 +104,13 @@ sealed class DisplayMessage {
         val avatarUrl: String?,
         val isPartner: Boolean,
         val followers: Int
+    ) : DisplayMessage()
+
+    data class StreamUpdateMsg(
+        override val id: String,
+        override val timestamp: Long,
+        override val channel: String,
+        val changes: List<BroadcastChange>
     ) : DisplayMessage()
 
     data class AutoModMsg(

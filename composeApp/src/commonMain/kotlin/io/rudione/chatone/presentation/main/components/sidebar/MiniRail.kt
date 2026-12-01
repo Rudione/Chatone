@@ -1,5 +1,9 @@
 package io.rudione.chatone.presentation.main.components.sidebar
 
+import org.koin.compose.koinInject
+import io.rudione.chatone.domain.platform.PlatformRegistry
+import io.rudione.chatone.domain.model.ChannelRef
+import io.rudione.chatone.presentation.components.platform.PlatformCornerBadge
 import io.rudione.chatone.presentation.components.motion.IconMotion
 import io.rudione.chatone.presentation.components.motion.MotionIcon
 import io.rudione.chatone.presentation.components.LocalSidebarExpanded
@@ -79,6 +83,8 @@ internal fun MiniRail(
 ) {
     val extra = ChatoneTheme.extraColors
     val uriHandler = LocalUriHandler.current
+    val registry = koinInject<PlatformRegistry>()
+    val showPlatforms = rememberMixesPlatforms(state)
     val coroutineScope = rememberCoroutineScope()
     val railScrollState = rememberLazyListState()
     val density = LocalDensity.current
@@ -344,7 +350,7 @@ internal fun MiniRail(
                                             PointerEventType.Exit -> showTooltip = false
                                             PointerEventType.Press -> if (event.buttons.isSecondaryPressed) {
                                                 try {
-                                                    uriHandler.openUri("https://www.twitch.tv/${channel.login}")
+                                                    ChannelRef.fromKey(channel.login)?.let(registry::linkOf)?.let(uriHandler::openUri)
                                                 } catch (_: Exception) {
                                                 }
                                             }
@@ -413,6 +419,15 @@ internal fun MiniRail(
                                 .offset(x = 1.dp, y = 1.dp)
                                 .zIndex(2f)
                         )
+                        if (showPlatforms) {
+                            PlatformCornerBadge(
+                                platform = remember(channel.login) { ChannelRef.platformOfKey(channel.login) },
+                                avatarSize = 30.dp,
+                                ringColor = MaterialTheme.colorScheme.surfaceContainer,
+                                corner = Alignment.BottomStart,
+                                badgeSize = 12.dp
+                            )
+                        }
                         if (showTooltip) {
                             PortalPopup(
                                 alignment = Alignment.TopStart,

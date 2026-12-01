@@ -27,6 +27,7 @@ private val TooltipProperties = PopupProperties(focusable = false)
 fun HoverTooltipBox(
     tooltip: @Composable () -> Unit,
     delayMillis: Long = SHOW_DELAY_MS,
+    enabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider()
@@ -34,7 +35,8 @@ fun HoverTooltipBox(
         TooltipBox(
             positionProvider = positionProvider,
             tooltip = { tooltip() },
-            state = rememberTooltipState()
+            state = rememberTooltipState(),
+            enableUserInput = enabled
         ) {
             content()
         }
@@ -43,7 +45,7 @@ fun HoverTooltipBox(
     var visible by remember { mutableStateOf(false) }
     Box(Modifier.hoverReveal(delayMillis) { visible = it }) {
         content()
-        if (visible) PortalPopup(
+        if (visible && enabled) PortalPopup(
             positionProvider,
             properties = TooltipProperties,
             content = tooltip

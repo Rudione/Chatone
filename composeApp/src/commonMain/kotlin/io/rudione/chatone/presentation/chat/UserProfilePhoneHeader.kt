@@ -1,5 +1,14 @@
 package io.rudione.chatone.presentation.chat
 
+import org.koin.compose.koinInject
+import chatone.composeapp.generated.resources.main_open_on_platform
+import io.rudione.chatone.presentation.components.platform.platformName
+import io.rudione.chatone.presentation.components.platform.platformColor
+import io.rudione.chatone.presentation.components.platform.PlatformGlyphs
+import io.rudione.chatone.presentation.components.platform.PlatformAvatar
+import io.rudione.chatone.domain.platform.PlatformRegistry
+import io.rudione.chatone.domain.model.ChannelRef
+import io.rudione.chatone.domain.model.PlatformId
 import androidx.compose.foundation.background
 import io.rudione.chatone.util.link.TwitchLinks
 import io.rudione.chatone.icons.material.outlined.Flag
@@ -101,7 +110,8 @@ internal fun PhoneProfileHeader(
     stats: List<ProfileStat>,
     collapse: () -> Float,
     actions: PhoneProfileActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    platform: PlatformId = PlatformId.Twitch
 ) {
     val sevenTv = rememberSevenTvCosmetic(userId)
     val thirdPartyMaps = LocalThirdPartyBadges.current
@@ -145,7 +155,8 @@ internal fun PhoneProfileHeader(
                 url = avatarUrl,
                 displayName = displayName,
                 size = lerp(AVATAR_EXPANDED, AVATAR_COLLAPSED, progress),
-                onClick = actions.onOpenProfile
+                onClick = actions.onOpenProfile,
+                platform = platform
             )
             Spacer(Modifier.width(lerp(12.dp, 8.dp, progress)))
             Column(Modifier.weight(1f)) {
@@ -180,7 +191,8 @@ internal fun PhoneProfileHeader(
                     ProfileOverflowButton(
                         username = username,
                         sevenTvUrl = sevenTv?.profile?.profileUrl,
-                        actions = actions
+                        actions = actions,
+                        platform = platform
                     )
                     ChatoneIconButton(
                         onClick = actions.onDismiss,
@@ -251,9 +263,20 @@ private fun NameWithBadges(
 }
 
 @Composable
-private fun ProfileAvatar(url: String, displayName: String, size: Dp, onClick: (() -> Unit)?) {
+private fun ProfileAvatar(url: String, displayName: String, size: Dp, onClick: (() -> Unit)?, platform: PlatformId) {
     val avatar = Modifier.size(size).clip(CircleShape)
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    if (platform != PlatformId.Twitch) {
+        PlatformAvatar(
+            url = url,
+            label = displayName,
+            platform = platform,
+            size = size,
+            ringColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = if (onClick != null) Modifier.clip(CircleShape).clickable(onClick = onClick) else Modifier
+        )
+        return
+    }
     if (url.isNotEmpty()) {
         AsyncImage(
             model = url,
@@ -279,7 +302,8 @@ private fun ProfileAvatar(url: String, displayName: String, size: Dp, onClick: (
 private fun ProfileOverflowButton(
     username: String,
     sevenTvUrl: String?,
-    actions: PhoneProfileActions
+    actions: PhoneProfileActions,
+    platform: PlatformId
 ) {
     var expanded by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
@@ -290,7 +314,12 @@ private fun ProfileOverflowButton(
         expanded = false
         action()
     }
-    val twitchUrl = TwitchLinks.channelUrl(username)
+    val twitchUrl = if (platform == PlatformId.Twitch) TwitchLinks.channelUrl(username) else null
+    val registry = koinInject<PlatformRegistry>()
+    val platformUrl = remember(platform, username) {
+        if (platform == PlatformId.Twitch || username.isBlank()) null
+        else runCatching { registry.linkOf(ChannelRef(platform, username)) }.getOrNull()
+    }
     Box {
         ChatoneIconButton(onClick = { expanded = true }, modifier = Modifier.size(32.dp)) {
             Icon(
@@ -318,6 +347,16 @@ private fun ProfileOverflowButton(
                     stringResource(Res.string.ui_open_twitch_profile),
                     painterResource(Res.drawable.ic_twitch),
                     TwitchPurple
+                ) {
+                    pick { uriHandler.openUri(url) }
+                }
+            }
+            platformUrl?.let { url ->
+                val glyph = PlatformGlyphs.of(platform)
+                ProfileMenuRow(
+                    stringResource(Res.string.main_open_on_platform, platformName(platform)),
+                    rememberVectorPainter(glyph ?: Lucide.ExternalLink),
+                    platformColor(platform)
                 ) {
                     pick { uriHandler.openUri(url) }
                 }

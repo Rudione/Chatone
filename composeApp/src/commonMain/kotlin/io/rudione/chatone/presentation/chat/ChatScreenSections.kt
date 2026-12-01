@@ -1,5 +1,9 @@
 package io.rudione.chatone.presentation.chat
 
+import io.rudione.chatone.domain.model.ChannelRef
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.presentation.chat.platform.PlatformUserModeration
+import io.rudione.chatone.presentation.chat.platform.PlatformUserPopup
 import io.rudione.chatone.presentation.unban.rememberUnbanPendingCount
 import io.rudione.chatone.presentation.text.asString
 import chatone.composeapp.generated.resources.Res
@@ -87,7 +91,7 @@ internal fun ChatModerationPanelSection(
     onOpenWorkspace: (ChatWorkspace) -> Unit,
     onClose: () -> Unit
 ) {
-    val workspacesAvailable = state.canModerate && state.channelId.isNotEmpty()
+    val workspacesAvailable = state.twitchModTools && state.channelId.isNotEmpty()
     val unbanCount = if (workspacesAvailable) rememberUnbanPendingCount(state.channelId) else null
     ModerationPanel(
         roomState = state.roomState,
@@ -165,6 +169,23 @@ internal fun ChatProfilePopupSection(
     onPinnedChange: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val platformChannel = remember(channelLogin) { ChannelRef.fromKey(channelLogin)?.takeUnless { it.platform == PlatformId.Twitch } }
+    if (platformChannel != null) {
+        PlatformUserPopup(
+            message = msg,
+            channel = platformChannel,
+            channelMessages = state.messages,
+            onDismiss = onDismiss,
+            moderation = if (state.canModerate && !msg.isBroadcaster) {
+                PlatformUserModeration(
+                    onTimeout = { seconds -> viewModel.sendEvent(ChatEvent.OnTimeoutUser(msg.userId, seconds)) },
+                    onBan = { viewModel.sendEvent(ChatEvent.OnBanUser(msg.userId)) },
+                    onUnban = { viewModel.sendEvent(ChatEvent.OnUnbanUser(msg.userId, msg.username)) }
+                )
+            } else null
+        )
+        return
+    }
     val target = rememberResolvedProfileMessage(msg)
     val roles = state.rolesOf(target)
     val roleActions = rememberRoleActions(viewModel, target, roles)
@@ -219,11 +240,17 @@ internal fun ChatEmotePickerSection(
     inputHeightPx: () -> Int
 ) {
     val emoteRepository: EmoteRepository = koinInject()
-    val resolvedEmotes = emoteRepository.getResolvedEmotes(channelLogin).copy(
-        twitchEmotes = state.twitchChannelEmotes,
-        twitchGlobal = state.twitchGlobalEmotes
-    )
-    val personalEmotes = remember(state.currentUserId, state.twitchSubscriberEmotes) {
+    val twitchChannel = remember(channelLogin) { ChannelRef.isTwitchKey(channelLogin) }
+    val resolvedEmotes = if (twitchChannel) {
+        emoteRepository.getResolvedEmotes(channelLogin).copy(
+            twitchEmotes = state.twitchChannelEmotes,
+            twitchGlobal = state.twitchGlobalEmotes
+        )
+    } else {
+        emoteRepository.getResolvedEmotes(channelLogin)
+    }
+    val personalEmotes = remember(twitchChannel, state.currentUserId, state.twitchSubscriberEmotes) {
+        if (!twitchChannel) return@remember emptyList()
         val sevenTv = if (state.currentUserId.isNotEmpty()) {
             emoteRepository.getCachedPersonalEmotes(state.currentUserId)
         } else {

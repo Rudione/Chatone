@@ -1,5 +1,7 @@
 package io.rudione.chatone.presentation.chat.components
 
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.domain.model.platformOfScopedId
 import chatone.composeapp.generated.resources.chat_slow_mode
 import chatone.composeapp.generated.resources.chat_subs_only
 import chatone.composeapp.generated.resources.chat_emote_only
@@ -103,11 +105,13 @@ internal fun collectBadgeVisuals(
     val chatoneBadge = rememberEquippedChatoneBadge(userId)
     val sharedLabel = stringResource(Res.string.badge_shared_chat)
     return remember(username, userId, badges, equippedSevenTvBadge, maps, sharedChat, sharedLabel, chatoneBadge) {
+        val twitchUser = platformOfScopedId(userId) == PlatformId.Twitch
         buildList {
             val ordered = badges.sortedBy { it.displayPriority() }
             fun appendTwitch(badge: Badge) {
-                if (badge.imageUrl.isNotBlank()) add(
-                    BadgeVisual(badge.imageUrl, badge.tooltip.ifBlank { badge.id }, badge.subscriptionTierOverlay())
+                val art = if (badge.imageUrl.isBlank()) platformBadgeArt(badge.id) else null
+                if (badge.imageUrl.isNotBlank() || art != null) add(
+                    BadgeVisual(badge.imageUrl, badge.tooltip.ifBlank { badge.id }, badge.subscriptionTierOverlay(), drawable = art)
                 )
             }
             ordered.filter { it.displayPriority() < 40 }.forEach(::appendTwitch)
@@ -115,15 +119,17 @@ internal fun collectBadgeVisuals(
                 add(BadgeVisual("", sharedLabel, drawable = Res.drawable.shared_chat_badge))
             }
             ordered.filter { it.displayPriority() >= 40 }.forEach(::appendTwitch)
-            val ffzBadges = maps.ffzByLogin[username.lowercase()].orEmpty()
-            val (bots, otherFfz) = ffzBadges.partition { it.title.equals("bot", ignoreCase = true) }
-            (bots + otherFfz).forEach { add(BadgeVisual(it.imageUrl, it.title)) }
-            maps.bttvByUserId[userId]?.let { add(BadgeVisual(it.imageUrl, it.title)) }
+            if (twitchUser) {
+                val ffzBadges = maps.ffzByLogin[username.lowercase()].orEmpty()
+                val (bots, otherFfz) = ffzBadges.partition { it.title.equals("bot", ignoreCase = true) }
+                (bots + otherFfz).forEach { add(BadgeVisual(it.imageUrl, it.title)) }
+                maps.bttvByUserId[userId]?.let { add(BadgeVisual(it.imageUrl, it.title)) }
+            }
             equippedSevenTvBadge?.let { badge ->
                 val url = badge.url2x.ifEmpty { badge.url1x }
                 if (url.isNotBlank()) add(BadgeVisual(url, badge.tooltip.ifBlank { "7TV Badge" }))
             }
-            chatoneBadge?.let { badge ->
+            chatoneBadge?.takeIf { twitchUser }?.let { badge ->
                 val drawable = badge.bundledDrawable()
                 val url = badge.imageUrl2x.ifBlank { badge.imageUrl1x }
                 if (drawable != null || url.isNotBlank()) add(BadgeVisual(url, badge.title, drawable = drawable))
@@ -148,6 +154,7 @@ internal fun roomModeLabels(roomState: RoomState): List<String> = buildList {
 
 @Composable
 internal fun ThirdPartyBadgeIcons(username: String, userId: String) {
+    if (platformOfScopedId(userId) != PlatformId.Twitch) return
     val maps = LocalThirdPartyBadges.current
     maps.ffzByLogin[username.lowercase()]?.forEach { badge ->
         LiquidGlassTooltipBox(tooltip = badge.title) {

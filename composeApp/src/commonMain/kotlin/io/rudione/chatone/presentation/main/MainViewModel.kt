@@ -1,5 +1,11 @@
 package io.rudione.chatone.presentation.main
 
+import io.rudione.chatone.domain.model.platform
+import io.rudione.chatone.data.repository.PlatformAccountRepository
+import io.rudione.chatone.presentation.main.channels.PlatformTabsWatcher
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import io.rudione.chatone.data.remote.TwitchIrcClient
 import chatone.composeapp.generated.resources.main_vm_search_failed
 import chatone.composeapp.generated.resources.main_vm_failed_to_send_whisper
@@ -23,6 +29,13 @@ import io.rudione.chatone.domain.model.WhisperConversation
 import io.rudione.chatone.domain.model.WhisperMessage
 import io.rudione.chatone.data.remote.TwitchApiClient
 import io.rudione.chatone.data.repository.LiveStreamsBoard
+import io.rudione.chatone.domain.model.ChannelRef
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.domain.platform.PlatformRegistry
+import io.rudione.chatone.domain.platform.channel.ChannelProfile
+import io.rudione.chatone.presentation.main.channels.AddChannelLookup
+import io.rudione.chatone.presentation.main.channels.PlatformChannelMonitor
+import chatone.composeapp.generated.resources.main_vm_channel_not_recognized
 import io.rudione.chatone.data.repository.ChannelFolderRepository
 import io.rudione.chatone.presentation.main.components.sidebar.FolderColors
 import io.rudione.chatone.data.repository.ChatRepository
@@ -76,10 +89,20 @@ class MainViewModel(
     private val liveAlertsRepository: LiveAlertsRepository,
     private val recentChannelsRepository: RecentChannelsRepository,
     private val liveStatusClient: TwitchLiveStatusClient,
-    private val liveStreamsBoard: LiveStreamsBoard
-) : BaseViewModel<MainState, MainEvent, MainEffect>(MainState()) {
+    private val liveStreamsBoard: LiveStreamsBoard,
+    private val platformRegistry: PlatformRegistry,
+    private val platformAccounts: PlatformAccountRepository
+) : BaseViewModel<MainState, MainEvent, MainEffect>(MainState(platforms = platformRegistry.all.map { it.descriptor })) {
 
     val mentionMuteRepository = MentionMuteRepository()
+
+    private val platformChannels = PlatformChannelMonitor(platformRegistry)
+
+    private val platformTabs = PlatformTabsWatcher(platformRegistry, viewModelScope)
+
+    private val channelLookup = AddChannelLookup(platformRegistry, viewModelScope) { preview, loading ->
+        update { it.copy(addChannelPreview = preview, isResolvingPreview = loading) }
+    }
 
     companion object {
         private const val TAG = "MainViewModel"
@@ -109,6 +132,7 @@ class MainViewModel(
         restoreFolders()
         observeWhispers()
         observeLiveMentions()
+        observePlatformTabs()
         observeLiveAlertChannels()
         startLiveStatusPolling()
         loadPersistedMentions()
@@ -224,16 +248,26 @@ class MainViewModel(
                 viewModelScope.launch { mentionRepository.markAsRead(event.messageId) }
             }
 
-            MainEvent.ShowAddChannelDialog -> update {
-                it.copy(
-                    isAddChannelDialogVisible = true,
-                    addChannelQuery = "",
-                    searchResults = emptyList()
-                )
+            MainEvent.ShowAddChannelDialog -> {
+                channelLookup.cancel()
+                update {
+                    it.copy(
+                        isAddChannelDialogVisible = true,
+                        addChannelQuery = "",
+                        searchResults = emptyList(),
+                        addChannelPreview = null,
+                        isResolvingPreview = false
+                    )
+                }
             }
 
-            MainEvent.HideAddChannelDialog -> update { it.copy(isAddChannelDialogVisible = false) }
-            is MainEvent.UpdateAddChannelQuery -> update { it.copy(addChannelQuery = event.query) }
+            MainEvent.HideAddChannelDialog -> {
+                channelLookup.cancel()
+                update { it.copy(isAddChannelDialogVisible = false, addChannelPreview = null, isResolvingPreview = false) }
+            }
+            is MainEvent.UpdateAddChannelQuery -> updateAddChannelQuery(event.query, state.value.addChannelPlatform)
+            is MainEvent.SetAddChannelPlatform -> updateAddChannelQuery(state.value.addChannelQuery, event.platform)
+            MainEvent.OpenTypedChannel -> openTypedChannel()
             MainEvent.SearchChannels -> searchChannels()
             is MainEvent.ShowCreateFolderDialog -> update {
                 it.copy(
@@ -801,7 +835,7 @@ class MainViewModel(
         val tabs = normalized.filterNot { it.login in open }.map { request ->
             ChannelTab(
                 login = request.login,
-                displayName = request.displayName.ifEmpty { request.login },
+                displayName = request.displayName.ifEmpty { defaultDisplayName(request.login) },
                 profileImageUrl = request.profileImageUrl,
                 notificationsMuted = mentionMuteRepository.isChannelMuted(request.login)
             )
@@ -1001,10 +1035,35 @@ class MainViewModel(
         if (promoteRecentChannel(login)) selectChannel(login)
     }
 
+    private fun updateAddChannelQuery(query: String, selected: PlatformId) {
+        val platform = channelLookup.platformFor(query, selected)
+        update {
+            it.copy(
+                addChannelQuery = query,
+                addChannelPlatform = platform,
+                searchResults = if (platform == PlatformId.Twitch) it.searchResults else emptyList()
+            )
+        }
+        channelLookup.lookup(query, platform)
+    }
+
+    private fun openTypedChannel() {
+        val s = state.value
+        val channel = channelLookup.resolve(s.addChannelQuery, s.addChannelPlatform)
+        if (channel == null) {
+            sendEffect(MainEffect.ShowError(uiText(Res.string.main_vm_channel_not_recognized)))
+            return
+        }
+        val preview = s.addChannelPreview?.takeIf { it.channel.platform == channel.platform }
+        val key = preview?.channel?.key ?: channel.key
+        addChannels(listOf(MainEvent.AddChannel(key, preview?.avatarUrl.orEmpty(), preview?.displayName.orEmpty())))
+    }
+
     private fun searchChannels() {
         val account = state.value.selectedAccount
         val query = state.value.addChannelQuery.trim()
         if (query.isBlank()) return
+        if (state.value.addChannelPlatform != PlatformId.Twitch) return
         if (account == null) {
             addChannels(listOf(MainEvent.AddChannel(query))); return
         }
@@ -1042,7 +1101,7 @@ class MainViewModel(
                     val channelTabs = channelLogins.map { login ->
                         ChannelTab(
                             login = login,
-                            displayName = login,
+                            displayName = defaultDisplayName(login),
                             notificationsMuted = mentionMuteRepository.isChannelMuted(login)
                         )
                     }
@@ -1255,7 +1314,7 @@ class MainViewModel(
         val openTabs = channelLogins.map { login ->
             ChannelTab(
                 login = login,
-                displayName = login,
+                displayName = defaultDisplayName(login),
                 notificationsMuted = mentionMuteRepository.isChannelMuted(login)
             )
         }
@@ -1269,7 +1328,7 @@ class MainViewModel(
             (orderedLogins + missing).map { login ->
                 ChannelTab(
                     login = login,
-                    displayName = login
+                    displayName = defaultDisplayName(login)
                 )
             }
         } else {
@@ -1321,11 +1380,22 @@ class MainViewModel(
     private suspend fun pollLiveStatus() {
         val allLogins = getAllChannelLogins()
         if (allLogins.isEmpty()) return
-        val account = state.value.selectedAccount
-        val helixLive = account?.let { helixLiveLogins(it.accessToken, allLogins) }
-        val live = helixLive ?: liveStatusClient.liveStreams(allLogins)?.keys ?: return
-        updateLiveStatus(live)
+        val twitchLogins = allLogins.filter(ChannelRef::isTwitchKey)
+        val twitchLive = if (twitchLogins.isEmpty()) emptySet() else {
+            val account = state.value.selectedAccount
+            val helixLive = account?.let { helixLiveLogins(it.accessToken, twitchLogins) }
+            helixLive ?: liveStatusClient.liveStreams(twitchLogins)?.keys ?: return
+        }
+        val platformProfiles = platformChannels.profiles(allLogins)
+        rememberPlatformProfiles(platformProfiles)
+        updateLiveStatus(twitchLive + platformProfiles.filterValues { it.live != null }.keys)
         fetchAndUpdateProfileImages()
+    }
+
+    private fun rememberPlatformProfiles(profiles: Map<String, ChannelProfile>) {
+        profiles.forEach { (key, profile) ->
+            knownProfiles[key] = ChannelSnapshot(login = key, channelId = profile.platformUserId, displayName = profile.displayName, avatarUrl = profile.avatarUrl)
+        }
     }
 
     private suspend fun helixLiveLogins(accessToken: String, logins: List<String>): Set<String>? = try {
@@ -1384,19 +1454,25 @@ class MainViewModel(
     private fun ChannelTab.withKnownProfile(): ChannelTab {
         val profile = knownProfiles[login.lowercase()] ?: return this
         val name = profile.displayName.takeIf { it.isNotBlank() }
+        val placeholder = displayName.equals(login, ignoreCase = true) || displayName.equals(defaultDisplayName(login), ignoreCase = true)
         return copy(
             profileImageUrl = profileImageUrl.ifEmpty { profile.avatarUrl },
-            displayName = if (name != null && displayName.equals(login, ignoreCase = true)) name else displayName
+            displayName = if (name != null && placeholder) name else displayName
         )
     }
+
+    private fun defaultDisplayName(key: String): String =
+        if (ChannelRef.isTwitchKey(key)) key else ChannelRef.fromKey(key)?.slug ?: key
 
     private suspend fun fetchAndUpdateProfileImages() {
         val missing = channelsMissingProfile()
         if (missing.isEmpty()) return
         val unknown = missing.filterNot(knownProfiles::containsKey).take(100)
-        if (unknown.isNotEmpty()) {
-            val profiles = loadProfiles(unknown) ?: return
-            unknown.forEach { knownProfiles[it] = profiles[it] }
+        val (twitchUnknown, platformUnknown) = unknown.partition(ChannelRef::isTwitchKey)
+        if (platformUnknown.isNotEmpty()) rememberPlatformProfiles(platformChannels.profiles(platformUnknown))
+        if (twitchUnknown.isNotEmpty()) {
+            val profiles = loadProfiles(twitchUnknown) ?: return
+            twitchUnknown.forEach { knownProfiles[it] = profiles[it] }
         }
         fun enrich(ch: ChannelTab): ChannelTab = ch.withKnownProfile()
         update { state ->
@@ -1491,12 +1567,18 @@ class MainViewModel(
 
     private fun observeLiveMentions() {
         viewModelScope.launch {
-            chatRepository.messages.collect { message ->
+            merge(chatRepository.messages, platformTabs.messages).collect { message ->
                 val account = state.value.selectedAccount ?: return@collect
-                if (message.userId == account.userId) return@collect
+                val platform = message.platform
+                val self = if (platform == PlatformId.Twitch) {
+                    MentionSelf(account.userId, account.login, account.displayName)
+                } else {
+                    platformAccounts.activeAccount(platform)?.let { MentionSelf(it.ref.key, it.login, it.displayName) } ?: return@collect
+                }
+                if (message.userId == self.userId) return@collect
 
                 val settings = SettingsViewModel.loadInitialState()
-                val matched = checkMention(message, account, settings.highlightRules)
+                val matched = checkMention(message, self.login, self.displayName, settings.highlightRules)
                 if (!matched) return@collect
 
                 val channelLogin = message.channelName.lowercase()
@@ -1564,7 +1646,7 @@ class MainViewModel(
 
         channelLogins.forEach { login ->
             val normalized = login.lowercase()
-            if (normalized == activeChannel) return@forEach
+            if (normalized == activeChannel || !ChannelRef.isTwitchKey(normalized)) return@forEach
 
             viewModelScope.launch {
                 try {
@@ -1576,7 +1658,7 @@ class MainViewModel(
 
                         if (state.value.mentions.any { it.messageId == msg.id }) return@forEach
 
-                        if (checkMention(msg, account, settings.highlightRules)) {
+                        if (checkMention(msg, account.login, account.displayName, settings.highlightRules)) {
                             val entry = MentionEntry(
                                 messageId = msg.id,
                                 channelLogin = normalized,
@@ -1616,11 +1698,13 @@ class MainViewModel(
         }
     }
 
-    private fun checkMention(message: ChatMessage, account: TwitchAccount, rules: List<HighlightRule>): Boolean {
+    private class MentionSelf(val userId: String, val login: String, val displayName: String)
+
+    private fun checkMention(message: ChatMessage, login: String, displayName: String, rules: List<HighlightRule>): Boolean {
         val match = MentionMatcher.match(
             text = message.message,
-            login = account.login,
-            displayName = account.displayName,
+            login = login,
+            displayName = displayName,
             replyParentLogin = message.replyParentUserLogin,
             replyParentDisplayName = message.replyParentDisplayName,
             rules = rules
@@ -1631,7 +1715,16 @@ class MainViewModel(
         }
     }
 
+    private fun observePlatformTabs() {
+        viewModelScope.launch {
+            state.map { st -> st.openChannels.mapNotNullTo(HashSet()) { tab -> tab.login.takeUnless(ChannelRef::isTwitchKey) } }
+                .distinctUntilChanged()
+                .collect(platformTabs::sync)
+        }
+    }
+
     override fun onCleared() {
+        platformTabs.close()
         viewModelScope.launch { sevenTvEventApi.disconnect() }
         super.onCleared()
     }

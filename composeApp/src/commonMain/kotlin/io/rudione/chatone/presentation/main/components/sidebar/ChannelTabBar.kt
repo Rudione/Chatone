@@ -1,5 +1,8 @@
 package io.rudione.chatone.presentation.main.components.sidebar
 
+import org.koin.compose.koinInject
+import io.rudione.chatone.domain.platform.PlatformRegistry
+import io.rudione.chatone.domain.model.ChannelRef
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.ui_close_named
 import org.jetbrains.compose.resources.stringResource
@@ -83,6 +86,7 @@ internal fun ChannelTabBar(
     }
     val extra = ChatoneTheme.extraColors
     val uriHandler = LocalUriHandler.current
+    val registry = koinInject<PlatformRegistry>()
 
     var draggedIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
@@ -299,7 +303,7 @@ internal fun ChannelTabBar(
                                         val event = awaitPointerEvent()
                                         if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
                                             try {
-                                                uriHandler.openUri("https://www.twitch.tv/${channel.login}")
+                                                ChannelRef.fromKey(channel.login)?.let(registry::linkOf)?.let(uriHandler::openUri)
                                             } catch (_: Exception) {
                                             }
                                         }

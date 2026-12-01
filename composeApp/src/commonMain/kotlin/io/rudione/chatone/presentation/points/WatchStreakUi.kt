@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.points
 
+import io.rudione.chatone.domain.model.ChannelRef
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -73,7 +74,7 @@ private val FlameIdle = Color(0xFF9A9AA6)
 @Composable
 fun rememberWatchStreak(channelLogin: String?): State<WatchStreak?> {
     val source: WatchStreakSource = koinInject()
-    val login = channelLogin?.trim()?.removePrefix("#")?.lowercase().orEmpty()
+    val login = channelLogin?.trim()?.removePrefix("#")?.lowercase().orEmpty().takeIf(ChannelRef::isTwitchKey).orEmpty()
     LaunchedEffect(source, login) { if (login.isNotEmpty()) source.refresh(login) }
     val all = source.streaks.collectAsState()
     return remember(all, login) { derivedStateOf { all.value[login] } }

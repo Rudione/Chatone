@@ -65,7 +65,7 @@ internal fun BoxScope.ChatEventOverlaysSection(
                 ) {
                     PinnedMessageBar(
                         message = pinned,
-                        canUnpin = state.canModerate,
+                        canUnpin = state.twitchModTools,
                         pinnedByName = state.pinnedByName,
                         pinnedByBadges = state.pinnedByBadges,
                         pinnedByUser = state.pinnedByUser,
@@ -108,7 +108,7 @@ internal fun BoxScope.ChatEventOverlaysSection(
                 ) {
                     PredictionBanner(
                         prediction = pred,
-                        canModerate = state.canModerate,
+                        canModerate = state.twitchModTools,
                         actionPending = state.predictionActionPending,
                         onLock = { viewModel.sendEvent(ChatEvent.OnLockPrediction(pred.id)) },
                         onCancel = { viewModel.sendEvent(ChatEvent.OnCancelPrediction(pred.id)) },

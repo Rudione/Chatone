@@ -1,6 +1,9 @@
 package io.rudione.chatone.presentation.chat.components
 
 
+import io.rudione.chatone.domain.platform.PlatformFeature
+import io.rudione.chatone.domain.platform.PlatformRegistry
+import io.rudione.chatone.domain.model.ChannelRef
 import io.rudione.chatone.presentation.components.connectionStatusResource
 import io.rudione.chatone.presentation.components.ChatConnectionIndicator
 import io.rudione.chatone.data.remote.TwitchIrcClient
@@ -120,8 +123,16 @@ internal fun ChannelHeaderBlock(
     val watching = streamHint?.watched == true
 
     val profiles: PageNavigator = koinInject()
-    val opensProfile = phoneStyle && profiles.isSupported
-    val headerClickable = opensProfile || (isLive && !watching)
+    val registry: PlatformRegistry = koinInject()
+    val twitchChannel = remember(channelLogin) { ChannelRef.isTwitchKey(channelLogin) }
+    val playable = remember(channelLogin) {
+        twitchChannel || registry.descriptorOf(ChannelRef.platformOfKey(channelLogin))?.supports(PlatformFeature.STREAM_PLAYBACK) == true
+    }
+    val channelUrl = remember(channelLogin) {
+        if (twitchChannel) "https://twitch.tv/$channelLogin" else ChannelRef.fromKey(channelLogin)?.let(registry::linkOf)
+    }
+    val opensProfile = twitchChannel && phoneStyle && profiles.isSupported
+    val headerClickable = opensProfile || (playable && isLive && !watching)
     val headerInteraction = remember { MutableInteractionSource() }
     val headerHovered by headerInteraction.collectIsHoveredAsState()
     val headerPressed by headerInteraction.collectIsPressedAsState()
@@ -142,12 +153,12 @@ internal fun ChannelHeaderBlock(
             .tactilePress(headerInteraction, pressedScale = if (headerClickable) 0.96f else 1f)
             .clip(RoundedCornerShape(8.dp))
             .drawBehind { if (headerFill.alpha > 0f) drawRect(headerFill) }
-            .onSecondaryClick { showStreamMenu = true }
+            .onSecondaryClick { if (twitchChannel) showStreamMenu = true }
             .clickable(enabled = headerClickable, interactionSource = headerInteraction, indication = null) {
                 when {
                     opensProfile -> profiles.openChannel(channelLogin)
                     playerHost != null -> playerHost.onEvent(StreamPlayerEvent.Open(channelLogin))
-                    else -> uriHandler.openUri("https://twitch.tv/$channelLogin")
+                    channelUrl != null -> uriHandler.openUri(channelUrl)
                 }
             }
             .padding(horizontal = 4.dp, vertical = 1.dp)
@@ -202,17 +213,23 @@ internal fun ChannelHeaderBlock(
             model = channelMenu
         ) { close ->
             val login = channelLogin.lowercase()
-            ChannelMenuItem(stringResource(Res.string.stream_open_in_browser), Lucide.Globe) {
-                close()
-                uriHandler.openUri("https://www.twitch.tv/$login")
+            channelUrl?.let { url ->
+                ChannelMenuItem(stringResource(Res.string.stream_open_in_browser), Lucide.Globe) {
+                    close()
+                    uriHandler.openUri(url)
+                }
             }
-            ChannelMenuItem(stringResource(Res.string.screen_chat_menu_popout_chat), Lucide.MessagesSquare) {
-                close()
-                uriHandler.openUri("https://www.twitch.tv/popout/$login/chat?popout=")
+            if (twitchChannel) {
+                ChannelMenuItem(stringResource(Res.string.screen_chat_menu_popout_chat), Lucide.MessagesSquare) {
+                    close()
+                    uriHandler.openUri("https://www.twitch.tv/popout/$login/chat?popout=")
+                }
             }
-            ChannelMenuItem(stringResource(Res.string.screen_chat_menu_copy_link), Lucide.Link) {
-                close()
-                scope.launch { clipboard.setText("https://www.twitch.tv/$login") }
+            channelUrl?.let { url ->
+                ChannelMenuItem(stringResource(Res.string.screen_chat_menu_copy_link), Lucide.Link) {
+                    close()
+                    scope.launch { clipboard.setText(url) }
+                }
             }
             StreamOpenQuality.entries.forEach { quality ->
                 ChannelMenuItem(stringResource(Res.string.stream_player_quality, (quality.label)), Lucide.Play) {

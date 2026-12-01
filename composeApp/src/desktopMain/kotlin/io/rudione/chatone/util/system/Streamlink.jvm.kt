@@ -6,6 +6,14 @@ import java.awt.Desktop
 import java.net.URI
 
 private val TWITCH_LOGIN = Regex("^[A-Za-z0-9_]{1,25}$")
+private val KICK_SLUG = Regex("^[a-z0-9][a-z0-9_-]{0,29}$")
+private const val KICK_PREFIX = "kick:"
+
+private fun streamlinkUrl(channelKey: String): String? = when {
+    TWITCH_LOGIN.matches(channelKey) -> "https://twitch.tv/$channelKey"
+    channelKey.startsWith(KICK_PREFIX) -> channelKey.removePrefix(KICK_PREFIX).takeIf(KICK_SLUG::matches)?.let { "https://kick.com/$it" }
+    else -> null
+}
 private val STREAM_QUALITY = Regex("^[A-Za-z0-9_,.\\-]{1,32}$")
 
 private fun streamlinkCommand(): String? {
@@ -22,13 +30,13 @@ private fun streamlinkCommand(): String? {
 }
 
 actual fun openInStreamlink(channelLogin: String, quality: String) {
-    if (!TWITCH_LOGIN.matches(channelLogin)) {
-        Napier.w("Refusing to launch streamlink for invalid login: $channelLogin", tag = "Streamlink")
+    val url = streamlinkUrl(channelLogin)
+    if (url == null) {
+        Napier.w("Refusing to launch streamlink for an unsupported channel", tag = "Streamlink")
         return
     }
     val safeQuality = quality.takeIf { STREAM_QUALITY.matches(it) } ?: "best"
 
-    val url = "https://twitch.tv/$channelLogin"
     try {
         val command = streamlinkCommand()
             ?: throw IllegalStateException("streamlink not found on PATH")

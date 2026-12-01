@@ -1,5 +1,10 @@
 package io.rudione.chatone.presentation.rewardqueue
 
+import androidx.compose.material3.IconButton
+import io.rudione.chatone.icons.lucide.Settings
+import chatone.composeapp.generated.resources.reward_editor_open
+import io.rudione.chatone.presentation.rewardqueue.editor.RewardEditorDialog
+import io.rudione.chatone.domain.model.ChannelRef
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -79,6 +84,8 @@ fun RewardQueueScreen(
     }
     val state by viewModel.state.collectAsState()
     var toast by remember { mutableStateOf<WorkspaceToast?>(null) }
+    var editorOpen by remember { mutableStateOf(false) }
+    val platformChannel = remember(channelLogin) { ChannelRef.fromKey(channelLogin)?.takeUnless { ChannelRef.isTwitchKey(channelLogin) } }
     LaunchedEffect(viewModel) {
         viewModel.effect.collect { effect ->
             when (effect) {
@@ -98,9 +105,17 @@ fun RewardQueueScreen(
             val total = state.overview?.totalPending ?: 0
             WorkspaceHeader(
                 title = stringResource(Res.string.reward_queue_title),
-                subtitle = "#${state.channelLogin} · " + pluralStringResource(Res.plurals.reward_queue_requests, total, total),
+                subtitle = "#${platformChannel?.slug ?: state.channelLogin} · " + pluralStringResource(Res.plurals.reward_queue_requests, total, total),
                 liveKey = state.fresh.size,
-                onClose = onClose
+                onClose = onClose,
+                actions = {
+                    if (platformChannel != null) {
+                        val label = stringResource(Res.string.reward_editor_open)
+                        IconButton(onClick = { editorOpen = true }) {
+                            Icon(Lucide.Settings, contentDescription = label, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
             ) {
                 FilterBar(state, send)
             }
@@ -123,6 +138,13 @@ fun RewardQueueScreen(
             }
         }
         WorkspaceToastHost(toast = toast, onShown = { toast = null }, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+    if (editorOpen) {
+        RewardEditorDialog(
+            channelId = channelId,
+            onChanged = { send(RewardQueueEvent.Refresh) },
+            onDismiss = { editorOpen = false }
+        )
     }
 }
 

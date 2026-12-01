@@ -2,6 +2,7 @@ package io.rudione.chatone.domain.model
 
 import io.rudione.chatone.data.remote.dto.PollData
 import io.rudione.chatone.data.remote.dto.PredictionData
+import io.rudione.chatone.domain.broadcast.BroadcastReading
 import io.rudione.chatone.domain.points.RewardRedemption
 import io.rudione.chatone.domain.raid.RaidUpdate
 
@@ -182,6 +183,12 @@ sealed class IrcEvent {
     data class RaidUpdated(
         val channelId: String,
         val update: RaidUpdate
+    ) : IrcEvent()
+
+    data class BroadcastSettingsChanged(
+        val channelId: String,
+        val before: BroadcastReading,
+        val after: BroadcastReading
     ) : IrcEvent()
 
     data class PinnedChatPayload(

@@ -3,6 +3,7 @@ package io.rudione.chatone.presentation.main
 import io.rudione.chatone.base.UiEvent
 import io.rudione.chatone.domain.model.MentionEntry
 import io.rudione.chatone.domain.model.TwitchAccount
+import io.rudione.chatone.domain.model.PlatformId
 
 sealed class MainEvent : UiEvent {
     object ToggleSidebar : MainEvent()
@@ -39,6 +40,8 @@ sealed class MainEvent : UiEvent {
     object ShowAddChannelDialog : MainEvent()
     object HideAddChannelDialog : MainEvent()
     data class UpdateAddChannelQuery(val query: String) : MainEvent()
+    data class SetAddChannelPlatform(val platform: PlatformId) : MainEvent()
+    object OpenTypedChannel : MainEvent()
     object SearchChannels : MainEvent()
     data class ShowCreateFolderDialog(val seedChannelLogin: String? = null) : MainEvent()
     object HideCreateFolderDialog : MainEvent()

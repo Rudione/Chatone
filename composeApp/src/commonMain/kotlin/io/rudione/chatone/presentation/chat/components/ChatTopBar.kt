@@ -1,6 +1,9 @@
 package io.rudione.chatone.presentation.chat.components
 
 
+import io.rudione.chatone.icons.lucide.Gift
+import chatone.composeapp.generated.resources.reward_queue_title
+import io.rudione.chatone.domain.model.ChannelRef
 import io.rudione.chatone.presentation.chat.drops.DropNotice
 import io.rudione.chatone.presentation.chat.points.PointsButton
 import io.rudione.chatone.presentation.chat.points.claimLabel
@@ -137,6 +140,7 @@ internal fun ChatTopBar(
     isMod: Boolean,
     modModeEnabled: Boolean,
     modPanelOpen: Boolean = false,
+    showRewardQueue: Boolean = false,
     pinnedMacros: List<Macro> = emptyList(),
     onBack: () -> Unit,
     onToggleModMode: () -> Unit,
@@ -150,7 +154,8 @@ internal fun ChatTopBar(
     isCompact: Boolean = false,
     showMenuButton: Boolean = false,
     menuBadgeCount: Int = 0,
-    barHeight: Dp = DefaultBarHeight
+    barHeight: Dp = DefaultBarHeight,
+    onOpenStreamDashboard: (() -> Unit)? = null
 ) {
     val privacy = LocalStreamerPrivacy.current
     val topBarWallpaper = LocalWallpaperController.current.state
@@ -162,7 +167,9 @@ internal fun ChatTopBar(
     val actions = remember(onRefresh, onOpenPointsBits, onToggleModMode, onOpenModPanel, onExecuteMacro, onEditMacro, points.onWanted) {
         TopBarActionCallbacks(onRefresh, onOpenPointsBits, onToggleModMode, onOpenModPanel, onExecuteMacro, onEditMacro, points.onWanted)
     }
-    val channelMenu = remember(channelLogin, isMod) { busChannelMenu(channelLogin, canSeeViewers = isMod) }
+    val channelMenu = remember(channelLogin, isMod, onOpenStreamDashboard) {
+        busChannelMenu(channelLogin, canSeeViewers = isMod && ChannelRef.isTwitchKey(channelLogin), onOpenDashboard = onOpenStreamDashboard)
+    }
     var barMenuAt by remember { mutableStateOf<Dp?>(null) }
     val density = LocalDensity.current
 
@@ -229,6 +236,7 @@ internal fun ChatTopBar(
                     isMod = isMod && !privacy.modActionsHidden,
                     modModeEnabled = modModeEnabled,
                     modPanelOpen = modPanelOpen,
+                    showRewardQueue = showRewardQueue,
                     pinnedMacros = pinnedMacros,
                     showWatchButton = surfaceStyle.showWatchButton,
                     points = points,
@@ -243,6 +251,7 @@ internal fun ChatTopBar(
                     isMod = isMod && !privacy.modActionsHidden,
                     modModeEnabled = modModeEnabled,
                     modPanelOpen = modPanelOpen,
+                    showRewardQueue = showRewardQueue,
                     pinnedMacros = pinnedMacros,
                     showWatchButton = surfaceStyle.showWatchButton,
                     points = points,
@@ -294,6 +303,7 @@ private fun TopBarActions(
     isMod: Boolean,
     modModeEnabled: Boolean,
     modPanelOpen: Boolean,
+    showRewardQueue: Boolean,
     pinnedMacros: List<Macro>,
     showWatchButton: Boolean,
     points: TopBarPoints,
@@ -395,23 +405,32 @@ private fun TopBarActions(
                     )
                 }
             }
-            val modPanelLabel = stringResource(Res.string.ui_mod_panel)
-            LiquidGlassTooltipBox(tooltip = modPanelLabel) {
-                TactileIconButton(
-                    onClick = callbacks.onOpenModPanel,
-                    size = metrics.button,
-                    checked = modPanelOpen,
-                    colors = TactileIconButtonDefaults.colors(
-                        checkedContainer = MaterialTheme.colorScheme.secondaryContainer,
-                        checkedContent = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                ) { tint ->
-                    Icon(
-                        Lucide.Wrench,
-                        contentDescription = modPanelLabel,
-                        tint = tint,
-                        modifier = Modifier.size(metrics.icon)
-                    )
+            if (ChannelRef.isTwitchKey(channelLogin)) {
+                val modPanelLabel = stringResource(Res.string.ui_mod_panel)
+                LiquidGlassTooltipBox(tooltip = modPanelLabel) {
+                    TactileIconButton(
+                        onClick = callbacks.onOpenModPanel,
+                        size = metrics.button,
+                        checked = modPanelOpen,
+                        colors = TactileIconButtonDefaults.colors(
+                            checkedContainer = MaterialTheme.colorScheme.secondaryContainer,
+                            checkedContent = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    ) { tint ->
+                        Icon(
+                            Lucide.Wrench,
+                            contentDescription = modPanelLabel,
+                            tint = tint,
+                            modifier = Modifier.size(metrics.icon)
+                        )
+                    }
+                }
+            } else if (showRewardQueue) {
+                val queueLabel = stringResource(Res.string.reward_queue_title)
+                LiquidGlassTooltipBox(tooltip = queueLabel) {
+                    TactileIconButton(onClick = callbacks.onOpenModPanel, size = metrics.button) { tint ->
+                        Icon(Lucide.Gift, contentDescription = queueLabel, tint = tint, modifier = Modifier.size(metrics.icon))
+                    }
                 }
             }
         }

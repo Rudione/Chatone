@@ -1,6 +1,5 @@
 package io.rudione.chatone.presentation.settings.components
 
-import chatone.composeapp.generated.resources.streamer_hide_private_messages
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.cancel
 import chatone.composeapp.generated.resources.ext_rights_approve_as
@@ -20,14 +19,6 @@ import chatone.composeapp.generated.resources.ext_rights_title
 import chatone.composeapp.generated.resources.ext_rights_unlocks
 import chatone.composeapp.generated.resources.ext_rights_waiting
 import chatone.composeapp.generated.resources.ext_rights_what
-import chatone.composeapp.generated.resources.streamer_hide_mod
-import chatone.composeapp.generated.resources.streamer_hide_thumbs
-import chatone.composeapp.generated.resources.streamer_mask_tokens
-import chatone.composeapp.generated.resources.streamer_mode_hide_data
-import chatone.composeapp.generated.resources.streamer_mode_obs
-import chatone.composeapp.generated.resources.streamer_mode_title
-import chatone.composeapp.generated.resources.streamer_stays_on
-import chatone.composeapp.generated.resources.streamer_suppress_notif
 import chatone.composeapp.generated.resources.token_card_label
 import chatone.composeapp.generated.resources.token_card_rejected
 import chatone.composeapp.generated.resources.token_card_validate
@@ -36,7 +27,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -65,7 +55,6 @@ import io.rudione.chatone.data.repository.AccountManager
 import io.rudione.chatone.data.repository.DeviceAuthState
 import io.rudione.chatone.data.repository.FirstPartyDeviceAuthController
 import io.rudione.chatone.data.repository.ModerationAuthStore
-import io.rudione.chatone.data.repository.StreamerModeController
 import io.rudione.chatone.icons.material.Icons
 import io.rudione.chatone.icons.material.filled.CheckCircle
 import io.rudione.chatone.icons.material.outlined.Info
@@ -74,10 +63,8 @@ import io.rudione.chatone.presentation.account.rememberAccountListState
 import io.rudione.chatone.presentation.components.ChatoneActionRow
 import io.rudione.chatone.presentation.components.ChatoneButtonText
 import io.rudione.chatone.presentation.components.ChatoneSecretField
-import io.rudione.chatone.presentation.components.ChatoneSwitch
 import io.rudione.chatone.presentation.components.SecretRevealButton
 import io.rudione.chatone.presentation.components.SettingsCard
-import io.rudione.chatone.presentation.components.expressive.HelpHint
 import io.rudione.chatone.presentation.components.rememberSecretVisibility
 import io.rudione.chatone.presentation.settings.SettingsState
 import io.rudione.chatone.util.link.openUrl
@@ -333,89 +320,6 @@ private fun ExtRightsBanner(text: String, tone: Color) {
             text,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface
-        )
-    }
-}
-
-@Composable
-fun StreamerModeCard(controller: StreamerModeController = koinInject()) {
-    val state by controller.state.collectAsState()
-
-    SettingsCard(title = stringResource(Res.string.streamer_mode_title)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(Res.string.streamer_mode_hide_data),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                HelpHint(
-                    title = stringResource(Res.string.streamer_mode_hide_data),
-                    text = "${stringResource(Res.string.streamer_mode_obs)} ${stringResource(Res.string.streamer_stays_on)}",
-                    size = 28.dp
-                )
-            }
-            ChatoneSwitch(
-                checked = state.enabled,
-                onCheckedChange = { controller.setEnabled(it) }
-            )
-        }
-
-        if (state.enabled) {
-            Spacer(Modifier.height(4.dp))
-            StreamerToggle(
-                stringResource(Res.string.streamer_mask_tokens),
-                state.options.hideTokens
-            ) { v ->
-                controller.setOptions { it.copy(hideTokens = v) }
-            }
-            StreamerToggle(
-                stringResource(Res.string.streamer_hide_mod),
-                state.options.hideModActions
-            ) { v ->
-                controller.setOptions { it.copy(hideModActions = v) }
-            }
-            StreamerToggle(
-                stringResource(Res.string.streamer_hide_thumbs),
-                state.options.hideThumbnails
-            ) { v ->
-                controller.setOptions { it.copy(hideThumbnails = v) }
-            }
-            StreamerToggle(
-                stringResource(Res.string.streamer_hide_private_messages),
-                state.options.hidePrivateMessages
-            ) { v ->
-                controller.setOptions { it.copy(hidePrivateMessages = v) }
-            }
-            StreamerToggle(
-                stringResource(Res.string.streamer_suppress_notif),
-                state.options.suppressNotifications
-            ) { v ->
-                controller.setOptions { it.copy(suppressNotifications = v) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StreamerToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.weight(1f)
-        )
-        ChatoneSwitch(
-            checked = checked,
-            onCheckedChange = onChange,
-            modifier = Modifier.height(26.dp)
         )
     }
 }

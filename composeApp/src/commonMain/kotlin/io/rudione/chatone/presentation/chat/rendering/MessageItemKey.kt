@@ -10,5 +10,6 @@ fun DisplayMessage.contentType(): String = when (this) {
     is DisplayMessage.ModerationMsg -> "mod"
     is DisplayMessage.AutoModMsg -> "automod"
     is DisplayMessage.RewardRedemptionMsg -> "reward"
+    is DisplayMessage.StreamUpdateMsg -> "stream-update"
     else -> "other"
 }

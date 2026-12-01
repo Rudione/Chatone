@@ -1,0 +1,30 @@
+CREATE TABLE PlatformAccountEntity (
+    platform TEXT NOT NULL,
+    userId TEXT NOT NULL,
+    login TEXT NOT NULL,
+    displayName TEXT NOT NULL,
+    avatarUrl TEXT NOT NULL,
+    accessToken TEXT NOT NULL,
+    refreshToken TEXT NOT NULL,
+    expiresAt INTEGER NOT NULL,
+    scopes TEXT NOT NULL,
+    siteOrigin TEXT NOT NULL,
+    createdAt INTEGER NOT NULL,
+    PRIMARY KEY (platform, userId)
+);
+
+insertAccount:
+INSERT OR REPLACE INTO PlatformAccountEntity(platform, userId, login, displayName, avatarUrl, accessToken, refreshToken, expiresAt, scopes, siteOrigin, createdAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAll:
+SELECT * FROM PlatformAccountEntity ORDER BY createdAt ASC;
+
+selectAccount:
+SELECT * FROM PlatformAccountEntity WHERE platform = ? AND userId = ?;
+
+updateTokens:
+UPDATE PlatformAccountEntity SET accessToken = ?, refreshToken = ?, expiresAt = ?, scopes = ? WHERE platform = ? AND userId = ?;
+
+deleteAccount:
+DELETE FROM PlatformAccountEntity WHERE platform = ? AND userId = ?;

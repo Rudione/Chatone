@@ -1,6 +1,7 @@
 package io.rudione.chatone.presentation.chat
 
 
+import io.rudione.chatone.domain.model.ChannelRef
 import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
 import io.rudione.chatone.presentation.chat.components.nativeChatMessageMenu
 import io.rudione.chatone.presentation.chat.threads.threadRootId
@@ -1291,7 +1292,7 @@ fun PrivMsgItem(
                             contentPadding = PaddingValues(vertical = 4.dp)
                         ) {
                             Column {
-                                if (isMod) {
+                                if (isMod && ChannelRef.isTwitchKey(message.channel)) {
                                     LiquidGlassDropdownItem(
                                         text = stringResource(Res.string.ui_pin),
                                         icon = Lucide.Pin,

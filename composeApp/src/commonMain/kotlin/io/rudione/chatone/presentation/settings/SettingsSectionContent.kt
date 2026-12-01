@@ -1,5 +1,9 @@
 package io.rudione.chatone.presentation.settings
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import io.rudione.chatone.presentation.components.SettingsRevealCounter
+import io.rudione.chatone.presentation.components.LocalSettingsReveal
 import io.rudione.chatone.util.platform.currentFormFactor
 
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +44,8 @@ internal fun SettingsSectionContent(
     spacing: Dp = 4.dp
 ) {
     val onEvent: (SettingsEvent) -> Unit = { viewModel.sendEvent(it) }
+    val reveal = remember(section) { SettingsRevealCounter() }
+    CompositionLocalProvider(LocalSettingsReveal provides reveal) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
         when (section) {
             SettingsSection.APPEARANCE -> AppearanceContent(state, viewModel, onOpenThemeCreator)
@@ -59,6 +65,7 @@ internal fun SettingsSectionContent(
             SettingsSection.ACCOUNT -> AccountContent(viewModel)
             SettingsSection.ABOUT -> SettingsPair(first = { AboutCard() }, second = { BackupCard(viewModel) })
         }
+    }
     }
 }
 

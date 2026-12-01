@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.settings
 
+import io.rudione.chatone.presentation.components.workspace.HeaderGlow
 import io.rudione.chatone.presentation.components.motion.IconMotion
 import io.rudione.chatone.presentation.components.motion.MotionIcon
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -71,6 +72,7 @@ internal fun SectionPane(
     key(section) {
         val scrollState = rememberScrollState()
         Box(modifier = modifier) {
+            HeaderGlow(pulseKey = 1, modifier = Modifier.fillMaxWidth().height(160.dp))
             Column(
                 modifier = Modifier
                     .fillMaxSize()

@@ -1,5 +1,7 @@
 package io.rudione.chatone.presentation.chat.components
 
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.domain.model.platformOfScopedId
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.panel_search_viewers
 import chatone.composeapp.generated.resources.panel_viewers
@@ -59,7 +61,7 @@ fun ChattersPanel(
 
     LaunchedEffect(channelId) {
         isLoading = true
-        if (accessToken.isNotEmpty() && channelId.isNotEmpty()) {
+        if (accessToken.isNotEmpty() && channelId.isNotEmpty() && platformOfScopedId(channelId) == PlatformId.Twitch) {
             when (val result = apiClient.getChatters(accessToken, channelId, currentUserId, first = 100)) {
                 is Result.Success -> {
                     chatters = result.data.data

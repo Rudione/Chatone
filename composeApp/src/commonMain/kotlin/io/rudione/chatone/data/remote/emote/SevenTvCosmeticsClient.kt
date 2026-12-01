@@ -50,6 +50,8 @@ class SevenTvCosmeticsClient(
         private const val MAX_PARALLEL_FETCHES = 6
         private const val PUBLISH_WINDOW_MS = 250L
         private const val BASE_URL = "https://7tv.io/v3"
+        private const val KICK_PREFIX = "kick:"
+        private val PLATFORM_USER_ID = Regex("[0-9]{1,20}")
 
         private val GQL_USER_COSMETICS = """
             query GetUserCosmetics(${'$'}id: String!) {
@@ -146,7 +148,8 @@ class SevenTvCosmeticsClient(
     }
 
     private suspend fun fetchUserCosmetics(twitchUserId: String): SevenTvUserCosmetic? {
-        v4Client.fetchUser(twitchUserId)?.let { v4 ->
+        val target = cosmeticTarget(twitchUserId) ?: return null
+        v4Client.fetchUser(target.second, target.first)?.let { v4 ->
             writeCached(twitchUserId, v4)
             Napier.d(
                 "7TV v4 cosmetics for $twitchUserId: badge=${v4.badge?.name} paint=${v4.paint?.name}",
@@ -157,10 +160,18 @@ class SevenTvCosmeticsClient(
         return fetchUserCosmeticsV3(twitchUserId)
     }
 
+    private fun cosmeticTarget(key: String): Pair<SevenTvPlatform, String>? {
+        val platform = if (key.startsWith(KICK_PREFIX)) SevenTvPlatform.KICK else SevenTvPlatform.TWITCH
+        val id = key.removePrefix(KICK_PREFIX)
+        return if (PLATFORM_USER_ID.matches(id)) platform to id else null
+    }
+
     private suspend fun fetchUserCosmeticsV3(twitchUserId: String): SevenTvUserCosmetic? {
+        val target = cosmeticTarget(twitchUserId) ?: return null
+        val path = if (target.first == SevenTvPlatform.KICK) "kick" else "twitch"
         return try {
 
-            val response = httpClient.get("$BASE_URL/users/twitch/$twitchUserId")
+            val response = httpClient.get("$BASE_URL/users/$path/${target.second}")
                 .body<SevenTvUserResponse>()
 
             val inlineUser = response.user

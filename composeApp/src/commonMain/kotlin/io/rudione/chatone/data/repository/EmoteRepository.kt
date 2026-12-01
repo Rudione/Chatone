@@ -7,6 +7,9 @@ import io.rudione.chatone.data.remote.emote.SevenTvApiClient
 import io.rudione.chatone.domain.emote.SevenTvSetEditor
 import io.rudione.chatone.domain.emote.SevenTvSetEdits
 import io.rudione.chatone.domain.model.ChannelEmotes
+import io.rudione.chatone.domain.model.ChannelRef
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.domain.model.EmoteProvider
 import io.rudione.chatone.domain.model.GenericEmote
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -100,14 +103,16 @@ class EmoteRepository(
             }
         }
 
+        val twitch = ChannelRef.isTwitchKey(key)
         val merged = ChannelEmotes(
             twitchEmotes = channel.twitchEmotes,
+            twitchGlobal = channel.twitchGlobal,
             sevenTvChannel = channel.sevenTvChannel,
             sevenTvGlobal = global.sevenTvGlobal,
             bttvChannel = channel.bttvChannel,
-            bttvGlobal = global.bttvGlobal,
+            bttvGlobal = if (twitch) global.bttvGlobal else emptyList(),
             ffzChannel = channel.ffzChannel,
-            ffzGlobal = global.ffzGlobal
+            ffzGlobal = if (twitch) global.ffzGlobal else emptyList()
         )
         synchronized(resolvedLock) {
             resolvedCache[key] = ResolvedEmotes(channel, global, merged)
@@ -139,6 +144,11 @@ class EmoteRepository(
     }
 
     suspend fun loadChannelEmotes(channelName: String, channelId: String) {
+        val platform = ChannelRef.platformOfKey(channelName)
+        if (platform != PlatformId.Twitch) {
+            loadPlatformChannelEmotes(channelName, channelId, platform)
+            return
+        }
         val flow = channelFlowOrCreate(channelName.lowercase())
 
         coroutineScope {
@@ -167,6 +177,32 @@ class EmoteRepository(
         }
     }
 
+    private suspend fun loadPlatformChannelEmotes(channelName: String, channelId: String, platform: PlatformId) {
+        val sevenTvPlatform = when (platform) {
+            PlatformId.Kick -> SevenTvApiClient.PLATFORM_KICK
+            else -> return
+        }
+        val key = channelName.lowercase()
+        val platformUserId = channelId.removePrefix("${platform.value}:")
+        val result = sevenTvApi.getChannelEmotesWithSetId(platformUserId, sevenTvPlatform)
+        if (result.emoteSetId != null || result.sevenTvUserId != null) {
+            sevenTvLinks.put(key, SevenTvChannelLink(platformUserId, result.emoteSetId, result.sevenTvUserId, sevenTvPlatform))
+        }
+        channelFlowOrCreate(key).update { it.copy(sevenTvChannel = result.emotes) }
+        Napier.d("Channel $channelName emotes loaded: 7TV=${result.emotes.size}", tag = TAG)
+    }
+
+    fun setNativeEmotes(channelName: String, channel: List<GenericEmote>, global: List<GenericEmote>) {
+        channelFlowOrCreate(channelName.lowercase()).update { it.copy(twitchEmotes = channel, twitchGlobal = global) }
+    }
+
+    fun nativeEmoteIds(channelName: String, provider: EmoteProvider): Map<String, String> {
+        val current = channelFlow(channelName.lowercase())?.value ?: return emptyMap()
+        return (current.twitchGlobal.asSequence() + current.twitchEmotes.asSequence())
+            .filter { it.provider == provider }
+            .associate { it.code to it.id }
+    }
+
     fun isOverlayEmote(emote: GenericEmote): Boolean {
         return emote.isZeroWidth || emote.code in OVERLAY_EMOTES
     }
@@ -185,7 +221,7 @@ class EmoteRepository(
     suspend fun reloadSevenTvChannel(channelName: String): SevenTvSetSwitch? {
         val key = channelName.lowercase()
         val link = sevenTvLinks.get(key) ?: return null
-        val result = sevenTvApi.getChannelEmotesWithSetId(link.twitchChannelId)
+        val result = sevenTvApi.getChannelEmotesWithSetId(link.platformUserId, link.platform)
         if (result.sevenTvUserId == null && result.emoteSetId == null) return null
         if (result.emoteSetId == link.emoteSetId) return null
         val updated = link.copy(emoteSetId = result.emoteSetId, sevenTvUserId = result.sevenTvUserId ?: link.sevenTvUserId)

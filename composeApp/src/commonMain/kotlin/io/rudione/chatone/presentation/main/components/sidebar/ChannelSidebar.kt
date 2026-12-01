@@ -1,6 +1,13 @@
 package io.rudione.chatone.presentation.main.components.sidebar
 
 
+import androidx.compose.runtime.collectAsState
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.presentation.components.platform.PlatformAvatar
+import io.rudione.chatone.presentation.account.AccountActions
+import io.rudione.chatone.presentation.account.connected.AddAccountDialog
+import io.rudione.chatone.presentation.account.connected.ConnectedAccountsController
+import io.rudione.chatone.domain.model.ChannelRef
 import io.rudione.chatone.presentation.components.motion.IconMotion
 import io.rudione.chatone.util.system.isDesktopPlatform
 import chatone.composeapp.generated.resources.lab_title
@@ -135,6 +142,7 @@ internal fun ChannelSidebar(
             state.folders.flatMapTo(HashSet()) { folder -> folder.channels.map { it.login } }
         state.unfolderedChannels.filter { it.login !in folderedLogins }
     }
+    val showPlatforms = rememberMixesPlatforms(state)
     val glowEnabled = LocalWallpaperController.current.state.glowEffectsEnabled
     val floating = glowEnabled && isWideScreen
     val sidebarShape = when {
@@ -252,6 +260,13 @@ internal fun ChannelSidebar(
             }
         }
 
+        val connectedAccounts = koinInject<ConnectedAccountsController>()
+        val accountActions = koinInject<AccountActions>()
+        val allAccounts by connectedAccounts.accounts.collectAsState()
+        var addingAccount by remember { mutableStateOf(false) }
+        val activePlatform = state.activeChannelLogin?.let(ChannelRef::platformOfKey) ?: PlatformId.Twitch
+        val current = allAccounts.firstOrNull { it.platform == activePlatform && it.active }
+            ?: allAccounts.firstOrNull { it.platform == PlatformId.Twitch && it.active }
         state.selectedAccount?.let { account ->
             val profiles: PageNavigator = koinInject()
             Row(
@@ -260,20 +275,20 @@ internal fun ChannelSidebar(
             ) {
                 Row(
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                        .clickable(enabled = profiles.isSupported) {
+                        .clickable(enabled = profiles.isSupported && current?.platform != PlatformId.Kick) {
                             onEvent(MainEvent.CloseSidebar)
-                            profiles.openChannel(account.login)
+                            profiles.openChannel(current?.login ?: account.login)
                         },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (account.profileImageUrl.isNotEmpty()) {
-                        AsyncImage(
-                            model = account.profileImageUrl,
-                            contentDescription = stringResource(Res.string.channel_page_my_profile),
-                            modifier = Modifier.size(24.dp).clip(CircleShape)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
+                    PlatformAvatar(
+                        url = current?.avatarUrl ?: account.profileImageUrl,
+                        label = current?.label ?: account.displayName,
+                        platform = current?.platform?.takeIf { allAccounts.size > 1 || it != PlatformId.Twitch },
+                        size = 28.dp,
+                        ringColor = MaterialTheme.colorScheme.surfaceContainer
+                    )
+                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         val streak by rememberWatchStreak(state.activeChannelLogin)
                         FlowRow(
@@ -282,7 +297,7 @@ internal fun ChannelSidebar(
                             itemVerticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = account.displayName,
+                                text = current?.label ?: account.displayName,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -381,10 +396,22 @@ internal fun ChannelSidebar(
             }
         }
 
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 8.dp),
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-        )
+        if (state.selectedAccount != null && allAccounts.isNotEmpty()) {
+            SidebarAccountsDrawer(
+                accounts = allAccounts,
+                onActivate = connectedAccounts::activate,
+                onAdd = { addingAccount = true },
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+        } else {
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 8.dp),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+            )
+        }
+        if (addingAccount) {
+            AddAccountDialog(onDismiss = { addingAccount = false }, onTwitchAdded = { accountActions.setPrimary(it) })
+        }
 
         if (onOpenBrowse != null) {
             val compactBrowse by remember(compactBrowseThreshold) {
@@ -446,6 +473,7 @@ internal fun ChannelSidebar(
                             liveNotifyEnabled = channel.login.lowercase() in state.liveNotifyChannels,
                             actions = rememberChannelMenuActions(channel.login, onEvent),
                             dragState = dragState,
+                            showPlatform = showPlatforms,
                             modifier = Modifier
                                 .padding(horizontal = 4.dp)
                                 .channelDropZone(dropIndex, channel.login, folder.id)
@@ -489,6 +517,7 @@ internal fun ChannelSidebar(
                     liveNotifyEnabled = channel.login.lowercase() in state.liveNotifyChannels,
                     actions = rememberChannelMenuActions(channel.login, onEvent),
                     dragState = dragState,
+                    showPlatform = showPlatforms,
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
                         .channelDropZone(dropIndex, channel.login, null)

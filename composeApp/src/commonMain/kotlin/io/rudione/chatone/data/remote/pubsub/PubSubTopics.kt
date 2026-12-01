@@ -17,6 +17,7 @@ internal object PubSubTopics {
     const val AUTOMOD = "automod-queue."
     const val MOD_ACTIONS = "chat_moderator_actions."
     const val USER_DROPS = "user-drop-events."
+    const val BROADCAST_SETTINGS = "broadcast-settings-update."
 
     fun channelGroup(channelId: String, userId: String, isMod: Boolean): TopicGroup = TopicGroup(
         key = "channel:$channelId:$userId",
@@ -26,6 +27,7 @@ internal object PubSubTopics {
             add(PubSubTopic("$POLLS$channelId", TopicAuth.ACCOUNT))
             add(PubSubTopic("$PREDICTIONS$channelId", TopicAuth.ACCOUNT))
             add(PubSubTopic("${RaidEventParser.TOPIC_PREFIX}$channelId", TopicAuth.ACCOUNT))
+            add(PubSubTopic("$BROADCAST_SETTINGS$channelId", TopicAuth.ACCOUNT))
             if (isMod) {
                 add(PubSubTopic("$AUTOMOD$userId.$channelId", TopicAuth.CHANNEL_EVENTS))
                 add(PubSubTopic("$MOD_ACTIONS$userId.$channelId", TopicAuth.CHANNEL_EVENTS))

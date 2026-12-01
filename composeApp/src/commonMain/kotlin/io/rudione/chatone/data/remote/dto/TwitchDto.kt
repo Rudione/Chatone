@@ -96,7 +96,8 @@ data class ChannelData(
     val language: String = "",
     @SerialName("thumbnail_url") val thumbnailUrl: String = "",
     @SerialName("tag_ids") val tagIds: List<String> = emptyList(),
-    @SerialName("is_mature") val isMature: Boolean = false
+    @SerialName("is_mature") val isMature: Boolean = false,
+    val tags: List<String>? = null
 )
 
 @Serializable

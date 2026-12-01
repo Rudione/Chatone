@@ -1,5 +1,12 @@
 package io.rudione.chatone.presentation.chat
 
+import io.rudione.chatone.presentation.chat.platform.PlatformChatActions
+import io.rudione.chatone.presentation.chat.platform.toChatError
+import io.rudione.chatone.domain.platform.moderation.ModerationAction
+import io.rudione.chatone.domain.platform.PlatformOutcome
+import chatone.composeapp.generated.resources.chat_platform_sign_in_to_chat
+import chatone.composeapp.generated.resources.chat_platform_user_not_found
+import chatone.composeapp.generated.resources.chat_platform_command_unsupported
 import io.rudione.chatone.domain.model.UploadRetention
 import io.rudione.chatone.data.repository.UploadHistoryRepository
 import io.rudione.chatone.presentation.liveactivity.liveChatEvent
@@ -79,6 +86,10 @@ import chatone.composeapp.generated.resources.chat_vm_no_active_poll
 import chatone.composeapp.generated.resources.chat_vm_no_active_prediction
 import chatone.composeapp.generated.resources.chat_vm_no_spam_running
 import chatone.composeapp.generated.resources.chat_vm_not_connected_to_chat
+import chatone.composeapp.generated.resources.chat_platform_read_only
+import chatone.composeapp.generated.resources.chat_platform_paid_gift
+import chatone.composeapp.generated.resources.chat_platform_unavailable
+import chatone.composeapp.generated.resources.chat_platform_channel_not_found
 import chatone.composeapp.generated.resources.chat_vm_nuke_banned_user_s
 import chatone.composeapp.generated.resources.chat_vm_nuke_deleted_message_s_matching
 import chatone.composeapp.generated.resources.chat_vm_nuke_no_messages_matched_in_the
@@ -176,6 +187,27 @@ import io.rudione.chatone.domain.moderation.ChannelRole
 import io.rudione.chatone.domain.moderation.RoleTarget
 import io.rudione.chatone.domain.moderation.UserRoles
 import io.rudione.chatone.domain.model.ChatMessage
+import io.rudione.chatone.domain.model.ChannelRef
+import kotlin.time.Instant
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.domain.model.platform
+import io.rudione.chatone.domain.platform.PlatformRegistry
+import io.rudione.chatone.domain.platform.PlatformFailure
+import io.rudione.chatone.domain.platform.channel.ChannelProfile
+import io.rudione.chatone.domain.platform.chat.ChatConnectionState
+import io.rudione.chatone.domain.platform.chat.ChatEvent as PlatformChatEvent
+import io.rudione.chatone.domain.platform.chat.ChatUser as PlatformChatUser
+import io.rudione.chatone.presentation.chat.platform.noticeTags
+import io.rudione.chatone.presentation.chat.platform.toUserNotice
+import io.rudione.chatone.presentation.chat.platform.nativeEmoteProvider
+import io.rudione.chatone.presentation.chat.platform.toGenericEmote
+import io.rudione.chatone.domain.platform.emote.PlatformEmotes
+import io.rudione.chatone.presentation.components.platform.platformName
+import io.rudione.chatone.presentation.chat.platform.PlatformChatController
+import io.rudione.chatone.presentation.chat.platform.PlatformChatListener
+import io.rudione.chatone.presentation.chat.platform.toConnectionState
+import io.rudione.chatone.presentation.chat.platform.toIrcEvent
+import io.rudione.chatone.presentation.chat.platform.toRoomState
 import io.rudione.chatone.domain.model.ChatNoticeUser
 import io.rudione.chatone.domain.model.ChatRule
 import io.rudione.chatone.domain.model.ChatRuleType
@@ -192,6 +224,7 @@ import io.rudione.chatone.domain.model.IrcEvent
 import io.rudione.chatone.domain.mention.MentionInsertion
 import io.rudione.chatone.domain.points.RedemptionRoute
 import io.rudione.chatone.domain.points.RewardRedemption
+import io.rudione.chatone.util.format.formatGroupedNumber
 import io.rudione.chatone.domain.points.RewardRedemptionRouter
 import io.rudione.chatone.domain.model.MacroStep
 import io.rudione.chatone.domain.model.hasGrandModBadge
@@ -219,6 +252,8 @@ import io.rudione.chatone.data.remote.SendGifException
 import io.rudione.chatone.data.remote.TwitchEventSubClient
 import io.rudione.chatone.data.remote.TwitchGqlClient
 import io.rudione.chatone.data.remote.TwitchPubSubClient
+import io.rudione.chatone.data.repository.StreamUpdateFeed
+import io.rudione.chatone.data.repository.StreamerModeController
 import io.rudione.chatone.data.remote.dto.ChannelData
 import io.rudione.chatone.data.repository.AccountAgeRepository
 import io.rudione.chatone.data.repository.AiAssistantController
@@ -263,6 +298,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -312,8 +350,22 @@ class ChatViewModel(
     userEmotesGateway: UserEmotesGateway,
     redemptionLog: RedemptionLog,
     rewardQueue: RewardQueueGateway,
-    dropsGateway: DropsGateway
+    dropsGateway: DropsGateway,
+    platformRegistry: PlatformRegistry,
+    private val platformActions: PlatformChatActions,
+    streamUpdates: StreamUpdateFeed,
+    streamerMode: StreamerModeController
 ) : BaseViewModel<ChatState, ChatEvent, ChatEffect>(ChatState()) {
+
+    private val platformMessages = MutableSharedFlow<ChatMessage>(
+        extraBufferCapacity = PLATFORM_EVENT_BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    private val platformIrcEvents = MutableSharedFlow<IrcEvent>(
+        extraBufferCapacity = PLATFORM_EVENT_BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    private val platformChat = PlatformChatController(platformRegistry, viewModelScope, PlatformChatBridge())
 
     private var gifAccessJob: Job? = null
 
@@ -324,6 +376,8 @@ class ChatViewModel(
 
     companion object {
         private const val TAG = "ChatViewModel"
+        private const val PLATFORM_EVENT_BUFFER = 1_024
+        private const val PLATFORM_GIFT_NOTICE = "platform_gift"
         private const val AI_HIGHLIGHT_INITIAL_SCAN = 160
         private const val AI_HIGHLIGHT_LIVE_SCAN = 80
         private const val AI_HIGHLIGHT_BATCH = 80
@@ -446,6 +500,14 @@ class ChatViewModel(
         getState = { state.value },
         update = { transform -> update(transform) },
         onError = { message -> sendEffect(ChatEffect.ShowError(message)) }
+    )
+
+    private val streamNotices = StreamUpdateNotices(
+        scope = viewModelScope,
+        feed = streamUpdates,
+        streamerMode = streamerMode,
+        getState = { state.value },
+        onNotice = { notice -> addMessage(notice) }
     )
 
     private val aura = InputAuraController(
@@ -603,24 +665,39 @@ class ChatViewModel(
     private suspend fun checkHighlightRules(
         message: ChatMessage,
         currentUserLogin: String
-    ): HighlightMatch? = checkHighlightRules(
-        messageText = message.message,
-        currentUserLogin = currentUserLogin,
-        replyParentLogin = message.replyParentUserLogin,
-        replyParentDisplayName = message.replyParentDisplayName
-    )
+    ): HighlightMatch? {
+        val platform = message.platform
+        if (platform != PlatformId.Twitch) {
+            val self = platformActions.identity(platform) ?: return null
+            if (message.userId == self.ref.key) return null
+            return checkHighlightRules(
+                messageText = message.message,
+                currentUserLogin = self.login,
+                replyParentLogin = message.replyParentUserLogin,
+                replyParentDisplayName = message.replyParentDisplayName,
+                selfDisplayName = self.displayName
+            )
+        }
+        return checkHighlightRules(
+            messageText = message.message,
+            currentUserLogin = currentUserLogin,
+            replyParentLogin = message.replyParentUserLogin,
+            replyParentDisplayName = message.replyParentDisplayName
+        )
+    }
 
     private suspend fun checkHighlightRules(
         messageText: String,
         currentUserLogin: String,
         replyParentLogin: String? = null,
-        replyParentDisplayName: String? = null
+        replyParentDisplayName: String? = null,
+        selfDisplayName: String? = null
     ): HighlightMatch? {
         val settings = cachedSettings()
         val rules = settings.highlightRules
 
-        val stateLogin = state.value.currentUserLogin
-        val stateDisplay = state.value.currentDisplayName
+        val stateLogin = if (selfDisplayName != null) currentUserLogin else state.value.currentUserLogin
+        val stateDisplay = selfDisplayName ?: state.value.currentDisplayName
         val effectiveLogin = when {
             currentUserLogin.isNotEmpty() -> currentUserLogin.lowercase()
             stateLogin.isNotEmpty() -> stateLogin.lowercase()
@@ -660,6 +737,7 @@ class ChatViewModel(
 
     init {
         subscribeToEvents()
+        observePlatformAccounts()
         observeMessages()
         observeIrcEvents()
         observePubSubEvents()
@@ -855,6 +933,7 @@ class ChatViewModel(
 
     override fun onCleared() {
         pubSubClient.release(pubSubOwner)
+        platformChat.stop()
         super.onCleared()
     }
 
@@ -1360,11 +1439,16 @@ class ChatViewModel(
     private fun sendRawMessage(text: String) {
         val s = state.value
         if (text.isBlank() || s.channelLogin.isEmpty()) return
+        if (rejectReadOnlyPlatform(s.channelLogin)) return
         viewModelScope.launch {
             try {
                 val parsed = SlashCommand.parse(text)
                 if (parsed != null) {
                     runSlashCommand(parsed, s.channelLogin, s)
+                    return@launch
+                }
+                if (!ChannelRef.isTwitchKey(s.channelLogin)) {
+                    sendPlatformText(s.channelLogin, text, reply = null, clearInput = false)
                     return@launch
                 }
                 sendMessageUseCase(s.channelLogin, text)
@@ -1515,6 +1599,13 @@ class ChatViewModel(
             )
         }
         roleController.reset()
+        platformChat.stop()
+        if (!ChannelRef.isTwitchKey(channelLogin)) {
+            startPlatformChannel(channelLogin)
+            return
+        }
+        val ircState = chatRepository.connectionState.value
+        update { it.copy(isConnected = ircState is TwitchIrcClient.ConnectionState.Connected, connectionState = ircState) }
 
         viewModelScope.launch {
             try {
@@ -1650,6 +1741,318 @@ class ChatViewModel(
                 }
                 sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_failed_to_join_channel, e.message)))
             }
+        }
+    }
+
+    private fun startPlatformChannel(channelLogin: String) {
+        streamStatePoller?.cancel()
+        streamStatePoller = null
+        val channel = ChannelRef.fromKey(channelLogin)
+        if (channel == null) {
+            update { it.copy(isLoading = false, warmup = ChatWarmup.Complete) }
+            return
+        }
+        update {
+            it.copy(
+                isConnected = false,
+                connectionState = TwitchIrcClient.ConnectionState.Connecting,
+                warmup = it.warmup.copy(globalBadges = true)
+            )
+        }
+        viewModelScope.launch {
+            emoteRepository.loadGlobalEmotes()
+            retokenizeMessages()
+            markWarm(channelLogin) { it.copy(globalEmotes = true) }
+        }
+        update {
+            it.copy(
+                platformSendBlock = platformSendBlockFor(channel),
+                isMod = false,
+                isBroadcaster = false,
+                platformRewardsAvailable = false,
+                platformSelfId = platformActions.actorFor(channel)?.key.orEmpty()
+            )
+        }
+        platformChat.start(channel)
+    }
+
+    private fun platformSendBlockFor(channel: ChannelRef): PlatformSendBlock? = when {
+        !platformActions.hasSender(channel) -> PlatformSendBlock.READ_ONLY
+        platformActions.actorFor(channel) == null -> PlatformSendBlock.SIGN_IN
+        else -> null
+    }
+
+    private fun observePlatformAccounts() {
+        viewModelScope.launch {
+            platformActions.activeAccounts.collect {
+                val channel = ChannelRef.fromKey(state.value.channelLogin)?.takeIf { ref -> !ChannelRef.isTwitchKey(ref.key) } ?: return@collect
+                update { st ->
+                    st.copy(
+                        platformSendBlock = platformSendBlockFor(channel),
+                        isMod = false,
+                        isBroadcaster = platformActions.isOwner(channel, st.channelId),
+                        platformRewardsAvailable = platformActions.canManageRewards(channel, st.channelId),
+                        platformSelfId = platformActions.actorFor(channel)?.key.orEmpty()
+                    )
+                }
+            }
+        }
+    }
+
+    private fun applyOwnPlatformRoles(channel: ChannelRef, messages: List<ChatMessage>) {
+        val roles = messages.asReversed().firstNotNullOfOrNull { platformActions.ownRolesFrom(channel, it) } ?: return
+        update { st ->
+            if (!st.channelLogin.equals(channel.key, ignoreCase = true)) st
+            else st.copy(isMod = roles.moderator, isBroadcaster = roles.broadcaster || platformActions.isOwner(channel, st.channelId))
+        }
+    }
+
+    private suspend fun sendPlatformText(channelLogin: String, text: String, reply: DisplayMessage.PrivMsg?, clearInput: Boolean): Boolean {
+        val channel = ChannelRef.fromKey(channelLogin) ?: return false
+        val emoteIds = nativeEmoteProvider(channel.platform)?.let { emoteRepository.nativeEmoteIds(channelLogin, it) }.orEmpty()
+        val s = state.value
+        return when (val outcome = platformActions.send(channel, text, reply?.id, emoteIds, s.isMod || s.isBroadcaster)) {
+            is PlatformOutcome.Success -> {
+                update { st -> st.copy(messageInput = if (clearInput) "" else st.messageInput, replyingTo = if (reply != null) null else st.replyingTo) }
+                true
+            }
+            is PlatformOutcome.Failure -> {
+                sendEffect(ChatEffect.ShowError(outcome.failure.toChatError(channel.platform)))
+                false
+            }
+        }
+    }
+
+    private fun moderatePlatform(channelLogin: String, action: ModerationAction, failure: StringResource) {
+        val channel = ChannelRef.fromKey(channelLogin) ?: return
+        if (platformActions.actorFor(channel) == null) {
+            sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_platform_sign_in_to_chat, platformName(channel.platform))))
+            return
+        }
+        viewModelScope.launch {
+            when (val outcome = platformActions.moderate(channel, action)) {
+                is PlatformOutcome.Failure -> sendEffect(ChatEffect.ShowError(outcome.failure.toChatError(channel.platform, failure)))
+                is PlatformOutcome.Success -> when (action) {
+                    is ModerationAction.Ban -> markBanState(state.value.channelId, action.userId, banned = true)
+                    is ModerationAction.Unban -> markBanState(state.value.channelId, action.userId, banned = false)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private suspend fun runPlatformSlashCommand(cmd: SlashCommand.Parsed, channelLogin: String) {
+        val channel = ChannelRef.fromKey(channelLogin) ?: return
+        fun userIdOf(login: String): String? = state.value.messages.asReversed()
+            .firstOrNull { it is DisplayMessage.PrivMsg && it.username.equals(login.removePrefix("@"), ignoreCase = true) }
+            ?.let { (it as DisplayMessage.PrivMsg).userId }
+        fun withTarget(login: String, block: (String) -> Unit) {
+            userIdOf(login)?.let(block)
+                ?: sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_platform_user_not_found, login.removePrefix("@"))))
+        }
+        when (cmd) {
+            is SlashCommand.Parsed.Ban -> withTarget(cmd.targetLogin) {
+                moderatePlatform(channelLogin, ModerationAction.Ban(it, cmd.reason), Res.string.chat_vm_failed_to_ban_user)
+            }
+            is SlashCommand.Parsed.Timeout -> withTarget(cmd.targetLogin) {
+                moderatePlatform(channelLogin, ModerationAction.Timeout(it, cmd.seconds, cmd.reason), Res.string.chat_vm_failed_to_timeout_user)
+            }
+            is SlashCommand.Parsed.Unban -> withTarget(cmd.targetLogin) {
+                moderatePlatform(channelLogin, ModerationAction.Unban(it), Res.string.chat_vm_failed_to_unban_user)
+            }
+            is SlashCommand.Parsed.Me -> sendPlatformText(channelLogin, cmd.text, reply = null, clearInput = false)
+            else -> sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_platform_command_unsupported, platformName(channel.platform))))
+        }
+    }
+
+    private fun rejectReadOnlyPlatform(channelLogin: String): Boolean {
+        if (ChannelRef.isTwitchKey(channelLogin)) return false
+        val channel = ChannelRef.fromKey(channelLogin) ?: return true
+        val block = platformSendBlockFor(channel) ?: return false
+        val message = if (block == PlatformSendBlock.READ_ONLY) Res.string.chat_platform_read_only else Res.string.chat_platform_sign_in_to_chat
+        sendEffect(ChatEffect.ShowError(uiText(message, platformName(channel.platform))))
+        return true
+    }
+
+    private inner class PlatformChatBridge : PlatformChatListener {
+        private fun isActive(channel: ChannelRef): Boolean = state.value.channelLogin.equals(channel.key, ignoreCase = true)
+
+        override fun onUnavailable(channel: ChannelRef) {
+            if (!isActive(channel)) return
+            update { it.copy(isLoading = false, warmup = ChatWarmup.Complete) }
+            sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_platform_unavailable)))
+        }
+
+        override suspend fun onProfile(channel: ChannelRef, profile: ChannelProfile?) {
+            if (!isActive(channel)) return
+            if (profile == null) {
+                markWarm(channel.key) { it.copy(channelAssets = true) }
+                return
+            }
+            val key = channel.key.lowercase()
+            channelIdCache[key] = profile.platformUserId
+            channelDisplayNameCache[key] = profile.displayName
+            val live = profile.live?.let { info ->
+                ChannelData(
+                    id = "",
+                    userId = profile.platformUserId,
+                    userLogin = channel.key,
+                    userName = profile.displayName,
+                    gameName = info.category,
+                    type = "live",
+                    title = info.title,
+                    viewerCount = info.viewerCount,
+                    startedAt = info.startedAtMs?.let { Instant.fromEpochMilliseconds(it).toString() }.orEmpty()
+                )
+            }
+            update {
+                if (!it.channelLogin.equals(channel.key, ignoreCase = true)) it
+                else it.copy(
+                    channelId = profile.platformUserId,
+                    channelDisplayName = profile.displayName,
+                    liveStream = live,
+                    isBroadcaster = it.isBroadcaster || platformActions.isOwner(channel, profile.platformUserId),
+                    platformRewardsAvailable = platformActions.canManageRewards(channel, profile.platformUserId)
+                )
+            }
+            emoteRepository.loadChannelEmotes(channel.key, profile.platformUserId)
+            sevenTvLiveEmotes.watchEmoteSets(channel.key)
+            retokenizeMessages()
+            markWarm(channel.key) { it.copy(channelAssets = true) }
+        }
+
+        override suspend fun onEmotes(channel: ChannelRef, emotes: PlatformEmotes) {
+            val provider = nativeEmoteProvider(channel.platform) ?: return
+            val author = channelDisplayNameCache[channel.key.lowercase()] ?: channel.slug
+            emoteRepository.setNativeEmotes(
+                channelName = channel.key,
+                channel = emotes.channel.map { it.toGenericEmote(provider, author) },
+                global = emotes.global.map { it.toGenericEmote(provider, platformName(channel.platform)) }
+            )
+            if (isActive(channel)) retokenizeMessages()
+        }
+
+        override fun onState(channel: ChannelRef, state: ChatConnectionState) {
+            if (!isActive(channel)) return
+            val mapped = state.toConnectionState()
+            update { it.copy(isConnected = mapped is TwitchIrcClient.ConnectionState.Connected, connectionState = mapped) }
+            if (state is ChatConnectionState.Reconnecting || state == ChatConnectionState.WaitingForNetwork) {
+                markWarm(channel.key) { it.copy(history = true) }
+            }
+            if (state is ChatConnectionState.Failed) {
+                update { it.copy(isLoading = false, warmup = ChatWarmup.Complete) }
+                if (state.failure == PlatformFailure.NotFound) {
+                    sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_platform_channel_not_found)))
+                }
+            }
+        }
+
+        override suspend fun onEvent(channel: ChannelRef, event: PlatformChatEvent) {
+            if (!isActive(channel)) return
+            when (event) {
+                is PlatformChatEvent.History -> {
+                    if (event.messages.isNotEmpty()) {
+                        mergeHistoryResult(channel.key, RecentMessagesResult.Success(event.messages))
+                        applyOwnPlatformRoles(channel, event.messages)
+                    }
+                    markWarm(channel.key) { it.copy(history = true) }
+                    update { it.copy(isLoading = false) }
+                }
+                is PlatformChatEvent.Message -> {
+                    applyOwnPlatformRoles(channel, listOf(event.message))
+                    platformMessages.emit(event.message)
+                }
+                is PlatformChatEvent.ModesChanged -> {
+                    val room = event.modes.toRoomState()
+                    channelRoomStateCache[channel.key.lowercase()] = room
+                    update { it.copy(roomState = room, roomStateReceived = true) }
+                }
+                is PlatformChatEvent.UserUnbanned -> markBanState(state.value.channelId, event.userId, banned = false)
+                is PlatformChatEvent.RewardRedeemed -> showPlatformRedemption(channel, event)
+                is PlatformChatEvent.PaidGift -> platformIrcEvents.emit(paidGiftNotice(channel, event))
+                is PlatformChatEvent.MessagePinned -> applyPinPayload(event.toPinPayload())
+                PlatformChatEvent.MessageUnpinned -> removePin(unpinnedBy = null)
+                is PlatformChatEvent.Subscription, is PlatformChatEvent.GiftedSubscriptions, is PlatformChatEvent.Hosted -> {
+                    val now = Clock.System.now().toEpochMilliseconds()
+                    val inner = (event as? PlatformChatEvent.Subscription)?.let { sub -> platformNoticeMessage(channel, sub.user, sub.text, now) }
+                    event.toUserNotice(channel, now, inner)?.let { platformIrcEvents.emit(it) }
+                }
+                else -> event.toIrcEvent(channel)?.let { platformIrcEvents.emit(it) }
+            }
+        }
+    }
+
+    private fun platformNoticeMessage(channel: ChannelRef, user: PlatformChatUser, text: String?, timestamp: Long): ChatMessage? =
+        text?.takeIf { it.isNotBlank() }?.let {
+            ChatMessage(
+                id = uniqueId("notice"),
+                channelId = state.value.channelId,
+                channelName = channel.key,
+                userId = user.userId,
+                username = user.login,
+                displayName = user.displayName,
+                message = it,
+                timestamp = timestamp,
+                color = user.color
+            )
+        }
+
+    private suspend fun paidGiftNotice(channel: ChannelRef, gift: PlatformChatEvent.PaidGift): IrcEvent.UserNotice {
+        val now = Clock.System.now().toEpochMilliseconds()
+        return IrcEvent.UserNotice(
+            channel = channel.key,
+            systemMsg = getString(Res.string.chat_platform_paid_gift, gift.user.displayName, gift.giftName, formatGroupedNumber(gift.amount, SettingsViewModel.currentLanguage())),
+            message = platformNoticeMessage(channel, gift.user, gift.text, now),
+            msgId = PLATFORM_GIFT_NOTICE,
+            tags = gift.user.noticeTags(now)
+        )
+    }
+
+    private fun showPlatformRedemption(channel: ChannelRef, event: PlatformChatEvent.RewardRedeemed) {
+        val s = state.value
+        if (!s.channelLogin.equals(channel.key, ignoreCase = true)) return
+        val now = Clock.System.now().toEpochMilliseconds()
+        val redemption = RewardRedemption(
+            id = uniqueId("reward"),
+            channelId = s.channelId,
+            rewardId = "",
+            rewardTitle = event.title,
+            cost = 0,
+            userId = event.user.userId,
+            login = event.user.login,
+            displayName = event.user.displayName,
+            userInput = event.input,
+            redeemedAtMs = now
+        )
+        addMessage(redemptionMessage(redemption, s.channelLogin))
+    }
+
+    private fun PlatformChatEvent.MessagePinned.toPinPayload() = IrcEvent.PinnedChatPayload(
+        pinId = messageId,
+        messageId = messageId,
+        text = text,
+        senderId = author?.userId.orEmpty(),
+        senderName = author?.displayName.orEmpty(),
+        senderLogin = author?.login.orEmpty(),
+        senderColor = author?.color,
+        endsAtEpochMs = null,
+        pinnerName = pinnedBy?.displayName.orEmpty(),
+        pinnerUserId = pinnedBy?.userId.orEmpty(),
+        pinnerLogin = pinnedBy?.login.orEmpty()
+    )
+
+    private fun removePin(unpinnedBy: String?) {
+        val s = state.value
+        if (s.pinnedMessage != null) {
+            val who = unpinnedBy?.takeIf { it.isNotBlank() }
+            systemNotice(
+                s.channelLogin,
+                if (who != null) uiText(Res.string.chat_vm_unpinned_by, who)
+                else uiText(Res.string.chat_vm_pin_removed)
+            )
+        }
+        update {
+            it.copy(pinnedMessage = null, pinId = null, pinEndsAtMs = null, pinnedByName = null, pinnedByBadges = emptyList(), pinnedByUser = null)
         }
     }
 
@@ -1896,6 +2299,7 @@ class ChatViewModel(
     private val historyNoticeShown = mutableSetOf<String>()
 
     private suspend fun loadRecentMessages(channelLogin: String) {
+        if (!ChannelRef.isTwitchKey(channelLogin)) return
         try {
             loadRobottyHistory(channelLogin)
         } finally {
@@ -2002,6 +2406,7 @@ class ChatViewModel(
             .distinct().filter { it.isNotBlank() }.take(300).forEach { userId ->
             sevenTvCosmeticsClient.requestCosmetics(userId)
         }
+        if (!ChannelRef.isTwitchKey(channelLogin)) return
         history.messages.forEach { msg ->
             if (msg.userId != currentUserId) observeNotableChatter(msg)
         }
@@ -2229,7 +2634,7 @@ class ChatViewModel(
         val personalEmotes = personalEmotesFor(message.userId)
         val tokens =
             MessageTokenizer.tokenize(message, channelEmotes, personalEmotes = personalEmotes)
-        val resolvedBadges = badgeRepository.resolveBadges(message.badges, message.channelId)
+        val resolvedBadges = if (message.platform == PlatformId.Twitch) badgeRepository.resolveBadges(message.badges, message.channelId) else message.badges
         val cosmetics = sevenTvCosmeticsClient.getCachedCosmetics(message.userId)
         val safeId = message.id.ifEmpty { uniqueId("msg") }
         return DisplayMessage.PrivMsg(
@@ -2283,9 +2688,10 @@ class ChatViewModel(
 
     private fun observeMessages() {
         viewModelScope.launch {
-            chatRepository.messages.collect { message ->
+            merge(chatRepository.messages, platformMessages).collect { message ->
                 if (message.channelName.equals(state.value.channelLogin, ignoreCase = true)) {
-                    if (state.value.channelId.isEmpty() && message.channelId.isNotEmpty()) {
+                    val twitch = message.platform == PlatformId.Twitch
+                    if (twitch && state.value.channelId.isEmpty() && message.channelId.isNotEmpty()) {
                         update { it.copy(channelId = message.channelId) }
                         channelIdCache[message.channelName.lowercase()] = message.channelId
                         loadChannelEmotesAndBadges(message.channelId)
@@ -2319,7 +2725,7 @@ class ChatViewModel(
                     }
                     val userId = message.userId
 
-                    if (userId.isNotEmpty()) {
+                    if (twitch && userId.isNotEmpty()) {
                         runCatching {
                             GlobalDi.tryGet<EnrichedPersonalEmoteBackfiller>()
                                 ?.request(userId)
@@ -2328,7 +2734,7 @@ class ChatViewModel(
                     val displayMsg = chatMessageToDisplay(message)
                     val s = state.value
                     val isOwnMessage = message.userId == s.currentUserId
-                    if (!isOwnMessage) observeNotableChatter(message)
+                    if (twitch && !isOwnMessage) observeNotableChatter(message)
 
                     if (isOwnMessage && !message.id.startsWith("local_")) {
                         val incomingText = message.message.trim()
@@ -2501,7 +2907,7 @@ class ChatViewModel(
 
     private fun observeIrcEvents() {
         viewModelScope.launch {
-            chatRepository.events.collect { event ->
+            merge(chatRepository.events, platformIrcEvents).collect { event ->
                 val channelLogin = state.value.channelLogin
                 try {
                 when (event) {
@@ -2555,7 +2961,8 @@ class ChatViewModel(
                                     details = ChatNoticeParser.parse(event, noticeTimestamp)
                                 )
                             )
-                            event.tags["user-id"]?.takeIf { it.isNotBlank() }?.let(sevenTvCosmeticsClient::requestCosmetics)
+                            val twitchNotice = ChannelRef.isTwitchKey(event.channel)
+                            if (twitchNotice) event.tags["user-id"]?.takeIf { it.isNotBlank() }?.let(sevenTvCosmeticsClient::requestCosmetics)
                             val msgIdLower = (event.msgId ?: "").lowercase()
                             val glowCount = when {
                                 msgIdLower == "submysterygift" || msgIdLower == "subgift" ->
@@ -2596,7 +3003,7 @@ class ChatViewModel(
                             }
                             auraForNotice(msgIdLower, event.tags)
                             val viewer = state.value
-                            if (OwnEmotesController.grantsEmotes(msgIdLower, event.tags, viewer.currentUserId, viewer.currentUserLogin)) {
+                            if (twitchNotice && OwnEmotesController.grantsEmotes(msgIdLower, event.tags, viewer.currentUserId, viewer.currentUserLogin)) {
                                 ownEmotes.onEntitlementGranted()
                             }
                             if ((event.msgId ?: "").equals("raid", ignoreCase = true)) {
@@ -3027,19 +3434,7 @@ class ChatViewModel(
                                     val currentPinId = s.pinId
                                     val stale = event.unpinId != null && currentPinId != null &&
                                             event.unpinId != currentPinId
-                                    if (!stale) {
-                                        if (s.pinnedMessage != null) {
-                                            val who = event.unpinnedBy?.takeIf { it.isNotBlank() }
-                                            systemNotice(
-                                                s.channelLogin,
-                                                if (who != null) uiText(Res.string.chat_vm_unpinned_by, who)
-                                                else uiText(Res.string.chat_vm_pin_removed)
-                                            )
-                                        }
-                                        update {
-                                            it.copy(pinnedMessage = null, pinId = null, pinEndsAtMs = null, pinnedByName = null, pinnedByBadges = emptyList(), pinnedByUser = null)
-                                        }
-                                    }
+                                    if (!stale) removePin(event.unpinnedBy)
                                 }
                                 event.pin != null -> applyPinPayload(event.pin)
                                 else -> fetchCurrentPin(event.channel)
@@ -3310,11 +3705,14 @@ class ChatViewModel(
             var needsCatchUp = true
             chatRepository.connectionState.collect { connection ->
                 val connected = connection is TwitchIrcClient.ConnectionState.Connected
-                update { it.copy(isConnected = connected, connectionState = connection) }
+                val activeChannel = state.value.channelLogin
+                if (ChannelRef.isTwitchKey(activeChannel)) {
+                    update { it.copy(isConnected = connected, connectionState = connection) }
+                }
                 if (connected) {
                     if (needsCatchUp) {
                         val channel = state.value.channelLogin
-                        if (channel.isNotBlank()) launch { loadRecentMessages(channel) }
+                        if (channel.isNotBlank() && ChannelRef.isTwitchKey(channel)) launch { loadRecentMessages(channel) }
                     }
                     needsCatchUp = false
                 } else {
@@ -3373,6 +3771,7 @@ class ChatViewModel(
     private fun searchAllEmotes(query: String, limit: Int): List<GenericEmote> {
         val s = state.value
         val channelEmotes = emoteRepository.getResolvedEmotes(s.channelLogin)
+        val twitchChannel = ChannelRef.isTwitchKey(s.channelLogin)
         val seen = mutableSetOf<String>()
         val combined = mutableListOf<GenericEmote>()
         val lockedIds = lockedTwitchEmoteIds(
@@ -3381,7 +3780,7 @@ class ChatViewModel(
             usableEmotes = s.twitchSubscriberEmotes
         )
         for (e in channelEmotes.allByCode.values) if (seen.add(e.code)) combined.add(e)
-        for (e in s.twitchChannelEmotes + s.twitchGlobalEmotes + s.twitchSubscriberEmotes) {
+        if (twitchChannel) for (e in s.twitchChannelEmotes + s.twitchGlobalEmotes + s.twitchSubscriberEmotes) {
             if (e.id in lockedIds) continue
             if (seen.add(e.code)) combined.add(e)
         }
@@ -3433,6 +3832,7 @@ class ChatViewModel(
         val channelLogin = s.channelLogin
 
         if (message.isEmpty() || channelLogin.isEmpty()) return
+        if (rejectReadOnlyPlatform(channelLogin)) return
         if (!s.isConnected) {
             sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_not_connected_to_chat)))
             return
@@ -3463,6 +3863,15 @@ class ChatViewModel(
                     update { st -> if (!keepText) st.copy(messageInput = "") else st }
                     runSlashCommand(parsed, channelLogin, s)
                     lastMessageSentAt = Clock.System.now().toEpochMilliseconds()
+                    return@launch
+                }
+
+                if (!ChannelRef.isTwitchKey(channelLogin)) {
+                    if (sendPlatformText(channelLogin, message, s.replyingTo, clearInput = !keepText)) {
+                        lastSentBaseText = message
+                        lastMessageSentAt = Clock.System.now().toEpochMilliseconds()
+                        update { it.copy(lastMessageSentAtMs = lastMessageSentAt) }
+                    }
                     return@launch
                 }
 
@@ -3509,8 +3918,13 @@ class ChatViewModel(
             sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_not_connected_to_chat)))
             return
         }
+        if (rejectReadOnlyPlatform(s.channelLogin)) return
         viewModelScope.launch {
             try {
+                if (!ChannelRef.isTwitchKey(s.channelLogin)) {
+                    sendPlatformText(s.channelLogin, body, reply = target, clearInput = false)
+                    return@launch
+                }
                 sendViaHelixOnly(s.channelLogin, body, keepText = true, s, reply = outgoingReplyTo(target))
             } catch (e: Exception) {
                 Napier.e("Thread reply failed: ${e.message}", e, tag = TAG)
@@ -3557,6 +3971,10 @@ class ChatViewModel(
         channelLogin: String,
         s: ChatState
     ) {
+        if (!ChannelRef.isTwitchKey(channelLogin)) {
+            runPlatformSlashCommand(cmd, channelLogin)
+            return
+        }
         val token = s.currentAccessToken
         val broadcasterId = s.channelId
         val moderatorId = s.currentUserId
@@ -4225,9 +4643,9 @@ class ChatViewModel(
                 val (pid, outcomes) = if (s.activePredictionId != null) {
                     s.activePredictionId!! to s.activePredictionOutcomes
                 } else {
-                    val active = apiClient.getActivePrediction(token, broadcasterId)
-                    if (active is Result.Success && active.data != null) {
-                        active.data.id to active.data.outcomes.map { it.id to it.title }
+                    val active = apiClient.getActivePrediction(token, broadcasterId).getOrNull()
+                    if (active != null) {
+                        active.id to active.outcomes.map { it.id to it.title }
                     } else "" to emptyList()
                 }
                 if (pid.isEmpty() || outcomes.isEmpty()) return sendEffect(ChatEffect.ShowError(uiText(Res.string.chat_vm_no_active_prediction)))
@@ -4478,7 +4896,7 @@ class ChatViewModel(
     }
 
     private suspend fun sendAutomatedMessage(channelLogin: String, text: String, replyTo: ChatMessage?): Boolean =
-        sendViaHelixOnly(
+        ChannelRef.isTwitchKey(channelLogin) && sendViaHelixOnly(
             channelLogin = channelLogin,
             message = text,
             keepText = true,
@@ -4526,6 +4944,14 @@ class ChatViewModel(
     }
 
     private fun reconnect() {
+        val active = state.value.channelLogin
+        if (active.isNotEmpty() && !ChannelRef.isTwitchKey(active)) {
+            ChannelRef.fromKey(active)?.let { channel ->
+                update { it.copy(isConnected = false, connectionState = TwitchIrcClient.ConnectionState.Connecting) }
+                platformChat.start(channel)
+            }
+            return
+        }
         viewModelScope.launch {
             try {
                 val channelLogin = state.value.channelLogin
@@ -4553,7 +4979,7 @@ class ChatViewModel(
 
     private suspend fun sendBotMessage(text: String) {
         val s = state.value
-        if (text.isBlank() || s.channelLogin.isEmpty()) return
+        if (text.isBlank() || s.channelLogin.isEmpty() || !ChannelRef.isTwitchKey(s.channelLogin)) return
         try {
             if (s.currentAccessToken.isNotEmpty() && s.channelId.isNotEmpty() && s.currentUserId.isNotEmpty()) {
                 apiClient.sendChatMessage(
@@ -4607,6 +5033,7 @@ class ChatViewModel(
 
     private fun applyStreamReading(channelLogin: String, stream: ChannelData?, announce: Boolean) {
         val isLive = stream != null
+        streamNotices.onReading(stream)
         if (state.value.channelLogin == channelLogin) {
             update { it.copy(liveStream = stream) }
         }
@@ -4685,6 +5112,11 @@ class ChatViewModel(
 
     private fun timeoutUser(userId: String, duration: Int) {
         val s = state.value
+        if (!ChannelRef.isTwitchKey(s.channelLogin)) {
+            val reason = cachedSettings().savedTimeoutReason.takeIf { it.isNotBlank() }
+            moderatePlatform(s.channelLogin, ModerationAction.Timeout(userId, duration, reason), Res.string.chat_vm_failed_to_timeout_user)
+            return
+        }
         if (s.currentAccessToken.isEmpty() || s.channelId.isEmpty()) return
         val reason = cachedSettings().savedTimeoutReason.takeIf { it.isNotBlank() }
         viewModelScope.launch {
@@ -4719,6 +5151,11 @@ class ChatViewModel(
 
     private fun banUser(userId: String, overrideReason: String? = null) {
         val s = state.value
+        if (!ChannelRef.isTwitchKey(s.channelLogin)) {
+            val reason = overrideReason?.takeIf { it.isNotBlank() } ?: cachedSettings().savedBanReason.takeIf { it.isNotBlank() }
+            moderatePlatform(s.channelLogin, ModerationAction.Ban(userId, reason), Res.string.chat_vm_failed_to_ban_user)
+            return
+        }
         if (s.currentAccessToken.isEmpty() || s.channelId.isEmpty()) return
         val reason = overrideReason?.takeIf { it.isNotBlank() }
             ?: cachedSettings().savedBanReason.takeIf { it.isNotBlank() }
@@ -4756,6 +5193,10 @@ class ChatViewModel(
 
     private fun deleteMessage(messageId: String) {
         val s = state.value
+        if (!ChannelRef.isTwitchKey(s.channelLogin)) {
+            moderatePlatform(s.channelLogin, ModerationAction.DeleteMessage(messageId), Res.string.chat_vm_failed_to_delete_message)
+            return
+        }
         if (s.currentAccessToken.isEmpty() || s.channelId.isEmpty()) return
 
         val actorLogin = s.currentUserLogin
@@ -4799,6 +5240,10 @@ class ChatViewModel(
 
     private fun unbanUser(userId: String, login: String = "") {
         val s = state.value
+        if (!ChannelRef.isTwitchKey(s.channelLogin)) {
+            moderatePlatform(s.channelLogin, ModerationAction.Unban(userId), Res.string.chat_vm_failed_to_unban_user)
+            return
+        }
         if (!s.canModerate || s.currentAccessToken.isBlank() || s.channelId.isBlank()) return
         val knownLogin = login.ifBlank {
             s.messages.filterIsInstance<DisplayMessage.PrivMsg>().lastOrNull { it.userId == userId }?.username.orEmpty()
@@ -5045,6 +5490,7 @@ class ChatViewModel(
 
     private fun pinMessage(messageId: String, durationSeconds: Int = 0) {
         val s = state.value
+        if (!ChannelRef.isTwitchKey(s.channelLogin)) return
         val msg = s.messages.filterIsInstance<DisplayMessage.PrivMsg>()
             .firstOrNull { it.id == messageId }
 
@@ -5294,10 +5740,18 @@ class ChatViewModel(
     }
 
     private suspend fun sendMacroText(channelLogin: String, text: String): Boolean {
+        if (rejectReadOnlyPlatform(channelLogin)) return false
         val parsed = SlashCommand.parse(text)
         if (parsed != null) {
             runSlashCommand(parsed, channelLogin, state.value)
             return true
+        }
+        if (!ChannelRef.isTwitchKey(channelLogin)) {
+            if (sendPlatformText(channelLogin, text, reply = null, clearInput = false)) {
+                AutomationGate.shared.recordSent(channelLogin, text, Clock.System.now().toEpochMilliseconds())
+                lastSentBaseText = text
+            }
+            return false
         }
         val s = state.value
         val isPrivileged = s.isMod || s.isBroadcaster || s.isGrandMod

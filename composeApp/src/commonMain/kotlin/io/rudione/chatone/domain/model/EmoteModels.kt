@@ -5,7 +5,7 @@ import androidx.compose.runtime.Stable
 
 @Immutable
 enum class EmoteProvider {
-    TWITCH, SEVEN_TV, BTTV, FFZ
+    TWITCH, SEVEN_TV, BTTV, FFZ, KICK
 }
 
 @Immutable

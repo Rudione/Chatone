@@ -1,5 +1,7 @@
 package io.rudione.chatone.presentation.laboratory.badges
 
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.presentation.components.platform.PlatformMark
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,7 +93,10 @@ internal fun LabBadgesPage(modifier: Modifier = Modifier) {
 private fun PageHeader(state: LabBadgesState) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(Res.string.lab_badges_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlatformMark(PlatformId.Twitch, size = 16.dp)
+            Text(stringResource(Res.string.lab_badges_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+        }
         Text(stringResource(Res.string.lab_badges_hint), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         if (state.all.isNotEmpty()) {
             val total = state.counts[BadgeFilter.ALL] ?: 0
