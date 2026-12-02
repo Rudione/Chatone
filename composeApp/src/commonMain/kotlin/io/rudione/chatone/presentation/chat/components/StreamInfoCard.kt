@@ -6,6 +6,7 @@ import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.unit_hour_short
 import chatone.composeapp.generated.resources.unit_minute_short
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import io.rudione.chatone.presentation.stream.StreamFormatting
 private val PreviewShape = RoundedCornerShape(8.dp)
 private val ChipShape = RoundedCornerShape(6.dp)
 private const val MATURE_LABEL = "18+"
+private const val PREVIEW_PLACEHOLDER_ALPHA = 0.08f
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -56,13 +58,17 @@ internal fun StreamInfoContent(
     val content = LocalContentColor.current
     val muted = content.copy(alpha = 0.72f)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        val preview = liveStream.thumbnailUrl.replace("{width}", "320").replace("{height}", "180")
-        if (showPreview && !privacy.thumbnailsHidden && preview.isNotBlank()) {
+        val preview = if (showPreview && !privacy.thumbnailsHidden) StreamPreview.url(liveStream) else null
+        if (preview != null) {
             AsyncImage(
                 model = preview,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(PreviewShape)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(PreviewShape)
+                    .background(content.copy(alpha = PREVIEW_PLACEHOLDER_ALPHA))
             )
         }
         Text(

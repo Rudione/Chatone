@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.settings
 
+import io.rudione.chatone.presentation.chat.components.ChatTopBarSizing
 import io.rudione.chatone.base.UiState
 import io.rudione.chatone.domain.model.ChatAutomation
 import io.rudione.chatone.domain.model.ChatCommand
@@ -28,6 +29,7 @@ data class SettingsState(
     val timestampFormat: TimestampFormat = TimestampFormat.H24,
     val showDeletedMessages: Boolean = true,
     val showViewerJoinLeave: Boolean = false,
+    val showWhispersInChat: Boolean = true,
     val imageUploader: ImageUploaderConfig = ImageUploaderConfig(),
     val scrollbackLimit: Int = 500,
     val emoteSize: EmoteSize = EmoteSize.MEDIUM,
@@ -59,7 +61,7 @@ data class SettingsState(
     val giphyApiKey: String = "",
     val clipPreviewWidth: Int = 140,
     val chatScrollbarWidth: Int = 12,
-    val chatTopBarHeight: Int = 36,
+    val chatTopBarHeight: Int = ChatTopBarSizing.defaultHeight,
     val automations: List<ChatAutomation> = emptyList(),
     val autoClaimPoints: Boolean = false,
     val mutedPhrases: List<String> = emptyList(),

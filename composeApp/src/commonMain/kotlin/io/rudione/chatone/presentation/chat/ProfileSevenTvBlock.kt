@@ -1,5 +1,10 @@
 package io.rudione.chatone.presentation.chat
 
+import androidx.compose.ui.unit.Dp
+import io.rudione.chatone.presentation.components.ChatoneIconButton
+import org.jetbrains.compose.resources.painterResource
+import chatone.composeapp.generated.resources.profile_open_seventv
+import chatone.composeapp.generated.resources.ic_seventv
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.ui_subscriber
 import org.jetbrains.compose.resources.stringResource
@@ -47,8 +52,6 @@ import io.rudione.chatone.icons.lucide.Star
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.rudione.chatone.domain.model.DisplayMessage
 import coil3.compose.AsyncImage
-
-internal val SEVEN_TV_COLOR = Color(0xFF29D8F6)
 
 @Composable
 fun resolveSevenTvPaint(
@@ -116,21 +119,19 @@ internal fun ProfileDisplayName(
 @Composable
 internal fun SevenTvLinkButton(profile: SevenTvProfile) {
     val uriHandler = LocalUriHandler.current
-    Box(
-        modifier = Modifier
-            .size(width = 30.dp, height = 18.dp)
-            .clip(RoundedCornerShape(5.dp))
-            .background(SEVEN_TV_COLOR.copy(alpha = 0.14f))
-            .clickable { uriHandler.openUri(profile.profileUrl) },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            "7TV",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = SEVEN_TV_COLOR
-        )
+    ChatoneIconButton(onClick = { uriHandler.openUri(profile.profileUrl) }, modifier = Modifier.size(20.dp)) {
+        SevenTvMark(size = 13.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+internal fun SevenTvMark(size: Dp, tint: Color, modifier: Modifier = Modifier) {
+    Icon(
+        painterResource(Res.drawable.ic_seventv),
+        contentDescription = stringResource(Res.string.profile_open_seventv),
+        modifier = modifier.size(size),
+        tint = tint
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -145,7 +146,7 @@ internal fun SevenTvDossierSection(cosmetic: SevenTvUserCosmetic) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(SEVEN_TV_COLOR.copy(alpha = 0.07f))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -159,17 +160,12 @@ internal fun SevenTvDossierSection(cosmetic: SevenTvUserCosmetic) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Text(
-                "7TV",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = SEVEN_TV_COLOR
-            )
+            SevenTvMark(size = 15.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Icon(
                 Lucide.ExternalLink,
                 contentDescription = null,
                 modifier = Modifier.size(10.dp),
-                tint = SEVEN_TV_COLOR.copy(alpha = 0.85f)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
             )
         }
 
@@ -268,12 +264,12 @@ internal fun SevenTvIdentityBlock(profile: SevenTvProfile, compact: Boolean) {
                 Lucide.ExternalLink,
                 contentDescription = null,
                 modifier = Modifier.size(11.dp),
-                tint = SEVEN_TV_COLOR.copy(alpha = 0.8f)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
             )
             Text(
                 "7tv.app",
                 style = MaterialTheme.typography.labelSmall,
-                color = SEVEN_TV_COLOR.copy(alpha = 0.85f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -284,7 +280,7 @@ private fun SevenTvTag(text: String, icon: ImageVector?) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(5.dp))
-            .background(SEVEN_TV_COLOR.copy(alpha = 0.12f))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
             .padding(horizontal = 5.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -294,13 +290,13 @@ private fun SevenTvTag(text: String, icon: ImageVector?) {
                 icon,
                 contentDescription = null,
                 modifier = Modifier.size(9.dp),
-                tint = SEVEN_TV_COLOR
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Text(
             text,
             style = MaterialTheme.typography.labelSmall,
-            color = SEVEN_TV_COLOR.copy(alpha = 0.9f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
         )
     }

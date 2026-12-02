@@ -31,7 +31,7 @@ import io.rudione.chatone.presentation.settings.sections.HighlightContent
 import io.rudione.chatone.presentation.settings.sections.HotkeyContent
 import io.rudione.chatone.presentation.settings.sections.MediaContent
 import io.rudione.chatone.presentation.settings.sections.ModerationContent
-import io.rudione.chatone.presentation.settings.sections.isPhoneFormFactor
+import io.rudione.chatone.presentation.settings.sections.StreamerContent
 import io.rudione.chatone.presentation.settings.sound.MentionSoundSection
 
 @Composable
@@ -63,6 +63,7 @@ internal fun SettingsSectionContent(
             SettingsSection.MODERATION -> ModerationContent(state, onEvent)
             SettingsSection.AI -> SettingsPair(first = { AiAssistantConfigCard() }, second = { AiAutoModCard() })
             SettingsSection.ACCOUNT -> AccountContent(viewModel)
+            SettingsSection.STREAMER -> StreamerContent()
             SettingsSection.ABOUT -> SettingsPair(first = { AboutCard() }, second = { BackupCard(viewModel) })
         }
     }

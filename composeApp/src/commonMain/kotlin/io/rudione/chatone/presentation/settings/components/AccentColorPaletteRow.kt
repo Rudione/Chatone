@@ -68,14 +68,15 @@ import io.rudione.chatone.presentation.theme.CustomThemeConfig
 import io.rudione.chatone.presentation.theme.DEFAULT_ACCENT_INDEX
 import io.rudione.chatone.presentation.theme.ExpressivePalettes
 import io.rudione.chatone.presentation.theme.LocalCustomThemeManager
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
 import io.rudione.chatone.presentation.theme.accentColorScheme
 import io.rudione.chatone.presentation.theme.accentPaletteAt
 import org.jetbrains.compose.resources.painterResource
 
-private val PaletteCardHeight = 62.dp
+private val PaletteCardHeight = if (SettingsMetrics.compact) 50.dp else 62.dp
 private val PaletteCardCorner = 16.dp
 private val PaletteCardSpacing = 8.dp
-private val PaletteGridMaxHeight = 236.dp
+private val PaletteGridMaxHeight = if (SettingsMetrics.compact) 196.dp else 236.dp
 private val TwoColumnMinWidth = 260.dp
 private val PaletteScrollbarWidth = 7.dp
 
@@ -96,8 +97,8 @@ internal fun AccentColorPaletteRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = SettingsMetrics.cardPadding, vertical = SettingsMetrics.cardPadding),
+        verticalArrangement = Arrangement.spacedBy(SettingsMetrics.cardPadding)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -119,7 +120,7 @@ internal fun AccentColorPaletteRow(
                 if (isCustomised) {
                     PaletteActionButton(
                         label = stringResource(Res.string.theme_reset),
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = {
                             customThemeManager.resetToDefault()
                             onReset()
@@ -128,20 +129,20 @@ internal fun AccentColorPaletteRow(
                         Icon(
                             Icons.Default.Refresh,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = iconModifier.size(14.dp)
                         )
                     }
                 }
                 PaletteActionButton(
                     label = stringResource(Res.string.settings_set_custom),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     onClick = { onOpenThemeCreator(null) }
                 ) { iconModifier ->
                     Icon(
                         painterResource(Res.drawable.palette_fill_16),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = iconModifier.size(14.dp)
                     )
                 }
@@ -186,13 +187,15 @@ internal fun AccentColorPaletteRow(
                 }
             }
 
-            ChatoneScrollbar(
-                scrollState = gridScroll,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxHeight()
-                    .width(PaletteScrollbarWidth)
-            )
+            Box(Modifier.matchParentSize()) {
+                ChatoneScrollbar(
+                    scrollState = gridScroll,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(PaletteScrollbarWidth)
+                )
+            }
         }
 
         ChatoneFieldLabel(

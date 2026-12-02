@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.settings.sections
 
+import io.rudione.chatone.presentation.components.ChatoneIconButton
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.blur
 import chatone.composeapp.generated.resources.off
@@ -28,10 +29,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -46,10 +45,9 @@ import io.rudione.chatone.icons.lucide.Check
 import io.rudione.chatone.icons.lucide.Lucide
 import io.rudione.chatone.presentation.components.ChatoneSecretField
 import io.rudione.chatone.presentation.components.rows.DropdownRow
-import io.rudione.chatone.presentation.components.rows.HighlightedSettingsText
 import io.rudione.chatone.presentation.components.rows.ListRow
 import io.rudione.chatone.presentation.components.rows.RowDivider
-import io.rudione.chatone.presentation.components.rows.SettingsRowMetrics
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
 import io.rudione.chatone.presentation.components.rows.SliderRow
 import io.rudione.chatone.presentation.components.rows.SwitchRow
 import io.rudione.chatone.presentation.settings.InlineImageMode
@@ -59,6 +57,9 @@ import io.rudione.chatone.presentation.settings.SettingsViewModel
 import io.rudione.chatone.presentation.settings.components.SettingsGroup
 import io.rudione.chatone.presentation.settings.components.UploadsContent
 import io.rudione.chatone.presentation.settings.settingsAnchor
+import androidx.compose.foundation.layout.width
+import io.rudione.chatone.presentation.components.rows.SettingsRowTitle
+import io.rudione.chatone.presentation.components.rows.SettingsRowFrame
 import io.rudione.chatone.util.system.isDesktopPlatform
 
 @Composable
@@ -118,35 +119,49 @@ private fun LinksMediaGroup(state: SettingsState, vm: SettingsViewModel) {
 @Composable
 private fun GiphyApiKeyRow(currentKey: String, onSave: (String) -> Unit) {
     var draft by remember(currentKey) { mutableStateOf(currentKey) }
-    Column(
-        modifier = Modifier
-            .settingsAnchor(stringResource(Res.string.settings_giphy_api_key))
-            .fillMaxWidth()
-            .padding(horizontal = SettingsRowMetrics.horizontal, vertical = SettingsRowMetrics.vertical)
-    ) {
-        HighlightedSettingsText(stringResource(Res.string.settings_giphy_api_key), style = MaterialTheme.typography.bodyMedium)
-        HighlightedSettingsText(
-            stringResource(Res.string.settings_giphy_api_key_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(6.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+    val title = stringResource(Res.string.settings_giphy_api_key)
+    val help = stringResource(Res.string.settings_giphy_api_key_desc)
+    val changed = draft.trim() != currentKey
+    val field: @Composable (Modifier) -> Unit = { modifier ->
+        Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ChatoneSecretField(
                 value = draft,
                 onValueChange = { draft = it },
                 modifier = Modifier.weight(1f),
-                placeholder = stringResource(Res.string.settings_giphy_api_key)
+                placeholder = title
             )
-            FilledIconButton(
+            ChatoneIconButton(
                 onClick = { onSave(draft) },
-                enabled = draft.trim() != currentKey
+                enabled = changed,
+                modifier = Modifier.size(SettingsMetrics.buttonHeight)
             ) {
-                Icon(Lucide.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(
+                    Lucide.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                    tint = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                )
             }
         }
     }
+    if (SettingsMetrics.compact) {
+        SettingsRowFrame(anchor = title) {
+            SettingsRowTitle(title, help)
+            Spacer(Modifier.width(SettingsMetrics.controlGap))
+            field(Modifier.width(GiphyFieldWidth))
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .settingsAnchor(title)
+                .fillMaxWidth()
+                .padding(horizontal = SettingsMetrics.rowHorizontal, vertical = SettingsMetrics.rowVertical),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) { SettingsRowTitle(title, help) }
+            field(Modifier.fillMaxWidth())
+        }
+    }
 }
+
+private val GiphyFieldWidth = 260.dp

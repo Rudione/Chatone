@@ -72,7 +72,9 @@ sealed class IrcEvent {
         val message: String,
         val color: String?,
         val badges: String,
-        val userId: String
+        val userId: String,
+        val messageId: String = "",
+        val emotes: List<Emote> = emptyList()
     ) : IrcEvent()
 
     data class AutoModHeld(

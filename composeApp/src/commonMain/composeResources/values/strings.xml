@@ -123,7 +123,7 @@
     <string name="settings_font_italic">Italic</string>
     <string name="settings_font_underline">Underline</string>
     <string name="settings_font_strikethrough">Strikethrough</string>
-    <string name="settings_font_preview">Preview</string>
+    <string name="settings_font_style">Style</string>
     <string name="settings_font_reset">Reset</string>
     <string name="settings_font_remove">Remove font</string>
     <string name="chat_show_badges">Show badges</string>
@@ -396,7 +396,6 @@
     <string name="settings_emote_picker">Emote picker</string>
     <string name="settings_close_on_mouse_leave">Close on mouse leave</string>
     <string name="settings_close_on_mouse_leave_desc">Hide the emote picker when the cursor leaves it</string>
-    <string name="settings_history_group">History</string>
     <string name="settings_message_history_limit">Message history limit</string>
     <string name="settings_messages_unit">%1$s messages</string>
     <string name="settings_add_rule">Add rule</string>
@@ -438,8 +437,7 @@
     <string name="settings_volume">Volume</string>
     <string name="settings_background_preview">Background preview</string>
     <string name="settings_overlay_opacity">Overlay opacity</string>
-    <string name="settings_transparent">Transparent</string>
-    <string name="settings_opaque">Opaque</string>
+    <string name="settings_overlay_opacity_help">How much to dim the image behind the chat. At 0% it shows in full, at 100% it is almost hidden.</string>
     <string name="settings_choose_background_image">Choose background image…</string>
     <string name="settings_change_image">Change image…</string>
     <string name="settings_supports_image_formats">Supported: JPG, PNG, WebP.</string>
@@ -648,10 +646,6 @@
     <string name="auth_first_party_granted">Done! Continuing…</string>
     <string name="streamer_mode_title">Streamer mode</string>
     <string name="streamer_mode_hide_data">Hide private data on screen</string>
-    <string name="streamer_mask_tokens">Mask tokens</string>
-    <string name="streamer_hide_mod">Hide mod actions</string>
-    <string name="streamer_hide_thumbs">Hide stream thumbnails</string>
-    <string name="streamer_suppress_notif">Hide system notifications and in-app alerts</string>
     <string name="ai_config_title">AI assistant</string>
     <string name="ai_enable">Enable assistant</string>
     <string name="ai_enable_desc">Works with local Ollama (free, offline) or a cloud API with your key.</string>
@@ -776,7 +770,6 @@
     <string name="profile_more_actions">More</string>
     <string name="profile_open_seventv">Open on 7TV</string>
     <string name="profile_sub_hidden_short">hidden</string>
-    <string name="profile_timeouts_label">Timeouts</string>
     <string name="profile_tab_dossier">Dossier</string>
     <string name="profile_dossier_unavailable">Dossier is unavailable</string>
     <string name="profile_dossier_account_age">Account</string>
@@ -2544,7 +2537,6 @@
     <string name="ai_consent_settings">Permission applies to this exact endpoint. Revoking it also stops AI monitoring and highlights.</string>
     <string name="window_pin">Keep above other windows</string>
     <string name="window_unpin">Stop keeping above other windows</string>
-    <string name="streamer_hide_private_messages">Hide private messages</string>
     <string name="streamer_private_messages_hidden">Private messages are hidden while streamer mode is on.</string>
     <string name="upload_link_actions">Click to copy · right-click or hold to insert</string>
     <string name="pin_collapsed">Expand pinned message</string>
@@ -2963,13 +2955,12 @@
     <string name="stream_update_tags">Tags</string>
     <string name="stream_update_language">Language</string>
     <string name="stream_update_was">Was:</string>
-    <string name="streamer_stream_updates">Show stream changes in chat</string>
     <plurals name="stream_dashboard_changes">
         <item quantity="one">%1$d change</item>
         <item quantity="other">%1$d changes</item>
     </plurals>
     <string name="streamer_mode_switch">Turn on streamer mode</string>
-    <string name="streamer_mode_help">Hides tokens, stream previews, private messages and alerts so they don't end up on stream. Handy when OBS captures the Chatone window.</string>
+    <string name="streamer_mode_help">Hides what shouldn't end up on stream. Turn it on when OBS captures the Chatone window.</string>
     <string name="streamer_trigger_title">When to turn on</string>
     <string name="streamer_trigger_manual">Manually</string>
     <string name="streamer_trigger_obs">When OBS is open</string>
@@ -2981,4 +2972,36 @@
     <string name="streamer_status_on_live">You're live, streamer mode is on</string>
     <string name="streamer_status_paused_obs">Off until OBS restarts</string>
     <string name="streamer_status_paused_live">Off until your next stream</string>
+    <string name="whisper_inline_label">Whisper</string>
+    <string name="whisper_inline_write">Write back</string>
+    <string name="settings_show_whispers_in_chat">Whispers in chat</string>
+    <string name="settings_show_whispers_in_chat_desc">New whispers also show up in the open chat. Only you can see them.</string>
+    <string name="privacy_veil_reveal">Show</string>
+    <string name="streamer_group_hide">Hide on screen</string>
+    <string name="streamer_item_tokens">Tokens and keys</string>
+    <string name="streamer_item_links">Images from links</string>
+    <string name="streamer_item_links_help">Image and clip previews in chat get blurred. Click the eye to look.</string>
+    <string name="streamer_item_thumbs">Stream previews</string>
+    <string name="streamer_item_avatars">Avatars in user cards</string>
+    <string name="streamer_item_held">Messages held by AutoMod</string>
+    <string name="streamer_item_held_help">The text stays blurred until you click the eye.</string>
+    <string name="streamer_group_chat">Remove from chat</string>
+    <string name="streamer_item_mod_notices">Bans, timeouts and deletions</string>
+    <string name="streamer_item_mod_notices_help">Lines about moderator actions won't show in chat or the screen chat. Mod buttons stay where they are.</string>
+    <string name="streamer_item_whispers">Whispers</string>
+    <string name="streamer_item_whispers_help">Whispers won't show in chat, pop-ups or the whisper window.</string>
+    <string name="streamer_group_quiet">Mute</string>
+    <string name="streamer_item_mention_sound">Mention sounds</string>
+    <string name="streamer_item_popups">Pop-up notifications</string>
+    <string name="streamer_item_popups_help">Notifications about streams and mentions won't pop up over other windows.</string>
+    <string name="streamer_group_extra">Show in chat</string>
+    <string name="streamer_item_updates">Stream info changes</string>
+    <string name="streamer_item_updates_help">A card appears in chat when the title, category or tags change.</string>
+    <string name="settings_category_look">Look</string>
+    <string name="settings_category_chat">Chat</string>
+    <string name="settings_category_tools">Tools</string>
+    <string name="settings_category_profile">Profile</string>
+    <string name="settings_font_add_file">Add a font file (.ttf, .otf)</string>
+    <string name="settings_pause_mode_toggle">Toggle on press</string>
+    <string name="settings_pause_mode_hold">While held</string>
 </resources>

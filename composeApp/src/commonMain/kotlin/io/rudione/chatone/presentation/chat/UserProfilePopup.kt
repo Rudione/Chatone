@@ -96,6 +96,7 @@ fun UserProfilePopup(
 
     canManageRoles: Boolean = false,
     isBlocked: Boolean = false,
+    isBanned: Boolean = false,
     onBlock: () -> Unit = {},
     onUnblock: () -> Unit = {},
     onTimeout: (Int) -> Unit = {},
@@ -140,6 +141,7 @@ fun UserProfilePopup(
             canModerate = showModActions,
             canManageRoles = canManageRoles,
             isBlocked = isBlocked,
+            isBanned = isBanned,
             channelId = channelId,
             channelLogin = channelLogin,
             accessToken = accessToken,
@@ -424,7 +426,7 @@ fun UserProfilePopup(
                         if (onMessagesTab) {
                             ProfileArchiveControls(
                                 archive = archive,
-                                inlineSearch = false,
+                                inlineWidth = null,
                                 searchExpanded = archiveSearchOpen,
                                 onToggleSearch = {
                                     if (archiveSearchOpen && archive.isSearching) archive.updateQuery("")

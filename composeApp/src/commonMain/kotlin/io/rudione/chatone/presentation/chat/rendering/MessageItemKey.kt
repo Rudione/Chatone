@@ -11,5 +11,6 @@ fun DisplayMessage.contentType(): String = when (this) {
     is DisplayMessage.AutoModMsg -> "automod"
     is DisplayMessage.RewardRedemptionMsg -> "reward"
     is DisplayMessage.StreamUpdateMsg -> "stream-update"
+    is DisplayMessage.WhisperMsg -> "whisper"
     else -> "other"
 }

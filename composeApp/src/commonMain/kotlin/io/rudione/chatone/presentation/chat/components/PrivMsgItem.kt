@@ -2,7 +2,6 @@ package io.rudione.chatone.presentation.chat
 
 
 import io.rudione.chatone.domain.model.ChannelRef
-import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
 import io.rudione.chatone.presentation.chat.components.nativeChatMessageMenu
 import io.rudione.chatone.presentation.chat.threads.threadRootId
 import io.rudione.chatone.presentation.chat.threads.LocalReplyThreadOpener
@@ -23,26 +22,13 @@ import chatone.composeapp.generated.resources.reward_channel_points
 import chatone.composeapp.generated.resources.reward_highlight_my_message
 import chatone.composeapp.generated.resources.reward_redeemed_prefix
 import org.jetbrains.compose.resources.stringResource
-import io.github.aakira.napier.Napier
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +38,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,46 +47,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import io.rudione.chatone.presentation.chat.rendering.appendInlineGlyph
 import io.rudione.chatone.presentation.chat.rendering.inlineTextSemantics
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -109,28 +64,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import io.rudione.chatone.presentation.nativecontext.NativeMessageMenus
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -139,53 +85,38 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboard
 import io.rudione.chatone.util.platform.setText
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
 import io.rudione.chatone.presentation.chat.rendering.ChatSelectionContainer
 import androidx.compose.foundation.text.selection.DisableSelection
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
-import androidx.compose.ui.zIndex
 import io.ktor.client.HttpClient
 import io.rudione.chatone.data.remote.TwitchApiClient
-import io.rudione.chatone.data.repository.EmoteRepository
-import io.rudione.chatone.data.repository.MentionMuteRepository
 import io.rudione.chatone.di.UntrustedContentClientQualifier
 import io.rudione.chatone.domain.model.DisplayMessage
 import io.rudione.chatone.domain.model.EmoteProvider
 import io.rudione.chatone.domain.model.GenericEmote
 import io.rudione.chatone.domain.model.HighlightRule
-import io.rudione.chatone.domain.model.Macro
-import io.rudione.chatone.domain.model.MentionEntry
 import io.rudione.chatone.domain.model.ModActionButton
-import io.rudione.chatone.presentation.chat.components.ChannelHeaderBlock
 import io.rudione.chatone.presentation.chat.components.LinkHoverAnchor
 import io.rudione.chatone.presentation.chat.components.rememberLinkHover
 import io.rudione.chatone.presentation.chat.components.urlAt
@@ -196,60 +127,31 @@ import io.rudione.chatone.presentation.chat.modslider.ModSliderGutter
 import io.rudione.chatone.presentation.chat.modslider.modSliderRow
 import io.rudione.chatone.presentation.chat.modslider.rememberModSliderHandle
 import io.rudione.chatone.presentation.chat.components.ChatGifBlock
-import io.rudione.chatone.presentation.chat.components.ChatTopBar
 import io.rudione.chatone.presentation.chat.components.BadgeIcon
 import io.rudione.chatone.presentation.chat.components.collectBadgeVisuals
-import io.rudione.chatone.presentation.chat.components.roomModeLabels
 import io.rudione.chatone.presentation.chat.rendering.MessageTranslationLine
 import io.rudione.chatone.presentation.chat.rendering.rawTokenText
 import io.rudione.chatone.presentation.chat.components.ExpandableImagePreview
-import io.rudione.chatone.presentation.chat.components.ModActionConfirmDialog
-import io.rudione.chatone.presentation.chat.components.PendingModAction
-import io.rudione.chatone.presentation.chat.components.ChatSearchBar
-import io.rudione.chatone.presentation.chat.components.LiquidGlassRichTooltipBox
 import io.rudione.chatone.presentation.chat.components.ReplyParentHoverTooltip
-import io.rudione.chatone.presentation.chat.components.LiquidGlassTooltipBox
-import io.rudione.chatone.presentation.chat.components.MessageInput
-import io.rudione.chatone.presentation.chat.components.SlashCommandSuggestionsRow
-import io.rudione.chatone.presentation.components.GlowSurface
 import io.rudione.chatone.presentation.components.interactiveIcon
 import io.rudione.chatone.presentation.components.LiquidGlassDropdownItem
 import io.rudione.chatone.presentation.components.ChatPanelSurface
 import io.rudione.chatone.presentation.settings.InlineImageMode
-import io.rudione.chatone.presentation.settings.PauseHotkeyMode
 import io.rudione.chatone.presentation.settings.SettingsState
-import io.rudione.chatone.presentation.theme.ChatBackgroundLayer
 import io.rudione.chatone.presentation.theme.ChatoneTheme
 import io.rudione.chatone.presentation.components.tactilePress
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import chatone.composeapp.generated.resources.chat_unban_user
-import io.rudione.chatone.presentation.theme.LocalWallpaperController
-import io.rudione.chatone.presentation.theme.WallpaperState
-import io.rudione.chatone.presentation.theme.chatPaneBackgroundColor
-import io.rudione.chatone.presentation.theme.luminance
-import io.rudione.chatone.presentation.theme.panelBlur
-import io.rudione.chatone.presentation.theme.topBarBackgroundColor
-import io.rudione.chatone.util.EmoteAnimationCache
 import io.rudione.chatone.util.chat.EmoteImageWithTooltip
-import io.rudione.chatone.util.system.GlobalKeyDispatcher
 import io.rudione.chatone.util.chat.MessageToken
 import io.rudione.chatone.util.chat.plainText
-import io.rudione.chatone.util.media.NotificationSoundPlayer
-import io.rudione.chatone.util.media.externalFileDropTarget
 import io.rudione.chatone.util.system.handleHover
 import io.rudione.chatone.util.system.isDesktopPlatform
 import io.rudione.chatone.presentation.chat.rendering.ChatterColors
-import io.rudione.chatone.util.chat.SlashCommand
 import io.rudione.chatone.util.link.openChatUrl
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
-import kotlin.time.Instant
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinViewModel
 import kotlin.math.roundToInt
 import io.rudione.chatone.icons.lucide.Ban
 import io.rudione.chatone.icons.lucide.CircleCheck
@@ -422,8 +324,7 @@ fun PrivMsgItem(
         hoverTarget,
         tween(100)
     ) else rememberUpdatedState(hoverTarget)
-    val modActionsAllowed = showModActions && (actorCanModerate || actorIsBroadcaster) &&
-        !LocalStreamerPrivacy.current.modActionsHidden
+    val modActionsAllowed = showModActions && (actorCanModerate || actorIsBroadcaster)
     val modActionsVisible = modActionsAllowed && (!modActionsOnHover || rowHovered)
     val sliderHandle = if (modSlider != null && modActionsAllowed) {
         val sliderCanAct = canActOnUser(
@@ -515,7 +416,8 @@ fun PrivMsgItem(
                 sharedChat = message.rawMessage?.sourceRoomId != null
             )
         } else emptyList()
-        val useCompact = isCompact && (showTimestamp || badgeVisuals.isNotEmpty() || modActionsAllowed)
+        val useCompact =
+            isCompact && (showTimestamp || badgeVisuals.isNotEmpty() || modActionsAllowed)
 
         if (useCompact) {
             CompactMessageLayout(
@@ -735,7 +637,13 @@ fun PrivMsgItem(
 
                 var showContextMenu by remember { mutableStateOf(false) }
                 val nickColors = rememberNickColors()
-                val nickname = rememberChatNickname(message.userId, message.username, message.displayName, message.color, message.sevenTvPaint)
+                val nickname = rememberChatNickname(
+                    message.userId,
+                    message.username,
+                    message.displayName,
+                    message.color,
+                    message.sevenTvPaint
+                )
                 val userColor = nickname.color
                 val resolvedChatFontSize = resolvedChatFontSizeOf(chatFontSizeSp)
                 val lineHeightSp = resolvedChatFontSize * 1.35f
@@ -814,12 +722,15 @@ fun PrivMsgItem(
                         append(": ")
                     }
                     pop()
-                    val messageColor = if (message.isDeleted) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
-                    else if (message.isAction) userColor else Color.Unspecified
-                    if (message.isDeleted) pushStyle(SpanStyle(
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f),
-                        textDecoration = TextDecoration.LineThrough
-                    ))
+                    val messageColor =
+                        if (message.isDeleted) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f)
+                        else if (message.isAction) userColor else Color.Unspecified
+                    if (message.isDeleted) pushStyle(
+                        SpanStyle(
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.30f),
+                            textDecoration = TextDecoration.LineThrough
+                        )
+                    )
                     if (message.isDeleted && messageRawText.isEmpty()) append(stringResource(Res.string.profile_message_deleted))
                     message.tokens.forEach { token ->
                         when (token) {
@@ -1031,7 +942,12 @@ fun PrivMsgItem(
                                     isMod = isMod,
                                     onReply = onReply,
                                     onCopy = { scope.launch { clipboard.setText(messageRawText) } },
-                                    onTranslate = { translationStore.toggle(message.id, messageRawText) },
+                                    onTranslate = {
+                                        translationStore.toggle(
+                                            message.id,
+                                            messageRawText
+                                        )
+                                    },
                                     onPin = onPin
                                 )
                                 .nicknameTouchGestures(
@@ -1039,11 +955,16 @@ fun PrivMsgItem(
                                     layout = { textLayoutResult },
                                     authorName = message.displayName,
                                     onClick = { name ->
-                                        if (name == message.displayName) onUsernameClick() else onMentionClick(name)
+                                        if (name == message.displayName) onUsernameClick() else onMentionClick(
+                                            name
+                                        )
                                     },
                                     onMention = { name, position ->
                                         val copyMessage = messageLongPress
-                                        if (copyMessage != null) copyMessage() else nickMention.mention(name, position)
+                                        if (copyMessage != null) copyMessage() else nickMention.mention(
+                                            name,
+                                            position
+                                        )
                                     }
                                 )
                                 .focusable()
@@ -1059,7 +980,11 @@ fun PrivMsgItem(
                                         true
                                     } else false
                                 }
-                                .pointerInput(annotatedString, onMessageLongPress != null, NativeMessageMenus.enabled) {
+                                .pointerInput(
+                                    annotatedString,
+                                    onMessageLongPress != null,
+                                    NativeMessageMenus.enabled
+                                ) {
                                     detectTapGestures(
                                         onTap = { offset ->
                                             textLayoutResult?.let { layoutResult ->
@@ -1104,7 +1029,10 @@ fun PrivMsgItem(
                                             if (copyMessage != null) {
                                                 copyMessage()
                                             } else if (!NativeMessageMenus.enabled) {
-                                                contextMenuOffset = IntOffset(offset.x.roundToInt(), offset.y.roundToInt())
+                                                contextMenuOffset = IntOffset(
+                                                    offset.x.roundToInt(),
+                                                    offset.y.roundToInt()
+                                                )
                                                 showContextMenu = true
                                             }
                                         }
@@ -1133,7 +1061,10 @@ fun PrivMsgItem(
 
                                                             linkHover.hover(
                                                                 layout.urlAt(annotatedString, pos),
-                                                                IntOffset(pos.x.toInt(), pos.y.toInt())
+                                                                IntOffset(
+                                                                    pos.x.toInt(),
+                                                                    pos.y.toInt()
+                                                                )
                                                             )
 
                                                             val inlineAnn =
@@ -1231,11 +1162,14 @@ fun PrivMsgItem(
                                                                         "mention",
                                                                         charOffset,
                                                                         charOffset
-                                                                    ).firstOrNull()?.let { mention ->
-                                                                        onRightClickUsername(mention.item)
-                                                                        event.changes.forEach { it.consume() }
-                                                                        handled = true
-                                                                    }
+                                                                    ).firstOrNull()
+                                                                        ?.let { mention ->
+                                                                            onRightClickUsername(
+                                                                                mention.item
+                                                                            )
+                                                                            event.changes.forEach { it.consume() }
+                                                                            handled = true
+                                                                        }
                                                                 }
 
                                                                 if (!handled) {
@@ -1393,8 +1327,10 @@ fun PrivMsgItem(
                         imageUrl = resolvedImageUrl,
                         description = stringResource(Res.string.ui_image_preview),
                         modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                        imageModifier = Modifier.heightIn(max = inlineSettings.inlineImageMaxHeight.dp).widthIn(max = 400.dp),
+                        imageModifier = Modifier.heightIn(max = inlineSettings.inlineImageMaxHeight.dp)
+                            .widthIn(max = 400.dp),
                         obscured = !isRevealed,
+                        onReveal = { isRevealed = true },
                         onClick = {
                             if (!isRevealed) isRevealed = true
                             else try {

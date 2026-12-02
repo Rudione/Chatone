@@ -1,5 +1,10 @@
 package io.rudione.chatone.presentation.settings.components
 
+import io.rudione.chatone.icons.lucide.RotateCcw
+import io.rudione.chatone.icons.lucide.Lucide
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
+import io.rudione.chatone.presentation.components.ChatoneButtonTone
+import io.rudione.chatone.presentation.components.ChatoneButton
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.cancel
 import chatone.composeapp.generated.resources.chat_rule_type_caps
@@ -52,14 +57,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -70,7 +73,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.rudione.chatone.domain.model.ChatoneColorTokens
 import io.rudione.chatone.presentation.components.ChatoneFieldLabel
@@ -206,9 +208,13 @@ private fun ColorGroup(
                 Spacer(Modifier.height(2.dp))
                 ChatoneFieldLabel(text = hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            TextButton(onClick = onResetGroup, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                Text(stringResource(Res.string.colors_reset_group), style = MaterialTheme.typography.labelSmall)
-            }
+            ChatoneButton(
+                text = stringResource(Res.string.colors_reset_group),
+                onClick = onResetGroup,
+                tone = ChatoneButtonTone.Neutral,
+                icon = Lucide.RotateCcw,
+                height = SettingsMetrics.buttonHeight
+            )
         }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -222,9 +228,9 @@ private fun ColorGroup(
 @Composable
 private fun ColorSwatchChip(label: String, color: Color, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
+        shape = SettingsMetrics.fieldShape,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+        modifier = Modifier.clip(SettingsMetrics.fieldShape).clickable(onClick = onClick)
     ) {
         Row(
             Modifier.padding(horizontal = 10.dp, vertical = 7.dp),

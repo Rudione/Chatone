@@ -64,7 +64,7 @@ import io.rudione.chatone.presentation.components.ChatoneChip
 import io.rudione.chatone.presentation.components.ChatoneChipDefaults
 import io.rudione.chatone.presentation.components.ChatoneIconButton
 import io.rudione.chatone.presentation.components.ChatoneSlider
-import io.rudione.chatone.presentation.components.ChatoneSwitch
+import io.rudione.chatone.presentation.components.rows.SettingsToggle
 import io.rudione.chatone.presentation.components.rows.HighlightedSettingsText
 import io.rudione.chatone.presentation.settings.SettingsEvent
 import io.rudione.chatone.presentation.settings.SettingsViewModel
@@ -139,7 +139,7 @@ internal fun HighlightRuleRow(rule: HighlightRule, vm: SettingsViewModel, modifi
                 )
             }
         }
-        ChatoneSwitch(
+        SettingsToggle(
             checked = rule.enabled,
             onCheckedChange = { vm.sendEvent(SettingsEvent.OnHighlightRuleToggled(rule.id, it)) },
             modifier = Modifier.height(SWITCH_HEIGHT)
@@ -153,7 +153,7 @@ internal fun HighlightRuleRow(rule: HighlightRule, vm: SettingsViewModel, modifi
                     Lucide.X,
                     contentDescription = stringResource(Res.string.settings_hub_highlight_remove),
                     modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.error
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

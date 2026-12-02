@@ -158,6 +158,7 @@ import chatone.composeapp.generated.resources.settings_font_family
 import chatone.composeapp.generated.resources.settings_font_italic
 import chatone.composeapp.generated.resources.settings_font_size
 import chatone.composeapp.generated.resources.settings_font_strikethrough
+import chatone.composeapp.generated.resources.settings_font_style
 import chatone.composeapp.generated.resources.settings_font_underline
 import chatone.composeapp.generated.resources.settings_giphy_api_key
 import chatone.composeapp.generated.resources.settings_giphy_api_key_desc
@@ -168,7 +169,6 @@ import chatone.composeapp.generated.resources.settings_hide_placeholder_desc
 import chatone.composeapp.generated.resources.settings_hide_sidebar
 import chatone.composeapp.generated.resources.settings_hide_sidebar_desc
 import chatone.composeapp.generated.resources.settings_highlight_rules_hint
-import chatone.composeapp.generated.resources.settings_history_group
 import chatone.composeapp.generated.resources.settings_image_max_height
 import chatone.composeapp.generated.resources.settings_language
 import chatone.composeapp.generated.resources.settings_language_desc
@@ -233,16 +233,33 @@ import chatone.composeapp.generated.resources.sound_library_title
 import chatone.composeapp.generated.resources.sound_media_stream
 import chatone.composeapp.generated.resources.sound_media_stream_desc
 import chatone.composeapp.generated.resources.settings_window
-import chatone.composeapp.generated.resources.streamer_hide_mod
-import chatone.composeapp.generated.resources.streamer_hide_thumbs
-import chatone.composeapp.generated.resources.streamer_mask_tokens
 import chatone.composeapp.generated.resources.streamer_mode_help
 import chatone.composeapp.generated.resources.streamer_mode_switch
 import chatone.composeapp.generated.resources.streamer_trigger_hint
 import chatone.composeapp.generated.resources.streamer_trigger_title
 import chatone.composeapp.generated.resources.streamer_mode_title
-import chatone.composeapp.generated.resources.streamer_suppress_notif
-import chatone.composeapp.generated.resources.streamer_stream_updates
+import chatone.composeapp.generated.resources.streamer_group_hide
+import chatone.composeapp.generated.resources.streamer_group_chat
+import chatone.composeapp.generated.resources.streamer_group_quiet
+import chatone.composeapp.generated.resources.streamer_group_extra
+import chatone.composeapp.generated.resources.streamer_item_tokens
+import chatone.composeapp.generated.resources.streamer_item_links
+import chatone.composeapp.generated.resources.streamer_item_links_help
+import chatone.composeapp.generated.resources.streamer_item_thumbs
+import chatone.composeapp.generated.resources.streamer_item_avatars
+import chatone.composeapp.generated.resources.streamer_item_held
+import chatone.composeapp.generated.resources.streamer_item_held_help
+import chatone.composeapp.generated.resources.streamer_item_mod_notices
+import chatone.composeapp.generated.resources.streamer_item_mod_notices_help
+import chatone.composeapp.generated.resources.streamer_item_whispers
+import chatone.composeapp.generated.resources.streamer_item_whispers_help
+import chatone.composeapp.generated.resources.streamer_item_mention_sound
+import chatone.composeapp.generated.resources.streamer_item_popups
+import chatone.composeapp.generated.resources.streamer_item_popups_help
+import chatone.composeapp.generated.resources.streamer_item_updates
+import chatone.composeapp.generated.resources.streamer_item_updates_help
+import chatone.composeapp.generated.resources.settings_show_whispers_in_chat
+import chatone.composeapp.generated.resources.settings_show_whispers_in_chat_desc
 import chatone.composeapp.generated.resources.theme_accent_color
 import chatone.composeapp.generated.resources.theme_accent_color_hint
 import chatone.composeapp.generated.resources.uploader_ask_on_upload
@@ -387,6 +404,7 @@ private suspend fun collectCatalog(context: SettingsCatalogContext): List<Catalo
             }
             group(text(Res.string.settings_typography)) {
                 entry(text(Res.string.settings_font_family), keywords = "шрифт семейство font family typeface")
+                entry(text(Res.string.settings_font_style), keywords = "начертание стиль шрифта style decoration")
                 entry(text(Res.string.settings_font_italic), keywords = "курсив italic")
                 entry(text(Res.string.settings_font_underline), keywords = "подчеркивание underline")
                 entry(text(Res.string.settings_font_strikethrough), keywords = "зачеркивание strikethrough")
@@ -417,12 +435,15 @@ private suspend fun collectCatalog(context: SettingsCatalogContext): List<Catalo
             group(text(Res.string.settings_messages)) {
                 entry(text(Res.string.settings_show_deleted_messages), text(Res.string.settings_show_deleted_messages_desc), "удаленные сообщения deleted removed")
                 entry(text(Res.string.settings_show_viewer_join_leave), text(Res.string.settings_show_viewer_join_leave_desc), "заходы выходы зрителей join leave")
+                entry(text(Res.string.settings_show_whispers_in_chat), text(Res.string.settings_show_whispers_in_chat_desc), "личные сообщения лс шепот в чате whispers dm inline")
                 entry(text(Res.string.settings_smooth_chat), text(Res.string.settings_smooth_chat_desc), "плавный чат анимация smooth")
                 entry(text(Res.string.settings_show_repeated_counter), text(Res.string.settings_show_repeated_counter_desc), "повторы счетчик спам repeat counter")
                 entry(text(Res.string.settings_repeated_window), keywords = "окно повторов секунды repeat window")
+                entry(text(Res.string.settings_message_history_limit), keywords = "история лимит сообщений scrollback history limit")
             }
             group(text(Res.string.settings_hub_group_chat_panel)) {
                 entry(text(Res.string.settings_show_chat_header), text(Res.string.settings_show_chat_header_desc), "шапка заголовок канала header")
+                entry(text(Res.string.settings_mention_tabs), text(Res.string.settings_mention_tabs_desc), "упоминания вкладки mentions")
                 entry(text(Res.string.settings_chat_scrollbar_width), keywords = "полоса прокрутки скроллбар ширина scrollbar width")
                 entry(text(Res.string.settings_chat_top_bar_height), keywords = "верхняя панель высота top bar height")
             }
@@ -436,12 +457,6 @@ private suspend fun collectCatalog(context: SettingsCatalogContext): List<Catalo
                     entry(text(Res.string.settings_pause_on_hover), text(Res.string.settings_pause_on_hover_desc), "пауза при наведении автопрокрутка hover pause scroll")
                     entry(text(Res.string.settings_close_on_mouse_leave), text(Res.string.settings_close_on_mouse_leave_desc), "закрывать панель эмоутов emote picker")
                 }
-            }
-            group(text(Res.string.settings_history_group)) {
-                entry(text(Res.string.settings_message_history_limit), keywords = "история лимит сообщений scrollback history limit")
-            }
-            group(text(Res.string.settings_mention_tabs)) {
-                entry(text(Res.string.settings_mention_tabs), text(Res.string.settings_mention_tabs_desc), "упоминания вкладки mentions")
             }
             group(text(Res.string.settings_translation_lang)) {
                 entry(text(Res.string.settings_translation_lang_desc), keywords = "перевод язык translate translation")
@@ -653,14 +668,29 @@ private suspend fun collectCatalog(context: SettingsCatalogContext): List<Catalo
                 entry(text(Res.string.blocked_users), text(Res.string.blocked_users_desc), "заблокированные блок лист игнор blocked ignore unblock")
                 entry(text(Res.string.blocked_users_show_messages), keywords = "сообщения заблокированных blocked messages")
             }
+        }
+        section(SettingsSection.STREAMER) {
             group(text(Res.string.streamer_mode_title)) {
-                entry(text(Res.string.streamer_mode_switch), text(Res.string.streamer_mode_help), "стример режим obs приватность скрывать streamer mode privacy")
+                entry(text(Res.string.streamer_mode_switch), text(Res.string.streamer_mode_help), "стример режим obs приватность скрывать эфир streamer mode privacy")
                 entry(text(Res.string.streamer_trigger_title), text(Res.string.streamer_trigger_hint), "автоматически obs эфир трей стрим automatic auto live tray")
-                entry(text(Res.string.streamer_mask_tokens), keywords = "токены маска tokens")
-                entry(text(Res.string.streamer_hide_mod), keywords = "мод действия mod actions")
-                entry(text(Res.string.streamer_hide_thumbs), keywords = "превью thumbnails")
-                entry(text(Res.string.streamer_suppress_notif), keywords = "уведомления notifications")
-                entry(text(Res.string.streamer_stream_updates), keywords = "название категория теги стрим обновлён title category tags stream update")
+            }
+            group(text(Res.string.streamer_group_hide)) {
+                entry(text(Res.string.streamer_item_tokens), keywords = "токены ключи маска tokens keys mask")
+                entry(text(Res.string.streamer_item_links), text(Res.string.streamer_item_links_help), "превью ссылок картинки размытие глаз link preview images blur")
+                entry(text(Res.string.streamer_item_thumbs), keywords = "превью стрима обложка thumbnails stream preview")
+                entry(text(Res.string.streamer_item_avatars), keywords = "аватар аватарки карточка профиль avatar profile card")
+                entry(text(Res.string.streamer_item_held), text(Res.string.streamer_item_held_help), "automod автомод задержанные сообщения held messages blocked terms")
+            }
+            group(text(Res.string.streamer_group_chat)) {
+                entry(text(Res.string.streamer_item_mod_notices), text(Res.string.streamer_item_mod_notices_help), "действия модераторов баны таймауты удаления mod actions bans timeouts")
+                entry(text(Res.string.streamer_item_whispers), text(Res.string.streamer_item_whispers_help), "личные сообщения лс шепот whispers dm")
+            }
+            group(text(Res.string.streamer_group_quiet)) {
+                entry(text(Res.string.streamer_item_mention_sound), keywords = "звук упоминаний заглушить без звука mention sound mute")
+                entry(text(Res.string.streamer_item_popups), text(Res.string.streamer_item_popups_help), "уведомления всплывающие notifications popups")
+            }
+            group(text(Res.string.streamer_group_extra)) {
+                entry(text(Res.string.streamer_item_updates), text(Res.string.streamer_item_updates_help), "название категория теги стрим обновлён title category tags stream update")
             }
         }
         section(SettingsSection.ABOUT) {

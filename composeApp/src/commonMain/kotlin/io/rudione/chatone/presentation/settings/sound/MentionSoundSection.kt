@@ -1,5 +1,7 @@
 package io.rudione.chatone.presentation.settings.sound
 
+import io.rudione.chatone.presentation.components.rows.SettingsValueText
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -30,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +51,7 @@ import io.rudione.chatone.icons.lucide.Volume1
 import io.rudione.chatone.icons.lucide.Volume2
 import io.rudione.chatone.icons.lucide.VolumeX
 import io.rudione.chatone.presentation.components.ChatoneSlider
-import io.rudione.chatone.presentation.components.ChatoneSwitch
+import io.rudione.chatone.presentation.components.rows.SettingsToggle
 import io.rudione.chatone.presentation.components.rows.HighlightedSettingsText
 import io.rudione.chatone.presentation.settings.SettingsEvent
 import io.rudione.chatone.presentation.settings.SettingsState
@@ -149,7 +150,7 @@ private fun SoundHeroCard(
                 )
             }
             .padding(horizontal = CardPadding, vertical = CardPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(if (SettingsMetrics.compact) 10.dp else 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ScallopPlayButton(
@@ -193,7 +194,7 @@ private fun SoundHeroCard(
                 )
             }
             Spacer(Modifier.width(10.dp))
-            ChatoneSwitch(checked = enabled, onCheckedChange = onEnabledChange)
+            SettingsToggle(checked = enabled, onCheckedChange = onEnabledChange)
         }
         AnimatedVisibility(
             visible = enabled,
@@ -247,18 +248,13 @@ private fun VolumeRow(volume: Float, onChange: (Float) -> Unit, onCommit: () -> 
             value = volume,
             onValueChange = onChange,
             onValueChangeFinished = onCommit,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
+            trackHeight = SettingsMetrics.sliderTrack,
+            knobSize = SettingsMetrics.sliderKnob
         )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            "${(volume * 100).toInt()}%",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.width(44.dp)
-        )
+        SettingsValueText("${(volume * 100).toInt()}%", Modifier.width(44.dp))
     }
 }
 
-internal val SectionGap = if (isDesktopPlatform) 10.dp else 12.dp
-internal val CardPadding = if (isDesktopPlatform) 14.dp else 16.dp
+internal val SectionGap = SettingsMetrics.panelGap
+internal val CardPadding = SettingsMetrics.cardPadding

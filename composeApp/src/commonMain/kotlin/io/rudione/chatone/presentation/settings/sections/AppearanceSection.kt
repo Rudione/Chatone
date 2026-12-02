@@ -29,25 +29,13 @@ import chatone.composeapp.generated.resources.settings_title_bar_system
 import chatone.composeapp.generated.resources.settings_ui_scale
 import chatone.composeapp.generated.resources.settings_window
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import io.rudione.chatone.presentation.components.ChatoneSlider
-import io.rudione.chatone.presentation.components.rows.HighlightedSettingsText
-import io.rudione.chatone.presentation.components.rows.SettingsRowMetrics
-import io.rudione.chatone.presentation.settings.settingsAnchor
 import io.rudione.chatone.presentation.components.rows.DropdownRow
 import io.rudione.chatone.presentation.components.rows.ListRow
 import io.rudione.chatone.presentation.components.rows.RowDivider
 import io.rudione.chatone.presentation.components.rows.SwitchRow
+import io.rudione.chatone.presentation.components.rows.SliderRow
+import kotlin.math.roundToInt
 import io.rudione.chatone.presentation.settings.AlwaysOnTopMode
 import io.rudione.chatone.presentation.settings.SettingsEvent
 import io.rudione.chatone.presentation.settings.SettingsState
@@ -193,38 +181,14 @@ private fun WindowSettingsGroup(state: SettingsState, vm: SettingsViewModel) {
 
 @Composable
 private fun UiScaleRow(currentScale: Float, onScaleChanged: (Float) -> Unit) {
-    val title = stringResource(Res.string.settings_ui_scale)
-    Row(
-        modifier = Modifier
-            .settingsAnchor(title)
-            .fillMaxWidth()
-            .padding(
-                horizontal = SettingsRowMetrics.horizontal,
-                vertical = SettingsRowMetrics.vertical
-            ),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            HighlightedSettingsText(
-                title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            HighlightedSettingsText(
-                "${(currentScale * 100).toInt()}%",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        ChatoneSlider(
-            value = currentScale,
-            onValueChange = onScaleChanged,
-            valueRange = 0.7f..2.0f,
-            steps = 12,
-            modifier = Modifier.width(180.dp)
-        )
-    }
+    SliderRow(
+        label = stringResource(Res.string.settings_ui_scale),
+        value = currentScale,
+        valueRange = 0.7f..2.0f,
+        steps = 12,
+        valueLabel = "${(currentScale * 100).roundToInt()}%",
+        onValueChange = onScaleChanged
+    )
 }
 
 internal val isPhoneFormFactor: Boolean by lazy { currentFormFactor() == DeviceFormFactor.PHONE }

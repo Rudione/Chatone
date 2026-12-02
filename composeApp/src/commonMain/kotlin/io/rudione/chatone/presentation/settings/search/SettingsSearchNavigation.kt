@@ -15,6 +15,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import io.rudione.chatone.presentation.settings.AnchorMark
 import io.rudione.chatone.presentation.settings.SettingsPageState
 import io.rudione.chatone.presentation.settings.SettingsSection
 import io.rudione.chatone.presentation.settings.labelMatches
@@ -114,7 +115,7 @@ internal suspend fun SettingsPageState.reveal(entry: SettingsSearchEntry, settle
 internal suspend fun SettingsPageState.reveal(subsection: SettingsSubsection) {
     subsection.tab?.let { moderationTab = it }
     val anchor = subsection.anchor ?: return
-    focus(anchor, highlight = false)
+    focus(anchor, AnchorMark.Outline)
     delay(FALLBACK_AFTER_MS * 2)
     consume(anchor)
 }

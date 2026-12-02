@@ -3,7 +3,6 @@ package io.rudione.chatone.presentation.settings.search
 import io.rudione.chatone.presentation.profile.PageNavigator
 import io.rudione.chatone.presentation.profile.PageDestination
 
-import io.rudione.chatone.presentation.settings.settingsSectionsMatching
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.mod_slider_tab_macros
 import chatone.composeapp.generated.resources.screen_chat_over_full_screen_title
@@ -96,7 +95,7 @@ class SettingsCatalogSearchTest {
     @Test
     fun synonymsReachTheRightSetting() = runTest {
         catalogs()
-        assertEquals(SettingsSection.ACCOUNT, top("режим стримера").section)
+        assertEquals(SettingsSection.STREAMER, top("режим стримера").section)
         assertEquals(ruText(Res.string.settings_giphy_api_key), top("giphy").title)
     }
 

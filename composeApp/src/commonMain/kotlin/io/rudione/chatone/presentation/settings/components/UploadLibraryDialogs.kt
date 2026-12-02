@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.settings.components
 
+import io.rudione.chatone.presentation.components.rows.NavigationRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,7 +50,6 @@ import io.rudione.chatone.icons.lucide.Copy
 import io.rudione.chatone.icons.lucide.Lucide
 import io.rudione.chatone.icons.lucide.X
 import io.rudione.chatone.presentation.components.ChatoneButton
-import io.rudione.chatone.presentation.components.ChatoneButtonTone
 import io.rudione.chatone.presentation.components.ChatoneIconButton
 import io.rudione.chatone.presentation.components.CompactOutlinedField
 import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
@@ -59,25 +59,13 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
 @Composable
-internal fun UploadLibraryControls(config: ImageUploaderConfig, update: (ImageUploaderConfig) -> Unit) {
+internal fun UploadLibraryRows(config: ImageUploaderConfig, update: (ImageUploaderConfig) -> Unit) {
     val history = koinInject<UploadHistoryRepository>()
     val entries by history.entries.collectAsState()
     var servicesOpen by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ChatoneButton(
-            text = stringResource(Res.string.upload_presets),
-            onClick = { servicesOpen = true },
-            tone = ChatoneButtonTone.Neutral,
-            modifier = Modifier.weight(1f)
-        )
-        ChatoneButton(
-            text = "${stringResource(Res.string.upload_history)} · ${entries.size}",
-            onClick = { historyOpen = true },
-            tone = ChatoneButtonTone.Neutral,
-            modifier = Modifier.weight(1f)
-        )
-    }
+    NavigationRow(title = stringResource(Res.string.upload_presets)) { servicesOpen = true }
+    NavigationRow(title = stringResource(Res.string.upload_history), value = entries.size.toString()) { historyOpen = true }
     if (servicesOpen) UploadServicesDialog(config, update) { servicesOpen = false }
     if (historyOpen) UploadHistoryDialog { historyOpen = false }
 }

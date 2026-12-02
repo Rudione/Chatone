@@ -6,6 +6,10 @@ import chatone.composeapp.generated.resources.chat_platform_read_only
 import chatone.composeapp.generated.resources.chat_platform_sign_in_to_chat
 import io.rudione.chatone.presentation.drops.DropsShortcut
 import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
+import io.rudione.chatone.domain.streamer.ChatFeedPrivacy
+import io.rudione.chatone.presentation.chat.components.InlineWhisperItem
+import io.rudione.chatone.presentation.chat.components.rememberWhisperTint
+import io.rudione.chatone.util.link.openChatUrl
 import io.rudione.chatone.presentation.chat.broadcast.StreamUpdateNotice
 import io.rudione.chatone.presentation.chat.threads.LocalReplyThreadOpener
 import io.rudione.chatone.presentation.text.asString
@@ -318,15 +322,18 @@ fun ChatScreen(
         enabled = settingsState.smoothChatEnabled,
         stepMs = 90L
     )
+    val streamerPrivacy = LocalStreamerPrivacy.current
+    val feedPrivacy = remember(streamerPrivacy) { ChatFeedPrivacy.of(streamerPrivacy) }
+    val whisperTint = rememberWhisperTint(settingsState.highlightRules)
     val dedupedMessages =
         rememberDedupedMessages(
             messages = visibleMessages,
             blockedUserIds = state.blockedUserIds,
-            showBlockedMode = state.showBlockedMode
+            showBlockedMode = state.showBlockedMode,
+            privacy = feedPrivacy
         )
     val renderedCount = dedupedMessages.size
 
-    val streamerPrivacy = LocalStreamerPrivacy.current
     var showModPanel by remember { mutableStateOf(false) }
     var isFileDragOver by remember { mutableStateOf(false) }
     var showAutomodWindow by remember { mutableStateOf(false) }
@@ -339,12 +346,6 @@ fun ChatScreen(
         channelLogin = channelLogin
     )
     val dockHost = LocalDockHost.current
-    LaunchedEffect(streamerPrivacy.modActionsHidden) {
-        if (streamerPrivacy.modActionsHidden) {
-            showModPanel = false
-            showAutomodWindow = false
-        }
-    }
     LaunchedEffect(showAutomodWindow, dockHost, channelLogin) {
         if (dockHost != null && showAutomodWindow) dockHost.open(
             DockPanel.Automod,
@@ -772,7 +773,7 @@ fun ChatScreen(
         }
     }
 
-    val modPanelDocked = dockHost != null && showModPanel && state.twitchModTools && !streamerPrivacy.modActionsHidden
+    val modPanelDocked = dockHost != null && showModPanel && state.twitchModTools
     val slashSuggestions = remember(state.messageInput, state.isMod, state.isBroadcaster, state.canManageRoles, settingsState.chatCommands) {
         val builtIn = SlashCommand.suggest(
             state.messageInput,
@@ -1268,6 +1269,19 @@ fun ChatScreen(
                                                         )
                                                     }
                                                 )
+                                                is DisplayMessage.WhisperMsg -> InlineWhisperItem(
+                                                    message = message,
+                                                    tint = whisperTint,
+                                                    chatFontSizeSp = when (settingsState.fontSize) {
+                                                        SettingsState.FontSize.SMALL -> 12f
+                                                        SettingsState.FontSize.MEDIUM -> 15f
+                                                        SettingsState.FontSize.LARGE -> 18f
+                                                    },
+                                                    onWrite = {
+                                                        callbacks.onOpenWhisper(message.userId, message.username, message.displayName, "", message.color)
+                                                    },
+                                                    onOpenLink = { url -> runCatching { openChatUrl(url, settingsState.linkOpenMode) } }
+                                                )
                                                 is DisplayMessage.StreamUpdateMsg -> StreamUpdateNotice(
                                                     message = message,
                                                     chatFontSizeSp = when (settingsState.fontSize) {
@@ -1607,7 +1621,7 @@ fun ChatScreen(
                     )
             ) {
                 AnimatedVisibility(
-                    visible = showModPanel && state.twitchModTools && !modPanelDocked && !streamerPrivacy.modActionsHidden,
+                    visible = showModPanel && state.twitchModTools && !modPanelDocked,
                     enter = expandVertically(tween(250)) + fadeIn(tween(200)),
                     exit = shrinkVertically(tween(250)) + fadeOut(tween(200))
                 ) {
@@ -1951,6 +1965,7 @@ expect fun DetachedProfileWindow(
     showModActions: Boolean,
     canManageRoles: Boolean,
     isBlocked: Boolean = false,
+    isBanned: Boolean = false,
     onBlock: () -> Unit = {},
     onUnblock: () -> Unit = {},
     onTimeout: (Int) -> Unit,

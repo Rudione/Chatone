@@ -128,7 +128,6 @@ internal fun UserDossierTab(
             dossier.createdAtEpochMs?.let { created ->
                 DossierChip(
                     icon = Lucide.CalendarDays,
-                    tint = MaterialTheme.colorScheme.primary,
                     caption = stringResource(Res.string.profile_dossier_account_age),
                     value = "${relativeAge(created)} · ${formatDate(created)}"
                 )
@@ -136,45 +135,41 @@ internal fun UserDossierTab(
             dossier.followerCount?.let { count ->
                 DossierChip(
                     icon = Lucide.Users,
-                    tint = MaterialTheme.colorScheme.tertiary,
                     caption = stringResource(Res.string.profile_dossier_followers),
                     value = compactCount(count)
                 )
             }
             if (dossier.isPartner) {
-                DossierChip(Lucide.BadgeCheck, Color(0xFF9146FF), value = stringResource(Res.string.profile_dossier_partner))
+                DossierChip(Lucide.BadgeCheck, tint = TwitchBrandPurple, value = stringResource(Res.string.profile_dossier_partner))
             }
             if (dossier.isAffiliate) {
-                DossierChip(Lucide.BadgeCheck, MaterialTheme.colorScheme.tertiary, value = stringResource(Res.string.profile_dossier_affiliate))
+                DossierChip(Lucide.BadgeCheck, value = stringResource(Res.string.profile_dossier_affiliate))
             }
             if (dossier.isStaff) {
-                DossierChip(Lucide.BadgeCheck, MaterialTheme.colorScheme.error, value = "Twitch Staff")
+                DossierChip(Lucide.BadgeCheck, value = "Twitch Staff")
             }
             dossier.subscriptionTier?.let { tier ->
                 DossierChip(
                     Lucide.Star,
-                    MaterialTheme.colorScheme.primary,
                     value = stringResource(Res.string.profile_dossier_sub_tier, tierLabel(tier))
                 )
             }
             subAge?.takeIf { !it.hidden && it.cumulativeMonths > 0 }?.let { sa ->
                 DossierChip(
                     Lucide.Star,
-                    MaterialTheme.colorScheme.primary,
                     value = stringResource(Res.string.profile_sub_age_months, sa.cumulativeMonths)
                 )
             }
             dossier.teamName?.let { team ->
-                DossierChip(Lucide.Users, MaterialTheme.colorScheme.secondary, value = team)
+                DossierChip(Lucide.Users, value = team)
             }
             dossier.language?.let { lang ->
-                DossierChip(Lucide.Globe, MaterialTheme.colorScheme.onSurfaceVariant, value = lang.uppercase())
+                DossierChip(Lucide.Globe, value = lang.uppercase())
             }
             if (dossier.isStreamer) {
                 dossier.lastBroadcastEpochMs?.let { last ->
                     DossierChip(
                         Lucide.Video,
-                        MaterialTheme.colorScheme.onSurfaceVariant,
                         value = stringResource(Res.string.profile_dossier_last_stream,
                             relativeAge(last),
                             dossier.lastBroadcastGame ?: "—"
@@ -183,7 +178,6 @@ internal fun UserDossierTab(
                 }
                 DossierChip(
                     Lucide.Play,
-                    MaterialTheme.colorScheme.primary,
                     value = stringResource(Res.string.profile_dossier_open_channel),
                     onClick = { onOpenChannel(dossier.login) }
                 )
@@ -257,33 +251,34 @@ private fun LiveRow(dossier: GqlUserDossier, onOpenChannel: (String) -> Unit) {
 @Composable
 private fun DossierChip(
     icon: ImageVector,
-    tint: Color,
     caption: String? = null,
     value: String,
+    tint: Color? = null,
     onClick: (() -> Unit)? = null
 ) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(7.dp))
-            .background(tint.copy(alpha = 0.11f))
+            .background((tint ?: MaterialTheme.colorScheme.onSurface).copy(alpha = if (tint != null) 0.11f else 0.06f))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(11.dp), tint = tint)
+        Icon(icon, contentDescription = null, modifier = Modifier.size(11.dp), tint = tint ?: muted)
         if (caption != null) {
             Text(
                 caption,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                color = muted.copy(alpha = 0.75f),
                 maxLines = 1
             )
         }
         Text(
             value,
             style = MaterialTheme.typography.labelSmall,
-            color = tint,
+            color = tint ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -342,3 +337,5 @@ private fun tierLabel(raw: String): String = when (raw.uppercase()) {
     "TIER_3", "3000" -> "3"
     else -> raw
 }
+
+private val TwitchBrandPurple = Color(0xFF9146FF)

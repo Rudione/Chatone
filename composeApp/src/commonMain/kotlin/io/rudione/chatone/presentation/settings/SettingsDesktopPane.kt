@@ -72,28 +72,28 @@ internal fun SectionPane(
     key(section) {
         val scrollState = rememberScrollState()
         Box(modifier = modifier) {
-            HeaderGlow(pulseKey = 1, modifier = Modifier.fillMaxWidth().height(160.dp))
+            HeaderGlow(pulseKey = 1, modifier = Modifier.fillMaxWidth().height(120.dp))
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState)
                     .padding(end = 10.dp)
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(28.dp)
                             .clip(SectionChipShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(section.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                        Icon(section.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                     }
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         section.localizedLabel(),
                         style = MaterialTheme.typography.headlineSmall,
@@ -107,7 +107,7 @@ internal fun SectionPane(
                             onClick = onBackToResults,
                             icon = Lucide.ArrowLeft,
                             tone = PillTone.Ghost,
-                            height = 32.dp
+                            height = 28.dp
                         )
                     }
                 }
@@ -116,7 +116,7 @@ internal fun SectionPane(
                     state = state,
                     viewModel = viewModel,
                     onOpenThemeCreator = onOpenThemeCreator,
-                    spacing = 6.dp
+                    spacing = 0.dp
                 )
             }
             ChatoneScrollbar(
@@ -144,11 +144,11 @@ internal fun SidebarNavItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(30.dp)
             .clip(CircleShape)
             .drawBehind { drawRect(bg) }
             .clickable(interactionSource = source, indication = LocalIndication.current, onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -158,7 +158,7 @@ internal fun SidebarNavItem(
             contentDescription = null,
             tint = contentColor,
             interactionSource = source,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(15.dp)
         )
         HighlightedSettingsText(
             section.localizedLabel(),
@@ -182,6 +182,18 @@ internal fun SidebarNavItem(
             )
         }
     }
+}
+
+@Composable
+internal fun SidebarCategoryCaption(category: SettingsCategory, first: Boolean) {
+    Text(
+        stringResource(category.label),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f),
+        maxLines = 1,
+        modifier = Modifier.padding(start = 12.dp, top = if (first) 2.dp else 12.dp, bottom = 3.dp)
+    )
 }
 
 @Composable
@@ -225,7 +237,7 @@ private fun SidebarSubsectionItem(title: String, selected: Boolean, onClick: () 
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 8.dp)
-            .height(28.dp)
+            .height(26.dp)
             .clip(CircleShape)
             .drawBehind { drawRect(bg) }
             .clickable(onClick = onClick)

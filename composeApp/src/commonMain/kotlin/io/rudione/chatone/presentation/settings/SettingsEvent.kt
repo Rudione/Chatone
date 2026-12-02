@@ -26,6 +26,7 @@ sealed class SettingsEvent : UiEvent {
     data class OnTimestampFormatChanged(val format: SettingsState.TimestampFormat) : SettingsEvent()
     data class OnShowDeletedChanged(val show: Boolean) : SettingsEvent()
     data class OnShowViewerJoinLeaveChanged(val show: Boolean) : SettingsEvent()
+    data class OnShowWhispersInChatChanged(val show: Boolean) : SettingsEvent()
     data class OnImageUploaderChanged(val config: ImageUploaderConfig) : SettingsEvent()
     data class OnScrollbackLimitChanged(val limit: Int) : SettingsEvent()
     data class OnEmoteSizeChanged(val size: SettingsState.EmoteSize) : SettingsEvent()

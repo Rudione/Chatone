@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +21,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import io.rudione.chatone.data.repository.StreamerModeController
 import io.rudione.chatone.domain.model.DisplayMessage
 import io.rudione.chatone.domain.model.ScreenChatSettings
 import io.rudione.chatone.presentation.chat.ModerationMsgItem
@@ -30,6 +33,7 @@ import io.rudione.chatone.presentation.chat.rendering.PreserveScrollAnchor
 import io.rudione.chatone.presentation.chat.rendering.rememberChatFollowState
 import io.rudione.chatone.presentation.settings.SettingsState
 import io.rudione.chatone.util.chat.MessageToken
+import org.koin.compose.koinInject
 
 @Composable
 internal fun ScreenChatMessages(
@@ -39,7 +43,9 @@ internal fun ScreenChatMessages(
     live: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val shown = remember(messages, settings.showModeration) { screenChatItems(messages, settings.showModeration) }
+    val privacy by koinInject<StreamerModeController>().state.collectAsState()
+    val showModeration = settings.showModeration && !privacy.moderationNoticesHidden
+    val shown = remember(messages, showModeration) { screenChatItems(messages, showModeration) }
     val listState = rememberLazyListState()
     val follow = rememberChatFollowState(listState)
     SideEffect(live) { if (live) follow.resume() }

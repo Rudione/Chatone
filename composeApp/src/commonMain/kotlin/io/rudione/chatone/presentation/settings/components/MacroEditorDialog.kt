@@ -258,7 +258,7 @@ private fun MacroStepRow(
                     Icons.Outlined.Delete,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.error
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

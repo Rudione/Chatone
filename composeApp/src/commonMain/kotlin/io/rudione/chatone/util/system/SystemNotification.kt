@@ -53,6 +53,6 @@ fun notifySystem(
 ) {
     val streamerMode =
         GlobalDi.tryGet<StreamerModeController>()
-    if (streamerMode != null && streamerMode.enabled && streamerMode.options.suppressNotifications) return
+    if (streamerMode?.state?.value?.notificationsSuppressed == true) return
     showSystemNotification(title, body, topic, target)
 }

@@ -1,5 +1,8 @@
 package io.rudione.chatone.presentation.settings.components
 
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
+import io.rudione.chatone.presentation.components.ChatoneButtonTone
+import io.rudione.chatone.presentation.components.ChatoneButton
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.cancel
 import chatone.composeapp.generated.resources.ext_rights_approve_as
@@ -31,13 +34,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -61,7 +61,6 @@ import io.rudione.chatone.icons.material.outlined.Info
 import io.rudione.chatone.presentation.account.AccountListLoader
 import io.rudione.chatone.presentation.account.rememberAccountListState
 import io.rudione.chatone.presentation.components.ChatoneActionRow
-import io.rudione.chatone.presentation.components.ChatoneButtonText
 import io.rudione.chatone.presentation.components.ChatoneSecretField
 import io.rudione.chatone.presentation.components.SecretRevealButton
 import io.rudione.chatone.presentation.components.SettingsCard
@@ -168,14 +167,17 @@ fun FirstPartyTokenCard(
                         SecretRevealButton(codeVisibility)
                     }
                     ChatoneActionRow {
-                        Button(onClick = {
-                            openUrl(ds.verificationUri, SettingsState.LinkOpenMode.DEFAULT)
-                        }) {
-                            ChatoneButtonText(stringResource(Res.string.ext_rights_open_twitch))
-                        }
-                        OutlinedButton(onClick = { deviceController.cancel() }) {
-                            ChatoneButtonText(stringResource(Res.string.cancel))
-                        }
+                        ChatoneButton(
+                            text = stringResource(Res.string.ext_rights_open_twitch),
+                            onClick = { openUrl(ds.verificationUri, SettingsState.LinkOpenMode.DEFAULT) },
+                            height = SettingsMetrics.buttonHeight
+                        )
+                        ChatoneButton(
+                            text = stringResource(Res.string.cancel),
+                            onClick = { deviceController.cancel() },
+                            tone = ChatoneButtonTone.Neutral,
+                            height = SettingsMetrics.buttonHeight
+                        )
                     }
                 }
             }
@@ -209,29 +211,26 @@ fun FirstPartyTokenCard(
                 deviceState == DeviceAuthState.Validating
 
         ChatoneActionRow(modifier = Modifier.padding(top = 2.dp)) {
-            Button(
+            ChatoneButton(
+                text = if (connected) stringResource(Res.string.ext_rights_reconnect) else stringResource(Res.string.ext_rights_connect),
                 onClick = { deviceController.start() },
                 enabled = !busy,
-                modifier = Modifier.widthIn(min = 150.dp)
-            ) {
-                ChatoneButtonText(
-                    if (connected) stringResource(Res.string.ext_rights_reconnect) else stringResource(
-                        Res.string.ext_rights_connect
-                    )
-                )
-            }
+                height = SettingsMetrics.buttonHeight
+            )
             if (connected) {
-                OutlinedButton(onClick = { store.clear(); input = ""; error = null }) {
-                    ChatoneButtonText(stringResource(Res.string.ext_rights_disconnect))
-                }
-            }
-            OutlinedButton(onClick = { showManual = !showManual }) {
-                ChatoneButtonText(
-                    if (showManual) stringResource(Res.string.ext_rights_manual_hide) else stringResource(
-                        Res.string.ext_rights_manual_show
-                    )
+                ChatoneButton(
+                    text = stringResource(Res.string.ext_rights_disconnect),
+                    onClick = { store.clear(); input = ""; error = null },
+                    tone = ChatoneButtonTone.Neutral,
+                    height = SettingsMetrics.buttonHeight
                 )
             }
+            ChatoneButton(
+                text = if (showManual) stringResource(Res.string.ext_rights_manual_hide) else stringResource(Res.string.ext_rights_manual_show),
+                onClick = { showManual = !showManual },
+                tone = ChatoneButtonTone.Neutral,
+                height = SettingsMetrics.buttonHeight
+            )
         }
 
         if (showManual) {
@@ -249,30 +248,24 @@ fun FirstPartyTokenCard(
                 isError = error != null,
                 hint = error
             )
-            Button(
+            ChatoneButton(
+                text = stringResource(Res.string.token_card_validate),
                 onClick = {
                     val token = input.trim()
-                    if (token.isEmpty()) return@Button
-                    validating = true
-                    error = null
-                    scope.launch {
-                        val id = store.setAndValidate(token)
-                        validating = false
-                        if (id == null) error = tokenCardRejectedText else input = ""
+                    if (token.isNotEmpty()) {
+                        validating = true
+                        error = null
+                        scope.launch {
+                            val id = store.setAndValidate(token)
+                            validating = false
+                            if (id == null) error = tokenCardRejectedText else input = ""
+                        }
                     }
                 },
                 enabled = !validating && input.isNotBlank(),
+                height = SettingsMetrics.buttonHeight,
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                if (validating) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.width(16.dp).height(16.dp),
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    ChatoneButtonText(stringResource(Res.string.token_card_validate))
-                }
-            }
+            )
         }
     }
 }

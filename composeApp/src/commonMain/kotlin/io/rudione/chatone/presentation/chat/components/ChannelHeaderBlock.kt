@@ -8,12 +8,10 @@ import io.rudione.chatone.presentation.components.connectionStatusResource
 import io.rudione.chatone.presentation.components.ChatConnectionIndicator
 import io.rudione.chatone.data.remote.TwitchIrcClient
 import chatone.composeapp.generated.resources.Res
-import chatone.composeapp.generated.resources.chat_offline
 import chatone.composeapp.generated.resources.screen_chat_menu_copy_link
 import chatone.composeapp.generated.resources.screen_chat_menu_popout_chat
 import chatone.composeapp.generated.resources.stream_open_in_browser
 import chatone.composeapp.generated.resources.stream_player_quality
-import chatone.composeapp.generated.resources.stream_tooltip_hint
 import chatone.composeapp.generated.resources.unit_hour_short
 import chatone.composeapp.generated.resources.unit_minute_short
 import org.jetbrains.compose.resources.stringResource
@@ -29,6 +27,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalClipboard
 import io.rudione.chatone.util.platform.setText
@@ -57,7 +54,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.rudione.chatone.data.remote.dto.ChannelData
-import io.rudione.chatone.data.repository.StreamerModeController
 import io.rudione.chatone.presentation.components.onSecondaryClick
 import io.rudione.chatone.presentation.components.tactilePress
 import io.rudione.chatone.presentation.stream.LocalStreamPlayerHost
@@ -66,7 +62,6 @@ import io.rudione.chatone.presentation.stream.StreamPlayerEvent
 import io.rudione.chatone.presentation.stream.rememberStreamHeaderHint
 import io.rudione.chatone.presentation.stream.rememberStreamLauncher
 import io.rudione.chatone.presentation.stream.streamLatencyText
-import io.rudione.chatone.presentation.theme.ChatoneTheme
 import io.rudione.chatone.util.platform.DeviceFormFactor
 import io.rudione.chatone.util.platform.currentFormFactor
 import kotlin.time.Clock
@@ -97,8 +92,6 @@ internal fun formatStreamUptime(
     }
 }
 
-private val LiveRed = Color(0xFFE91916)
-
 @Composable
 internal fun ChannelHeaderBlock(
     channelLogin: String,
@@ -107,6 +100,7 @@ internal fun ChannelHeaderBlock(
     connectionState: TwitchIrcClient.ConnectionState,
     onReconnect: () -> Unit,
     channelMenu: ChannelMenuModel,
+    metrics: TopBarMetrics,
     singleLine: Boolean = false,
     compactLatency: Boolean = false
 ) {
@@ -177,35 +171,18 @@ internal fun ChannelHeaderBlock(
             )
         } else {
             DesktopChannelHeader(
-                title = "#${channelDisplayName.ifBlank { channelLogin }}",
+                title = channelDisplayName.ifBlank { channelLogin },
                 liveStream = liveStream,
                 connectionState = connectionState,
                 onReconnect = onReconnect,
+                metrics = metrics,
                 modifier = headerModifier
             )
         }
     }
 
-    Box(modifier = Modifier.padding(horizontal = 4.dp)) {
-        if (isLive && !phoneStyle) {
-            LiquidGlassRichTooltipBox(
-                tooltipContent = {
-                    val streamerModeState by koinInject<StreamerModeController>()
-                        .state.collectAsState()
-                    val hideThumbs = streamerModeState.enabled && streamerModeState.options.hideThumbnails
-                    StreamInfoContent(
-                        liveStream = liveStream,
-                        showPreview = !hideThumbs,
-                        footer = stringResource(Res.string.stream_tooltip_hint),
-                        modifier = Modifier.width(280.dp)
-                    )
-                }
-            ) {
-                headerCore()
-            }
-        } else {
-            headerCore()
-        }
+    Box(modifier = Modifier.padding(horizontal = if (metrics.compact) 0.dp else 4.dp)) {
+        headerCore()
 
         ChannelOptionsMenu(
             expanded = showStreamMenu,
@@ -272,7 +249,7 @@ private fun PhoneChannelHeader(
                     .size(7.dp)
                     .clip(CircleShape)
                     .background(
-                        if (live) LiveRed else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        if (live) ChannelLiveColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                     )
             )
         }
@@ -299,49 +276,37 @@ private fun DesktopChannelHeader(
     liveStream: ChannelData?,
     connectionState: TwitchIrcClient.ConnectionState,
     onReconnect: () -> Unit,
+    metrics: TopBarMetrics,
     modifier: Modifier
 ) {
-    val isLive = liveStream != null
-    Column(modifier = modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.width(4.dp))
-            ChatConnectionIndicator(connectionState, onReconnect, automaticHintEnabled = false)
-
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(4.dp).clip(CircleShape)
-                    .background(
-                        if (isLive) LiveRed
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    )
-            )
-            Spacer(Modifier.width(2.dp))
-            Text(
-                if (isLive) "LIVE" else stringResource(Res.string.chat_offline),
-                fontSize = 8.sp,
-                lineHeight = 10.sp,
-                fontWeight = if (isLive) FontWeight.Bold else FontWeight.Normal,
-                color = if (isLive) LiveRed
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-            )
-            if (liveStream != null && liveStream.startedAt.isNotEmpty()) {
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    formatStreamUptime(liveStream.startedAt, stringResource(Res.string.unit_hour_short), stringResource(Res.string.unit_minute_short)),
-                    fontSize = 8.sp,
-                    lineHeight = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                )
-            }
-        }
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        ChannelStatusBadge(
+            liveStream = liveStream,
+            dotSize = StatusDotSize,
+            targetWidth = StatusTargetWidth,
+            modifier = Modifier.height(metrics.button)
+        )
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = metrics.title, lineHeight = metrics.title * 1.2f),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Spacer(Modifier.width(1.dp))
+        ChatConnectionIndicator(
+            connectionState,
+            onReconnect,
+            automaticHintEnabled = false,
+            dotSize = ConnectionDotSize,
+            targetSize = ConnectionTargetSize
+        )
     }
 }
+
+private val StatusDotSize = 7.dp
+private val StatusTargetWidth = 17.dp
+private val ConnectionDotSize = 5.dp
+private val ConnectionTargetSize = 13.dp

@@ -58,7 +58,6 @@ import io.rudione.chatone.data.repository.ChatMessageScaleRepository
 import io.rudione.chatone.domain.model.ChatMessageScale
 import io.rudione.chatone.presentation.components.ChatoneIconButton
 import io.rudione.chatone.presentation.components.LiquidGlassSurface
-import io.rudione.chatone.presentation.components.rows.HighlightedSettingsText
 import io.rudione.chatone.presentation.components.rows.SliderRow
 import io.rudione.chatone.util.system.GlobalKeyDispatcher
 import io.rudione.chatone.util.system.isDesktopPlatform
@@ -204,23 +203,14 @@ fun ChatZoomIndicator(
 @Composable
 fun ChatMessageScaleSettingRow(repository: ChatMessageScaleRepository = koinInject()) {
     val scale by repository.scale.collectAsState()
-    Column {
-        SliderRow(
-            label = stringResource(Res.string.settings_chat_message_scale),
-            value = scale.percent.toFloat(),
-            valueRange = ChatMessageScale.MIN_PERCENT.toFloat()..ChatMessageScale.MAX_PERCENT.toFloat(),
-            steps = (ChatMessageScale.MAX_PERCENT - ChatMessageScale.MIN_PERCENT) / ChatMessageScale.STEP_PERCENT - 1,
-            valueLabel = "${scale.percent}%"
-        ) { repository.set(ChatMessageScale.of(it)) }
-        if (isDesktopPlatform) {
-            HighlightedSettingsText(
-                stringResource(Res.string.settings_chat_message_scale_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-            )
-        }
-    }
+    SliderRow(
+        label = stringResource(Res.string.settings_chat_message_scale),
+        value = scale.percent.toFloat(),
+        valueRange = ChatMessageScale.MIN_PERCENT.toFloat()..ChatMessageScale.MAX_PERCENT.toFloat(),
+        steps = (ChatMessageScale.MAX_PERCENT - ChatMessageScale.MIN_PERCENT) / ChatMessageScale.STEP_PERCENT - 1,
+        valueLabel = "${scale.percent}%",
+        help = if (isDesktopPlatform) stringResource(Res.string.settings_chat_message_scale_hint) else null
+    ) { repository.set(ChatMessageScale.of(it)) }
 }
 
 private const val INDICATOR_VISIBLE_MS = 1_600L

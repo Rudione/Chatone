@@ -69,6 +69,7 @@ internal fun DesktopUserProfilePopup(
     canModerate: Boolean,
     canManageRoles: Boolean,
     isBlocked: Boolean,
+    isBanned: Boolean,
     channelId: String,
     channelLogin: String,
     accessToken: String,
@@ -196,7 +197,8 @@ internal fun DesktopUserProfilePopup(
                     isBroadcaster = isBroadcaster,
                     isModerator = isModerator,
                     isVip = isVip,
-                    isSubscriber = isSubscriber
+                    isSubscriber = isSubscriber,
+                    isBanned = isBanned
                 ),
                 profileState = profileState,
                 sessionMessages = sessionMessages,

@@ -1,5 +1,11 @@
 package io.rudione.chatone.presentation.settings.components
 
+import io.rudione.chatone.presentation.components.SettingsCard
+import io.rudione.chatone.icons.lucide.Plus
+import io.rudione.chatone.icons.lucide.Lucide
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
+import io.rudione.chatone.presentation.components.ChatoneButtonTone
+import io.rudione.chatone.presentation.components.ChatoneButton
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.actions_add
 import chatone.composeapp.generated.resources.actions_all_channels
@@ -30,17 +36,11 @@ import chatone.composeapp.generated.resources.actions_save
 import chatone.composeapp.generated.resources.actions_unit_minutes
 import chatone.composeapp.generated.resources.actions_unit_seconds
 import org.jetbrains.compose.resources.stringResource
-import io.rudione.chatone.presentation.components.expressive.HelpHint
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import io.rudione.chatone.icons.material.Icons
-import io.rudione.chatone.icons.material.filled.Add
 import io.rudione.chatone.icons.material.filled.Close
 import io.rudione.chatone.icons.material.filled.Edit
 import androidx.compose.material3.*
@@ -50,19 +50,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.rudione.chatone.domain.model.AutomationKind
 import io.rudione.chatone.domain.model.ChatAutomation
 import io.rudione.chatone.domain.model.normalizeAutomationChannel
-import io.rudione.chatone.presentation.components.ChatoneSwitch
+import io.rudione.chatone.presentation.components.rows.SettingsToggle
 import io.rudione.chatone.presentation.components.ExpressiveCheckbox
 import io.rudione.chatone.presentation.settings.SettingsEvent
 import io.rudione.chatone.presentation.settings.SettingsState
 import kotlin.time.Clock
 import io.rudione.chatone.presentation.components.ChatoneIconButton
+import io.rudione.chatone.presentation.components.ChatoneSegmentedControl
+import io.rudione.chatone.presentation.components.ChatoneTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 
 @Composable
 private fun ActionField(
@@ -72,66 +74,14 @@ private fun ActionField(
     modifier: Modifier = Modifier,
     numeric: Boolean = false
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    BasicTextField(
+    ChatoneTextField(
         value = value,
         onValueChange = { v -> onValueChange(if (numeric) v.filter { it.isDigit() }.take(5) else v) },
-        singleLine = true,
-        interactionSource = interactionSource,
-        textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        modifier = modifier
-            .height(28.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f))
-            .border(
-                1.dp,
-                if (isFocused) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                RoundedCornerShape(9.dp)
-            ),
-        decorationBox = { inner ->
-            Box(Modifier.fillMaxSize().padding(horizontal = 9.dp), contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty()) Text(
-                    placeholder,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    maxLines = 1
-                )
-                inner()
-            }
-        }
+        modifier = modifier,
+        placeholder = placeholder,
+        textStyle = MaterialTheme.typography.bodySmall,
+        keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default
     )
-}
-
-@Composable
-private fun SectionCard(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-            .padding(9.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        content = content
-    )
-}
-
-@Composable
-private fun CardTitle(text: String, help: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f, fill = false)
-        )
-        HelpHint(title = text, text = help, size = 28.dp)
-    }
 }
 
 @Composable
@@ -139,12 +89,11 @@ fun ActionsSection(
     state: SettingsState,
     onEvent: (SettingsEvent) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-        SectionCard {
-            CardTitle(
-                stringResource(Res.string.actions_automations),
-                listOf(stringResource(Res.string.actions_hint), stringResource(Res.string.actions_automations_hint), stringResource(Res.string.actions_safety_note)).joinToString(" ")
-            )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingsCard(
+            title = stringResource(Res.string.actions_automations),
+            help = listOf(stringResource(Res.string.actions_hint), stringResource(Res.string.actions_automations_hint), stringResource(Res.string.actions_safety_note)).joinToString(" ")
+        ) {
 
             var editingId by remember { mutableStateOf<String?>(null) }
             var kind by remember { mutableStateOf(AutomationKind.TIMED_MESSAGE) }
@@ -224,7 +173,7 @@ fun ActionsSection(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    ChatoneSwitch(
+                    SettingsToggle(
                         checked = auto.enabled,
                         onCheckedChange = { onEvent(SettingsEvent.OnToggleAutomation(auto.id, it)) }
                     )
@@ -245,7 +194,7 @@ fun ActionsSection(
                         Icon(
                             Icons.Filled.Edit, stringResource(Res.string.actions_edit),
                             modifier = Modifier.size(13.dp),
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     ChatoneIconButton(
@@ -258,7 +207,7 @@ fun ActionsSection(
                         Icon(
                             Icons.Filled.Close, null,
                             modifier = Modifier.size(13.dp),
-                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -266,35 +215,15 @@ fun ActionsSection(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                @Composable
-                fun kindChip(k: AutomationKind, label: String) {
-                    val selected = kind == k
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                else Color.Transparent
-                            )
-                            .border(
-                                1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                                RoundedCornerShape(8.dp)
-                            )
-                            .clickable { kind = k }
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-                kindChip(AutomationKind.TIMED_MESSAGE, stringResource(Res.string.actions_kind_timer))
-                kindChip(AutomationKind.AUTO_REPLY, stringResource(Res.string.actions_kind_reply))
-                kindChip(AutomationKind.KEYWORD_SOUND, stringResource(Res.string.actions_kind_sound))
-            }
+            ChatoneSegmentedControl(
+                options = listOf(
+                    AutomationKind.TIMED_MESSAGE to stringResource(Res.string.actions_kind_timer),
+                    AutomationKind.AUTO_REPLY to stringResource(Res.string.actions_kind_reply),
+                    AutomationKind.KEYWORD_SOUND to stringResource(Res.string.actions_kind_sound)
+                ),
+                selected = kind,
+                onSelect = { kind = it }
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).alpha(if (allChannels) 0.4f else 1f)) {
                     ActionField(
@@ -366,14 +295,15 @@ fun ActionsSection(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledTonalButton(
+                ChatoneButton(
+                    text = if (editingId != null) stringResource(Res.string.actions_save) else stringResource(Res.string.actions_add),
                     onClick = {
                         val valid = (allChannels || normalizeAutomationChannel(channel).isNotEmpty()) && when (kind) {
                             AutomationKind.TIMED_MESSAGE -> message.isNotBlank()
                             AutomationKind.AUTO_REPLY -> message.isNotBlank() && (keyword.isNotBlank() || onlyMention)
                             AutomationKind.KEYWORD_SOUND -> keyword.isNotBlank()
                         }
-                        if (!valid) return@FilledTonalButton
+                        if (!valid) return@ChatoneButton
                         val existing = state.automations.firstOrNull { it.id == editingId }
                         val result = ChatAutomation(
                             id = existing?.id ?: "auto_${Clock.System.now().toEpochMilliseconds()}",
@@ -399,32 +329,21 @@ fun ActionsSection(
                             message = ""; keyword = ""
                         }
                     },
-                    modifier = Modifier.height(28.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp)
-                ) {
-                    if (editingId == null) {
-                        Icon(Icons.Filled.Add, null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Text(
-                        if (editingId != null) stringResource(Res.string.actions_save) else stringResource(Res.string.actions_add),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
+                    icon = if (editingId == null) Lucide.Plus else null,
+                    height = SettingsMetrics.buttonHeight
+                )
                 if (editingId != null) {
-                    TextButton(
+                    ChatoneButton(
+                        text = stringResource(Res.string.actions_cancel),
                         onClick = { resetForm() },
-                        modifier = Modifier.height(28.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp)
-                    ) {
-                        Text(stringResource(Res.string.actions_cancel), style = MaterialTheme.typography.labelSmall)
-                    }
+                        tone = ChatoneButtonTone.Neutral,
+                        height = SettingsMetrics.buttonHeight
+                    )
                 }
             }
         }
 
-        SectionCard {
-            CardTitle(stringResource(Res.string.actions_muted_phrases), stringResource(Res.string.actions_muted_phrases_hint))
+        SettingsCard(title = stringResource(Res.string.actions_muted_phrases), help = stringResource(Res.string.actions_muted_phrases_hint)) {
             state.mutedPhrases.forEach { phrase ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -445,7 +364,7 @@ fun ActionsSection(
                         Icon(
                             Icons.Filled.Close, null,
                             modifier = Modifier.size(13.dp),
-                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -453,19 +372,18 @@ fun ActionsSection(
             var newPhrase by remember { mutableStateOf("") }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 ActionField(newPhrase, { newPhrase = it }, stringResource(Res.string.actions_muted_phrase_placeholder), Modifier.weight(1f))
-                FilledTonalButton(
+                ChatoneButton(
+                    text = stringResource(Res.string.actions_add),
                     onClick = {
                         if (newPhrase.isNotBlank()) {
                             onEvent(SettingsEvent.OnAddMutedPhrase(newPhrase))
                             newPhrase = ""
                         }
                     },
+                    tone = ChatoneButtonTone.Neutral,
                     enabled = newPhrase.isNotBlank(),
-                    modifier = Modifier.height(28.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp)
-                ) {
-                    Text(stringResource(Res.string.actions_add), style = MaterialTheme.typography.labelSmall)
-                }
+                    height = SettingsMetrics.buttonHeight
+                )
             }
         }
     }

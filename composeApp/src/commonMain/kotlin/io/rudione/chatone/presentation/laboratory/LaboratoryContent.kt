@@ -133,7 +133,7 @@ internal fun LaboratoryContent(settings: SettingsState, onEvent: (SettingsEvent)
                             stringResource(Res.string.lab_tracking),
                             stringResource(Res.string.lab_tracking_hint),
                             enabled,
-                            repository::setEnabled
+                            onCheckedChange = repository::setEnabled
                         )
                         Text(
                             stringResource(Res.string.lab_local_only),

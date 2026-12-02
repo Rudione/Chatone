@@ -16,7 +16,6 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 @Serializable
@@ -38,6 +37,7 @@ object SettingsImportExport {
         "dark_theme",
         "timestamp_format",
         "show_deleted",
+        "show_whispers_in_chat",
         "scrollback_limit",
         "emote_size",
         "show_badges",

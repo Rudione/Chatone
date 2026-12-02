@@ -1,55 +1,61 @@
 package io.rudione.chatone.presentation.components.rows
 
-import io.rudione.chatone.util.system.HotkeyBindings
-import chatone.composeapp.generated.resources.Res
-import chatone.composeapp.generated.resources.hotkey_needs_modifier
-import chatone.composeapp.generated.resources.settings_hotkey_not_set
-import chatone.composeapp.generated.resources.settings_recording
-import org.jetbrains.compose.resources.stringResource
-import androidx.compose.ui.unit.takeOrElse
-import io.rudione.chatone.presentation.components.FitText
-import androidx.compose.ui.unit.sp
-import io.rudione.chatone.presentation.settings.settingsAnchor
-import io.rudione.chatone.presentation.settings.search.SearchText
-import io.rudione.chatone.presentation.components.ChatoneSlider
-
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.rudione.chatone.icons.lucide.ChevronRight
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isBackPressed
-import androidx.compose.ui.input.pointer.isForwardPressed
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.input.pointer.isTertiaryPressed
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Dp
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import io.rudione.chatone.presentation.components.expressive.HelpHint
-import io.rudione.chatone.util.system.isDesktopPlatform
-import io.rudione.chatone.presentation.settings.theme_settings.ThinSlider
-import io.rudione.chatone.presentation.components.ChatoneIconButton
-import io.rudione.chatone.presentation.components.ChatoneDropdownMenu
-import io.rudione.chatone.presentation.components.ChatoneSwitch
-import io.rudione.chatone.icons.lucide.ChevronsUpDown
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.takeOrElse
+import io.rudione.chatone.icons.lucide.Check
 import io.rudione.chatone.icons.lucide.Lucide
-import io.rudione.chatone.icons.lucide.X
+import io.rudione.chatone.presentation.components.ChatoneDropdownMenu
+import io.rudione.chatone.presentation.components.ChatoneSlider
+import io.rudione.chatone.presentation.components.FitText
+import io.rudione.chatone.presentation.components.expressive.HelpHint
+import io.rudione.chatone.presentation.settings.search.SearchText
+import io.rudione.chatone.presentation.settings.settingsAnchor
 
 internal val LocalSettingsSearch = compositionLocalOf { "" }
 
@@ -100,74 +106,55 @@ fun HighlightedSettingsText(
 
 @Composable
 fun RowDivider() {
+    if (SettingsMetrics.compact) return
     HorizontalDivider(
-        modifier = Modifier.padding(horizontal = SettingsRowMetrics.horizontal),
+        modifier = Modifier.padding(horizontal = SettingsMetrics.rowHorizontal),
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
     )
 }
 
-internal object SettingsRowMetrics {
-    val horizontal: Dp = if (isDesktopPlatform) 12.dp else 16.dp
-    val vertical: Dp = if (isDesktopPlatform) 5.dp else 9.dp
-    val minHeight: Dp = if (isDesktopPlatform) 40.dp else 52.dp
-    val inset: Dp = 5.dp
-    val insetVertical: Dp = 2.dp
-    val shape = RoundedCornerShape(if (isDesktopPlatform) 12.dp else 18.dp)
+@Composable
+internal fun settingsTitleStyle(): TextStyle =
+    if (SettingsMetrics.compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
+
+@Composable
+internal fun SettingsRowFrame(
+    modifier: Modifier = Modifier,
+    anchor: String? = null,
+    startPadding: Dp = SettingsMetrics.rowHorizontal,
+    interaction: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit
+) {
+    val inset = SettingsMetrics.rowInset
+    Row(
+        modifier = modifier
+            .then(if (anchor != null) Modifier.settingsAnchor(anchor) else Modifier)
+            .fillMaxWidth()
+            .heightIn(min = SettingsMetrics.rowMinHeight)
+            .padding(horizontal = inset, vertical = SettingsMetrics.rowInsetVertical)
+            .clip(SettingsMetrics.rowShape)
+            .then(interaction)
+            .padding(
+                start = (startPadding - inset).coerceAtLeast(0.dp),
+                end = SettingsMetrics.rowHorizontal - inset,
+                top = SettingsMetrics.rowVertical - SettingsMetrics.rowInsetVertical,
+                bottom = SettingsMetrics.rowVertical - SettingsMetrics.rowInsetVertical
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
 }
 
-private fun Modifier.settingsRowTouchArea(onClick: () -> Unit): Modifier = this
-    .padding(horizontal = SettingsRowMetrics.inset, vertical = SettingsRowMetrics.insetVertical)
-    .clip(SettingsRowMetrics.shape)
-    .clickable(onClick = onClick)
-
 @Composable
-private fun settingsTitleStyle(): TextStyle =
-    if (isDesktopPlatform) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
-
-@Composable
-private fun RowScope.RowTitle(title: String, help: String?) {
-    Row(
-        modifier = Modifier.weight(1f),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+internal fun RowScope.SettingsRowTitle(title: String, help: String?, enabled: Boolean = true) {
+    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         HighlightedSettingsText(
             title,
             style = settingsTitleStyle(),
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
             modifier = Modifier.weight(1f, fill = false)
         )
-        if (!help.isNullOrBlank()) HelpHint(title = title, text = help)
-    }
-}
-
-@Composable
-private fun ValuePill(value: String, trailing: (@Composable () -> Unit)? = null) {
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-            .padding(start = 12.dp, end = if (trailing != null) 8.dp else 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        if (LocalSettingsSearch.current.isBlank()) {
-            FitText(
-                value,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                minFontSize = 10.sp,
-                modifier = Modifier.widthIn(max = 200.dp)
-            )
-        } else {
-            HighlightedSettingsText(
-                value,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 2,
-                modifier = Modifier.widthIn(max = 200.dp)
-            )
-        }
-        trailing?.invoke()
+        if (!help.isNullOrBlank()) HelpHint(title = title, text = help, size = SettingsMetrics.helpHint)
     }
 }
 
@@ -176,20 +163,50 @@ fun SwitchRow(
     title: String,
     subtitle: String? = null,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .settingsAnchor(title)
-            .fillMaxWidth()
-            .heightIn(min = SettingsRowMetrics.minHeight)
-            .settingsRowTouchArea { onCheckedChange(!checked) }
-            .padding(horizontal = SettingsRowMetrics.horizontal - SettingsRowMetrics.inset, vertical = SettingsRowMetrics.vertical - SettingsRowMetrics.insetVertical),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RowTitle(title, subtitle)
-        Spacer(Modifier.width(12.dp))
-        ChatoneSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    val source = remember { MutableInteractionSource() }
+    val toggle = Modifier.toggleable(
+        value = checked,
+        enabled = enabled,
+        role = if (SettingsMetrics.compact) Role.Checkbox else Role.Switch,
+        interactionSource = source,
+        indication = LocalIndication.current,
+        onValueChange = onCheckedChange
+    )
+    if (SettingsMetrics.compact) {
+        SettingsRowFrame(anchor = title, startPadding = SettingsMetrics.rowHorizontal - CHECK_HALO, interaction = toggle) {
+            SettingsToggle(checked = checked, onCheckedChange = null, enabled = enabled, interactionSource = source)
+            Spacer(Modifier.width(4.dp))
+            SettingsRowTitle(title, subtitle, enabled)
+        }
+    } else {
+        SettingsRowFrame(anchor = title, interaction = toggle) {
+            SettingsRowTitle(title, subtitle, enabled)
+            Spacer(Modifier.width(SettingsMetrics.controlGap))
+            SettingsToggle(checked = checked, onCheckedChange = null, enabled = enabled, interactionSource = source)
+        }
+    }
+}
+
+@Composable
+fun NavigationRow(
+    title: String,
+    help: String? = null,
+    icon: ImageVector? = null,
+    value: String? = null,
+    trailing: ImageVector = Lucide.ChevronRight,
+    onClick: () -> Unit
+) {
+    SettingsRowFrame(anchor = title, interaction = Modifier.clickable(onClick = onClick)) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(SettingsMetrics.icon), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(SettingsMetrics.controlGap))
+        }
+        SettingsRowTitle(title, help)
+        if (value != null) SettingsValueText(value, Modifier.padding(horizontal = 6.dp))
+        Icon(trailing, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -203,30 +220,23 @@ fun ListRow(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = Modifier.settingsAnchor(title)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = SettingsRowMetrics.minHeight)
-                .settingsRowTouchArea { expanded = true }
-                .padding(horizontal = SettingsRowMetrics.horizontal - SettingsRowMetrics.inset, vertical = SettingsRowMetrics.vertical - SettingsRowMetrics.insetVertical),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            RowTitle(title, help)
-            Spacer(Modifier.width(12.dp))
-            ValuePill(value) {
-                Icon(
-                    Lucide.ChevronsUpDown,
-                    null,
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
+        SettingsRowFrame(interaction = Modifier.clickable { expanded = true }) {
+            SettingsRowTitle(title, help)
+            Spacer(Modifier.width(SettingsMetrics.controlGap))
+            SettingsSelectValue(value)
         }
         ChatoneDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEachIndexed { i, opt ->
+            options.forEachIndexed { index, option ->
                 DropdownMenuItem(
-                    text = { Text(opt) },
-                    onClick = { onSelected(i); expanded = false })
+                    text = { Text(option, style = MaterialTheme.typography.bodyMedium) },
+                    trailingIcon = if (option == value) {
+                        { Icon(Lucide.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary) }
+                    } else null,
+                    onClick = {
+                        onSelected(index)
+                        expanded = false
+                    }
+                )
             }
         }
     }
@@ -256,18 +266,19 @@ fun SliderRow(
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
     valueLabel: String,
+    help: String? = null,
     onValueChange: (Float) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .settingsAnchor(label)
-            .padding(horizontal = SettingsRowMetrics.horizontal, vertical = SettingsRowMetrics.vertical)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RowTitle(label, null)
-            ValuePill(valueLabel)
-        }
-        ThinSlider(value = value, onValueChange = onValueChange, valueRange = valueRange)
+    SettingsSliderLayout(label, valueLabel, help) { modifier ->
+        ChatoneSlider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            modifier = modifier,
+            trackHeight = SettingsMetrics.sliderTrack,
+            knobSize = SettingsMetrics.sliderKnob
+        )
     }
 }
 
@@ -282,213 +293,63 @@ fun SliderRow(
     onFloatChange: ((Float) -> Unit)? = null,
     onValueChange: ((Float) -> Unit)? = null
 ) {
-    Column(
-        modifier = Modifier
-            .settingsAnchor(title)
-            .padding(horizontal = SettingsRowMetrics.horizontal, vertical = SettingsRowMetrics.vertical)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RowTitle(title, null)
-            ValuePill(valueLabel)
-        }
-        if (isFloat && onFloatChange != null) {
-            ChatoneSlider(
-                value = value / 100f,
-                onValueChange = onFloatChange,
-                valueRange = valueRange,
-                steps = steps
-            )
-        } else if (onValueChange != null) {
-            ChatoneSlider(
-                value = value.toFloat(),
-                onValueChange = onValueChange,
-                valueRange = valueRange,
-                steps = steps
-            )
-        }
-    }
-}
-
-@Composable
-fun HotkeyRow(
-    title: String,
-    subtitle: String,
-    currentHotkey: String,
-    allowMouseButtons: Boolean = false,
-    requireModifier: Boolean = false,
-    warning: String? = null,
-    onHotkeyChanged: (String) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .settingsAnchor(title)
-            .fillMaxWidth()
-            .padding(horizontal = SettingsRowMetrics.horizontal, vertical = SettingsRowMetrics.vertical + 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            HighlightedSettingsText(title, style = settingsTitleStyle(), color = MaterialTheme.colorScheme.onSurface)
-            if (subtitle.isNotBlank()) {
-                HighlightedSettingsText(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (!warning.isNullOrBlank()) {
-                Text(
-                    warning,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        HotkeyCaptureField(
-            currentHotkey = currentHotkey,
-            allowMouseButtons = allowMouseButtons,
-            requireModifier = requireModifier,
-            onHotkeyChanged = onHotkeyChanged
+    val change = (if (isFloat) onFloatChange else onValueChange) ?: return
+    SettingsSliderLayout(title, valueLabel) { modifier ->
+        ChatoneSlider(
+            value = if (isFloat) value / 100f else value.toFloat(),
+            onValueChange = change,
+            valueRange = valueRange,
+            steps = steps,
+            modifier = modifier,
+            trackHeight = SettingsMetrics.sliderTrack,
+            knobSize = SettingsMetrics.sliderKnob
         )
     }
 }
 
 @Composable
-fun HotkeyCaptureField(
-    currentHotkey: String,
-    modifier: Modifier = Modifier,
-    allowMouseButtons: Boolean = false,
-    requireModifier: Boolean = false,
-    onHotkeyChanged: (String) -> Unit
+internal fun SettingsSliderLayout(
+    title: String,
+    valueLabel: String,
+    help: String? = null,
+    slider: @Composable (Modifier) -> Unit
 ) {
-    var isRecording by remember { mutableStateOf(false) }
-    var rejected by remember { mutableStateOf(false) }
-    fun commit(combo: String) {
-        onHotkeyChanged(combo)
-        isRecording = false
-        rejected = false
-    }
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            color = if (isRecording) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(
-                1.dp,
-                if (isRecording) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-            ),
-            modifier = Modifier.widthIn(min = 110.dp)
-                .then(
-                    if (allowMouseButtons) Modifier.pointerInput(isRecording) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (!isRecording) continue
-                                if (event.type != PointerEventType.Press) continue
-                                val name = when {
-                                    event.buttons.isSecondaryPressed -> "mouse2"
-                                    event.buttons.isTertiaryPressed -> "mouse3"
-                                    event.buttons.isBackPressed -> "mouse4"
-                                    event.buttons.isForwardPressed -> "mouse5"
-                                    else -> null
-                                } ?: continue
-                                event.changes.forEach { it.consume() }
-                                commit(name)
-                            }
-                        }
-                    } else Modifier
-                )
-                .onKeyEvent { event ->
-                    if (!isRecording) return@onKeyEvent false
-                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent true
-                    if (event.key == Key.Escape) {
-                        commit(""); return@onKeyEvent true
-                    }
-                    val isCtrlKey = event.key in listOf(Key.CtrlLeft, Key.CtrlRight, Key.MetaLeft, Key.MetaRight)
-                    val isAltKey = event.key in listOf(Key.AltLeft, Key.AltRight)
-                    val isShiftKey = event.key in listOf(Key.ShiftLeft, Key.ShiftRight)
-                    if (requireModifier && (isCtrlKey || isAltKey || isShiftKey)) return@onKeyEvent true
-                    if (isCtrlKey && !event.isAltPressed && !event.isShiftPressed) {
-                        commit("ctrl"); return@onKeyEvent true
-                    }
-                    if (isAltKey) {
-                        val parts2 = mutableListOf<String>()
-                        if (event.isCtrlPressed || event.isMetaPressed) parts2.add("ctrl")
-                        parts2.add("alt")
-                        if (event.isShiftPressed) parts2.add("shift")
-                        commit(parts2.joinToString("+")); return@onKeyEvent true
-                    }
-                    if (isShiftKey && !event.isAltPressed && !(event.isCtrlPressed || event.isMetaPressed)) {
-                        commit("shift"); return@onKeyEvent true
-                    }
-                    val parts = mutableListOf<String>()
-                    if (event.isCtrlPressed || event.isMetaPressed) parts.add("ctrl")
-                    if (event.isAltPressed) parts.add("alt")
-                    if (event.isShiftPressed) parts.add("shift")
-                    val keyName = hotkeyKeyToName(event.key)
-                    if (keyName.isNotEmpty()) parts.add(keyName)
-                    val combo = parts.joinToString("+")
-                    if (requireModifier && !HotkeyBindings.isSafeTrigger(combo)) {
-                        rejected = true
-                        return@onKeyEvent true
-                    }
-                    commit(combo)
-                    true
-                }
-                .clickable { isRecording = true; rejected = false }
-        ) {
-            Text(
-                when {
-                    isRecording && rejected -> stringResource(Res.string.hotkey_needs_modifier)
-                    isRecording -> stringResource(Res.string.settings_recording)
-                    currentHotkey.isBlank() -> stringResource(Res.string.settings_hotkey_not_set)
-                    else -> currentHotkey.uppercase().replace("+", " + ")
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = when {
-                    isRecording && rejected -> MaterialTheme.colorScheme.error
-                    isRecording -> MaterialTheme.colorScheme.onPrimaryContainer
-                    currentHotkey.isBlank() -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-            )
-        }
-        if (currentHotkey.isNotBlank() || isRecording) {
-            ChatoneIconButton(
-                onClick = { commit("") },
-                modifier = Modifier.size(28.dp)
-            ) {
-                Icon(
-                    Lucide.X,
-                    null,
-                    modifier = Modifier.size(13.dp),
-                    tint = MaterialTheme.colorScheme.error
-                )
+    if (SettingsMetrics.compact) {
+        SettingsRowFrame(anchor = title) {
+            SettingsRowTitle(title, help)
+            Spacer(Modifier.width(SettingsMetrics.controlGap))
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                slider(Modifier.width(SettingsMetrics.sliderWidth).height(SLIDER_HEIGHT))
             }
+            SettingsValueText(valueLabel, Modifier.widthIn(min = VALUE_MIN_WIDTH).padding(start = 8.dp))
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .settingsAnchor(title)
+                .padding(horizontal = SettingsMetrics.rowHorizontal, vertical = SettingsMetrics.rowVertical)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SettingsRowTitle(title, help)
+                SettingsValueText(valueLabel)
+            }
+            slider(Modifier.fillMaxWidth())
         }
     }
 }
 
-private fun hotkeyKeyToName(key: Key): String = when (key) {
-    Key.Spacebar -> "space"; Key.Enter -> "enter"; Key.Tab -> "tab"
-    Key.Backspace -> "backspace"; Key.Delete -> "delete"
-    Key.MoveHome -> "home"; Key.MoveEnd -> "end"
-    Key.PageUp -> "pageup"; Key.PageDown -> "pagedown"
-    Key.DirectionUp -> "up"; Key.DirectionDown -> "down"
-    Key.DirectionLeft -> "left"; Key.DirectionRight -> "right"
-    Key.F1 -> "f1"; Key.F2 -> "f2"; Key.F3 -> "f3"; Key.F4 -> "f4"
-    Key.F5 -> "f5"; Key.F6 -> "f6"; Key.F7 -> "f7"; Key.F8 -> "f8"
-    Key.F9 -> "f9"; Key.F10 -> "f10"; Key.F11 -> "f11"; Key.F12 -> "f12"
-    else -> {
-        val code = key.keyCode
-        when {
-            code in 65L..90L -> ('A' + (code - 65).toInt()).lowercaseChar().toString()
-            code in 48L..57L -> (code - 48).toString()
-            else -> ""
-        }
-    }
+@Composable
+internal fun SettingsValueText(value: String, modifier: Modifier = Modifier) {
+    Text(
+        value,
+        modifier = modifier,
+        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.End,
+        maxLines = 1
+    )
 }
+
+private val CHECK_HALO = 5.dp
+private val VALUE_MIN_WIDTH = 44.dp
+private val SLIDER_HEIGHT = 20.dp

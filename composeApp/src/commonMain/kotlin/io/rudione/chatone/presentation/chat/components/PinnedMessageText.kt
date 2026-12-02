@@ -46,12 +46,14 @@ internal fun PinnedMessageText(
     message: DisplayMessage.PrivMsg,
     expanded: Boolean,
     onOpenLink: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fontSizeSp: Float = BASE_FONT_SP
 ) {
+    val k = fontSizeSp / BASE_FONT_SP
     val style = MaterialTheme.typography.bodySmall.copy(
         color = MaterialTheme.colorScheme.onSurface,
-        fontSize = 12.sp,
-        lineHeight = 18.sp
+        fontSize = fontSizeSp.sp,
+        lineHeight = (18f * k).sp
     )
     val nickname = rememberChatNickname(message.userId, message.username, message.displayName, message.color, message.sevenTvPaint)
     val badges = collectBadgeVisuals(
@@ -84,8 +86,8 @@ internal fun PinnedMessageText(
             val key = "badge_$index"
             appendInlineGlyph(key, badge.tooltip)
             append(" ")
-            inline[key] = InlineTextContent(Placeholder(13.sp, 13.sp, PlaceholderVerticalAlign.TextCenter)) {
-                BadgeIcon(badge, size = 13.dp)
+            inline[key] = InlineTextContent(Placeholder((13f * k).sp, (13f * k).sp, PlaceholderVerticalAlign.TextCenter)) {
+                BadgeIcon(badge, size = (13f * k).dp)
             }
         }
         if (paint != null) appendInlineGlyph("author", nickname.name)
@@ -104,13 +106,13 @@ internal fun PinnedMessageText(
                 }
                 is MessageToken.TwitchEmoteToken -> {
                     appendInlineGlyph(key, token.name)
-                    inline[key] = InlineTextContent(Placeholder(18.sp, 18.sp, PlaceholderVerticalAlign.TextCenter)) {
+                    inline[key] = InlineTextContent(Placeholder((18f * k).sp, (18f * k).sp, PlaceholderVerticalAlign.TextCenter)) {
                         AnimatedEmoteImage(token.url, token.name, Modifier.fillMaxSize())
                     }
                 }
                 is MessageToken.ThirdPartyEmoteToken -> {
                     appendInlineGlyph(key, token.emote.code)
-                    val (width, height) = computeEmoteDisplaySize(token.emote.width, token.emote.height, 18.sp)
+                    val (width, height) = computeEmoteDisplaySize(token.emote.width, token.emote.height, (18f * k).sp)
                     inline[key] = InlineTextContent(Placeholder(width, height, PlaceholderVerticalAlign.TextCenter)) {
                         PinnedEmote(token.emote, token.overlays)
                     }
@@ -118,8 +120,8 @@ internal fun PinnedMessageText(
                 is MessageToken.Mention -> withStyle(SpanStyle(color = nickname.color, fontWeight = FontWeight.Medium)) { append(token.username) }
                 is MessageToken.Cheer -> {
                     appendInlineGlyph(key, "${token.prefix}${token.amount}")
-                    inline[key] = InlineTextContent(Placeholder((20 + token.amount.toString().length * 7).sp, 18.sp, PlaceholderVerticalAlign.TextCenter)) {
-                        CheerToken(amount = token.amount, fontSizeSp = 12f)
+                    inline[key] = InlineTextContent(Placeholder(((20 + token.amount.toString().length * 7) * k).sp, (18f * k).sp, PlaceholderVerticalAlign.TextCenter)) {
+                        CheerToken(amount = token.amount, fontSizeSp = fontSizeSp)
                     }
                 }
                 is MessageToken.GifToken -> append("[${token.title}]")
@@ -147,3 +149,5 @@ private fun PinnedEmote(emote: GenericEmote, overlays: List<GenericEmote>) {
         }
     }
 }
+
+private const val BASE_FONT_SP = 12f

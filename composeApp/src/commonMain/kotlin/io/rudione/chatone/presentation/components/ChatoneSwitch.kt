@@ -2,7 +2,12 @@ package io.rudione.chatone.presentation.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -40,11 +45,19 @@ import io.rudione.chatone.icons.lucide.X
 @Composable
 fun ChatoneSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource? = null
 ) {
-    val changeValue = controlToggle(onCheckedChange)
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val thumbScale by animateFloatAsState(
+        targetValue = if (pressed && enabled) PRESSED_THUMB_SCALE else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+        label = "thumbScale"
+    )
+    val changeValue = onCheckedChange?.let { controlToggle(it) }
     val cs = MaterialTheme.colorScheme
     val description = stringResource(if (checked) Res.string.switch_state_on else Res.string.switch_state_off)
 
@@ -77,13 +90,15 @@ fun ChatoneSwitch(
                 color = borderColor,
                 shape = RoundedCornerShape(24.dp)
             )
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onValueChange = changeValue
+            .then(
+                if (changeValue != null) Modifier.toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    interactionSource = source,
+                    indication = null,
+                    onValueChange = changeValue
+                ) else Modifier
             )
             .padding(vertical = 2.dp)
     ) {
@@ -91,6 +106,10 @@ fun ChatoneSwitch(
             modifier = Modifier
                 .offset { IntOffset(thumbOffset.roundToPx(), 0) }
                 .size(24.dp)
+                .graphicsLayer {
+                    scaleX = thumbScale
+                    scaleY = thumbScale
+                }
                 .clip(CircleShape)
                 .drawBehind { drawRect(thumbColor) },
             contentAlignment = Alignment.Center
@@ -113,3 +132,5 @@ fun ChatoneSwitch(
         }
     }
 }
+
+private const val PRESSED_THUMB_SCALE = 1.14f

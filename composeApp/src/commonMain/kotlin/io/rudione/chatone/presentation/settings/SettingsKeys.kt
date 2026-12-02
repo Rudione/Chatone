@@ -5,6 +5,7 @@ internal object SettingsKeys {
     const val TIMESTAMP_FORMAT = "timestamp_format"
     const val SHOW_DELETED = "show_deleted"
     const val SHOW_VIEWER_JOIN_LEAVE = "show_viewer_join_leave"
+    const val SHOW_WHISPERS_IN_CHAT = "show_whispers_in_chat"
     const val IMAGE_UPLOADER = "image_uploader_config"
     const val IMAGE_UPLOADER_TRUSTED_HOST = "image_uploader_trusted_host"
     const val SCROLLBACK_LIMIT = "scrollback_limit"

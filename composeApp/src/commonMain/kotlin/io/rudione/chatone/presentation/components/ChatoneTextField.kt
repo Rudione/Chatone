@@ -1,5 +1,8 @@
 package io.rudione.chatone.presentation.components
 
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.Immutable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -47,7 +50,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.rudione.chatone.util.system.GlobalKeyDispatcher
 
-private val FieldShape = RoundedCornerShape(10.dp)
+@Immutable
+data class ChatoneFieldMetrics(val paddingVertical: Dp, val cornerRadius: Dp) {
+    val shape: Shape = RoundedCornerShape(cornerRadius)
+
+    companion object {
+        val Regular = ChatoneFieldMetrics(paddingVertical = 7.dp, cornerRadius = 10.dp)
+        val Compact = ChatoneFieldMetrics(paddingVertical = 4.dp, cornerRadius = 7.dp)
+    }
+}
+
+val LocalChatoneFieldMetrics = staticCompositionLocalOf { ChatoneFieldMetrics.Regular }
 
 @Composable
 fun ChatoneFieldLabel(
@@ -83,11 +96,13 @@ fun ChatoneTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
-    contentPaddingVertical: Dp = 7.dp,
+    contentPaddingVertical: Dp = LocalChatoneFieldMetrics.current.paddingVertical,
     placeholderColor: Color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val fieldMetrics = LocalChatoneFieldMetrics.current
+    val fieldShape = fieldMetrics.shape
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()
@@ -175,13 +190,13 @@ fun ChatoneTextField(
                                 color = accent.copy(alpha = 0.16f * focusProgress),
                                 topLeft = Offset(-glow / 2f, -glow / 2f),
                                 size = Size(size.width + glow, size.height + glow),
-                                cornerRadius = CornerRadius(10.dp.toPx() + glow / 2f),
+                                cornerRadius = CornerRadius(fieldMetrics.cornerRadius.toPx() + glow / 2f),
                                 style = Stroke(width = glow)
                             )
                         }
-                        .clip(FieldShape)
+                        .clip(fieldShape)
                         .background(containerColor)
-                        .border(borderWidth, borderColor, FieldShape)
+                        .border(borderWidth, borderColor, fieldShape)
                         .padding(horizontal = 10.dp, vertical = contentPaddingVertical)
                         .defaultMinSize(minHeight = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,

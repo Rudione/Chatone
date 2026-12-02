@@ -70,7 +70,7 @@ internal fun ProfileAkaChip(names: List<NameHistoryEntry>) {
                 Text(
                     "+${names.size - 1}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+                    color = muted.copy(alpha = 0.6f)
                 )
             }
         }

@@ -27,6 +27,7 @@ import io.rudione.chatone.util.Result
 import io.rudione.chatone.util.system.AppDataCleaner
 import io.rudione.chatone.util.system.AppRestarter
 import io.rudione.chatone.util.system.isDesktopPlatform
+import io.rudione.chatone.presentation.chat.components.ChatTopBarSizing
 import io.rudione.chatone.util.security.SecretVault
 import io.rudione.chatone.util.security.getSecret
 import io.rudione.chatone.util.security.putSecret
@@ -204,6 +205,7 @@ class SettingsViewModel(
                 ) ?: SettingsState.TimestampFormat.H24,
                 showDeletedMessages = settings.getBoolean(SettingsKeys.SHOW_DELETED, true),
                 showViewerJoinLeave = settings.getBoolean(SettingsKeys.SHOW_VIEWER_JOIN_LEAVE, false),
+                showWhispersInChat = settings.getBoolean(SettingsKeys.SHOW_WHISPERS_IN_CHAT, true),
                 imageUploader = try {
                     settings.getStringOrNull(SettingsKeys.IMAGE_UPLOADER)
                         ?.let { json.decodeFromString<ImageUploaderConfig>(it) }
@@ -268,7 +270,7 @@ class SettingsViewModel(
                 giphyApiKey = settings.getSecret(SettingsKeys.GIPHY_API_KEY),
                 clipPreviewWidth = settings.getInt(SettingsKeys.CLIP_PREVIEW_WIDTH, 140),
                 chatScrollbarWidth = settings.getInt(SettingsKeys.CHAT_SCROLLBAR_WIDTH, 12),
-                chatTopBarHeight = settings.getInt(SettingsKeys.CHAT_TOP_BAR_HEIGHT, 36).coerceIn(28, 64),
+                chatTopBarHeight = ChatTopBarSizing.clamp(settings.getInt(SettingsKeys.CHAT_TOP_BAR_HEIGHT, ChatTopBarSizing.defaultHeight)),
                 wallpaperPath = settings.getStringOrNull(SettingsKeys.WALLPAPER_PATH) ?: "",
                 wallpaperDisplayConfig = wallpaperDisplayConfig,
                 closeEmotePickerOnMouseLeave = settings.getBoolean(
@@ -564,6 +566,11 @@ class SettingsViewModel(
                     )
                 )
                 update { it.copy(imageUploader = event.config) }
+            }
+
+            is SettingsEvent.OnShowWhispersInChatChanged -> {
+                settings.putBoolean(SettingsKeys.SHOW_WHISPERS_IN_CHAT, event.show)
+                update { it.copy(showWhispersInChat = event.show) }
             }
 
             is SettingsEvent.OnShowViewerJoinLeaveChanged -> {
@@ -988,7 +995,7 @@ class SettingsViewModel(
             }
 
             is SettingsEvent.OnChatTopBarHeightChanged -> {
-                val h = event.height.coerceIn(28, 64)
+                val h = ChatTopBarSizing.clamp(event.height)
                 settings.putInt(SettingsKeys.CHAT_TOP_BAR_HEIGHT, h)
                 update { it.copy(chatTopBarHeight = h) }
             }

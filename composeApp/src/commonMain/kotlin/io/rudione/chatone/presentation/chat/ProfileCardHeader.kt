@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
 import io.rudione.chatone.data.remote.GqlUserDossier
 import io.rudione.chatone.data.remote.NameHistoryEntry
 import io.rudione.chatone.domain.model.SevenTvUserCosmetic
@@ -104,7 +105,7 @@ internal fun ProfileCardHeader(
                 .background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center
         ) {
-            if (data.avatarUrl.isNotEmpty()) {
+            if (data.avatarUrl.isNotEmpty() && !LocalStreamerPrivacy.current.avatarsHidden) {
                 AsyncImage(
                     model = data.avatarUrl,
                     contentDescription = data.displayName,
@@ -172,7 +173,7 @@ internal fun ProfileCardHeader(
                                 Lucide.Pencil,
                                 contentDescription = stringResource(Res.string.profile_editor_edit),
                                 modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                             )
                         }
                     }
@@ -243,8 +244,7 @@ internal fun ProfileCardHeader(
                 followText?.let { date ->
                     ProfileIdentityLine(
                         icon = ProfileIconFollow,
-                        text = date,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+                        text = date
                     )
                 }
             }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -28,6 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+private val ThumbSlotMinHeight = 16.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,13 +63,15 @@ fun ChatoneSlider(
             inactiveTrackColor = inactive
         ),
         thumb = {
-            Box(
-                modifier = Modifier
-                    .size(knobSize)
-                    .shadow(4.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
-                    .background(if (enabled) Color.White else Color.White.copy(alpha = 0.5f), CircleShape)
-                    .border(1.dp, Color.Black.copy(alpha = 0.18f), CircleShape)
-            )
+            Box(modifier = Modifier.heightIn(min = ThumbSlotMinHeight), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(knobSize)
+                        .shadow(4.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                        .background(if (enabled) Color.White else Color.White.copy(alpha = 0.5f), CircleShape)
+                        .border(1.dp, Color.Black.copy(alpha = 0.18f), CircleShape)
+                )
+            }
         },
         track = { sliderState ->
             val span = sliderState.valueRange.endInclusive - sliderState.valueRange.start

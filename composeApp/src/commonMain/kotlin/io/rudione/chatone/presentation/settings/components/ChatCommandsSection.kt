@@ -1,5 +1,10 @@
 package io.rudione.chatone.presentation.settings.components
 
+import io.rudione.chatone.icons.lucide.Plus
+import io.rudione.chatone.icons.lucide.Lucide
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
+import io.rudione.chatone.presentation.components.ChatoneButtonTone
+import io.rudione.chatone.presentation.components.ChatoneButton
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.cancel
 import chatone.composeapp.generated.resources.save
@@ -28,7 +33,6 @@ import chatone.composeapp.generated.resources.settings_recording
 import org.jetbrains.compose.resources.stringResource
 import io.rudione.chatone.presentation.components.expressive.HelpHint
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -45,9 +49,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,7 +60,7 @@ import io.rudione.chatone.domain.model.ChatCommand
 import io.rudione.chatone.domain.model.ChatCommandKind
 import io.rudione.chatone.domain.model.Macro
 import io.rudione.chatone.presentation.chat.keyToChar
-import io.rudione.chatone.presentation.components.ChatoneSwitch
+import io.rudione.chatone.presentation.components.rows.SettingsToggle
 import io.rudione.chatone.presentation.settings.SettingsEvent
 import io.rudione.chatone.presentation.settings.SettingsState
 import kotlin.time.Clock
@@ -76,9 +77,10 @@ fun ChatCommandsSection(
 ) {
     var dialogTarget by remember { mutableStateOf<DialogTarget?>(null) }
 
-    SectionShell {
-        HeaderBlock()
-        DividerThin()
+    SettingsGroup(
+        title = stringResource(Res.string.settings_commands_title),
+        help = stringResource(Res.string.settings_commands_desc)
+    ) {
         Toolbar(
             count = state.chatCommands.size,
             onAdd = { dialogTarget = DialogTarget.Create(newDraft()) }
@@ -138,60 +140,11 @@ private fun newDraft() = ChatCommand(
 )
 
 @Composable
-private fun SectionShell(content: @Composable ColumnScope.() -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        scheme.surfaceContainerHigh.copy(alpha = 0.75f),
-                        scheme.surfaceContainerLow.copy(alpha = 0.60f)
-                    )
-                )
-            )
-            .border(
-                1.dp,
-                Brush.verticalGradient(
-                    listOf(
-                        scheme.outline.copy(alpha = 0.20f),
-                        scheme.outline.copy(alpha = 0.06f)
-                    )
-                ),
-                RoundedCornerShape(16.dp)
-            )
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) { content() }
-    }
-}
-
-@Composable
 private fun DividerThin() {
     HorizontalDivider(
         thickness = 0.5.dp,
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
     )
-}
-
-@Composable
-private fun HeaderBlock() {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        BasicText(
-            stringResource(Res.string.settings_commands_title),
-            modifier = Modifier.weight(1f, fill = false),
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.onSurface
-            )
-        )
-        HelpHint(title = stringResource(Res.string.settings_commands_title), text = stringResource(Res.string.settings_commands_desc), size = 28.dp)
-    }
 }
 
 @Composable
@@ -202,19 +155,13 @@ private fun Toolbar(count: Int, onAdd: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        FilledTonalButton(
+        ChatoneButton(
+            text = stringResource(Res.string.settings_commands_add),
             onClick = onAdd,
-            modifier = Modifier.height(30.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Icon(Icons.Filled.Add, null, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.width(4.dp))
-            BasicText(
-                stringResource(Res.string.settings_commands_add),
-                style = MaterialTheme.typography.labelSmall.copy(color = scheme.onSecondaryContainer)
-            )
-        }
+            tone = ChatoneButtonTone.Neutral,
+            icon = Lucide.Plus,
+            height = SettingsMetrics.buttonHeight
+        )
         Spacer(Modifier.weight(1f))
         BasicText(
             "$count",
@@ -325,7 +272,7 @@ private fun CommandTableRow(
             Icon(
                 Icons.Filled.Delete, null,
                 modifier = Modifier.size(14.dp),
-                tint = scheme.error.copy(alpha = 0.75f)
+                tint = scheme.onSurfaceVariant
             )
         }
     }
@@ -472,32 +419,21 @@ private fun CommandEditDialog(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
+                    ChatoneButton(
+                        text = stringResource(Res.string.cancel),
                         onClick = onDismiss,
-                        modifier = Modifier.weight(1f).height(38.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                    ) {
-                        BasicText(
-                            stringResource(Res.string.cancel),
-                            style = MaterialTheme.typography.labelMedium.copy(color = scheme.primary)
-                        )
-                    }
-                    Button(
+                        tone = ChatoneButtonTone.Neutral,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ChatoneButton(
+                        text = stringResource(Res.string.save),
                         onClick = { onSave(draft) },
-                        modifier = Modifier.weight(1f).height(38.dp),
-                        shape = RoundedCornerShape(10.dp),
                         enabled = draft.trigger.isNotBlank() && (
                             (draft.kind == ChatCommandKind.TEXT && draft.replacement.isNotBlank()) ||
-                            (draft.kind == ChatCommandKind.MACRO && draft.macroId != null)
-                        ),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                    ) {
-                        BasicText(
-                            stringResource(Res.string.save),
-                            style = MaterialTheme.typography.labelMedium.copy(color = scheme.onPrimary)
-                        )
-                    }
+                                (draft.kind == ChatCommandKind.MACRO && draft.macroId != null)
+                            ),
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -606,9 +542,9 @@ private fun MacroPicker(
             DropdownMenuItem(
                 text = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Add, null, modifier = Modifier.size(14.dp), tint = scheme.primary)
+                        Icon(Icons.Filled.Add, null, modifier = Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
                         Spacer(Modifier.width(6.dp))
-                        BasicText(stringResource(Res.string.settings_commands_create_macro), style = MaterialTheme.typography.bodySmall.copy(color = scheme.primary))
+                        BasicText(stringResource(Res.string.settings_commands_create_macro), style = MaterialTheme.typography.bodySmall.copy(color = scheme.onSurface))
                     }
                 },
                 onClick = { expanded = false; onCreate() }
@@ -680,7 +616,7 @@ private fun HotkeyCapture(hotkey: String, onChanged: (String) -> Unit) {
                 onClick = { onChanged(""); recording = false },
                 modifier = Modifier.size(28.dp)
             ) {
-                Icon(Icons.Filled.Close, null, modifier = Modifier.size(13.dp), tint = scheme.error)
+                Icon(Icons.Filled.Close, null, modifier = Modifier.size(13.dp), tint = scheme.onSurfaceVariant)
             }
         }
     }
@@ -706,7 +642,7 @@ private fun ToggleRow(
             )
             HelpHint(title = label, text = description, size = 28.dp)
         }
-        ChatoneSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        SettingsToggle(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

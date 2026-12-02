@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.settings.sections
 
+import io.rudione.chatone.presentation.chat.components.ChatTopBarSizing
 import chatone.composeapp.generated.resources.settings_size_large
 import chatone.composeapp.generated.resources.settings_size_medium
 import chatone.composeapp.generated.resources.settings_size_small
@@ -30,7 +31,6 @@ import chatone.composeapp.generated.resources.settings_hide_emoji_button
 import chatone.composeapp.generated.resources.settings_hide_emoji_button_desc
 import chatone.composeapp.generated.resources.settings_hide_placeholder
 import chatone.composeapp.generated.resources.settings_hide_placeholder_desc
-import chatone.composeapp.generated.resources.settings_history_group
 import chatone.composeapp.generated.resources.settings_hub_group_chat_panel
 import chatone.composeapp.generated.resources.settings_hub_group_message_look
 import chatone.composeapp.generated.resources.settings_hub_group_mouse
@@ -58,6 +58,8 @@ import chatone.composeapp.generated.resources.settings_show_repeated_counter_des
 import chatone.composeapp.generated.resources.settings_show_timestamps_desc
 import chatone.composeapp.generated.resources.settings_show_viewer_join_leave
 import chatone.composeapp.generated.resources.settings_show_viewer_join_leave_desc
+import chatone.composeapp.generated.resources.settings_show_whispers_in_chat
+import chatone.composeapp.generated.resources.settings_show_whispers_in_chat_desc
 import chatone.composeapp.generated.resources.settings_smooth_chat
 import chatone.composeapp.generated.resources.settings_smooth_chat_desc
 import chatone.composeapp.generated.resources.settings_timestamp12h
@@ -103,10 +105,6 @@ internal fun ChatContent(state: SettingsState, vm: SettingsViewModel) {
         second = if (pointer) {
             { MouseGroup(state, vm) }
         } else null
-    )
-    SettingsPair(
-        first = { HistoryGroup(state, vm) },
-        second = { MentionTabsGroup(state, vm) }
     )
     SettingsPair(
         first = { TranslationGroup(state, vm) },
@@ -203,6 +201,10 @@ private fun MessagesGroup(state: SettingsState, vm: SettingsViewModel) {
             vm.sendEvent(SettingsEvent.OnShowViewerJoinLeaveChanged(it))
         }
         RowDivider()
+        SwitchRow(stringResource(Res.string.settings_show_whispers_in_chat), stringResource(Res.string.settings_show_whispers_in_chat_desc), state.showWhispersInChat) {
+            vm.sendEvent(SettingsEvent.OnShowWhispersInChatChanged(it))
+        }
+        RowDivider()
         SwitchRow(stringResource(Res.string.settings_smooth_chat), stringResource(Res.string.settings_smooth_chat_desc), state.smoothChatEnabled) {
             vm.sendEvent(SettingsEvent.OnSmoothChatEnabledChanged(it))
         }
@@ -216,6 +218,11 @@ private fun MessagesGroup(state: SettingsState, vm: SettingsViewModel) {
                 stringResource(Res.string.settings_seconds_unit, state.repeatedMessageWindow)
             ) { vm.sendEvent(SettingsEvent.OnRepeatedWindowChanged(it.toInt())) }
         }
+        RowDivider()
+        SliderRow(
+            stringResource(Res.string.settings_message_history_limit), state.scrollbackLimit, 100f..2000f, 18,
+            stringResource(Res.string.settings_messages_unit, state.scrollbackLimit)
+        ) { vm.sendEvent(SettingsEvent.OnScrollbackLimitChanged(it.toInt())) }
     }
 }
 
@@ -224,6 +231,10 @@ private fun ChatPanelGroup(state: SettingsState, vm: SettingsViewModel) {
     SettingsGroup(stringResource(Res.string.settings_hub_group_chat_panel)) {
         SwitchRow(stringResource(Res.string.settings_show_chat_header), stringResource(Res.string.settings_show_chat_header_desc), state.showChatHeader) {
             vm.sendEvent(SettingsEvent.OnShowChatHeaderChanged(it))
+        }
+        RowDivider()
+        SwitchRow(stringResource(Res.string.settings_mention_tabs), stringResource(Res.string.settings_mention_tabs_desc), state.mentionTabsEnabled) {
+            vm.sendEvent(SettingsEvent.OnMentionTabsChanged(it))
         }
         SliderRow(
             label = stringResource(Res.string.settings_chat_scrollbar_width),
@@ -235,8 +246,8 @@ private fun ChatPanelGroup(state: SettingsState, vm: SettingsViewModel) {
         SliderRow(
             label = stringResource(Res.string.settings_chat_top_bar_height),
             value = state.chatTopBarHeight.toFloat(),
-            valueRange = 28f..64f,
-            steps = 17,
+            valueRange = ChatTopBarSizing.heightRange.first.toFloat()..ChatTopBarSizing.heightRange.last.toFloat(),
+            steps = (ChatTopBarSizing.heightRange.last - ChatTopBarSizing.heightRange.first) / 2 - 1,
             valueLabel = "${state.chatTopBarHeight} dp"
         ) { vm.sendEvent(SettingsEvent.OnChatTopBarHeightChanged(it.toInt())) }
     }
@@ -268,25 +279,6 @@ private fun MouseGroup(state: SettingsState, vm: SettingsViewModel) {
         RowDivider()
         SwitchRow(stringResource(Res.string.settings_close_on_mouse_leave), stringResource(Res.string.settings_close_on_mouse_leave_desc), state.closeEmotePickerOnMouseLeave) {
             vm.sendEvent(SettingsEvent.OnCloseEmotePickerOnMouseLeaveChanged(it))
-        }
-    }
-}
-
-@Composable
-private fun HistoryGroup(state: SettingsState, vm: SettingsViewModel) {
-    SettingsGroup(stringResource(Res.string.settings_history_group)) {
-        SliderRow(
-            stringResource(Res.string.settings_message_history_limit), state.scrollbackLimit, 100f..2000f, 18,
-            stringResource(Res.string.settings_messages_unit, state.scrollbackLimit)
-        ) { vm.sendEvent(SettingsEvent.OnScrollbackLimitChanged(it.toInt())) }
-    }
-}
-
-@Composable
-private fun MentionTabsGroup(state: SettingsState, vm: SettingsViewModel) {
-    SettingsGroup(stringResource(Res.string.settings_mention_tabs)) {
-        SwitchRow(stringResource(Res.string.settings_mention_tabs), stringResource(Res.string.settings_mention_tabs_desc), state.mentionTabsEnabled) {
-            vm.sendEvent(SettingsEvent.OnMentionTabsChanged(it))
         }
     }
 }

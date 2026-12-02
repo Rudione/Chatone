@@ -68,6 +68,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -358,6 +359,7 @@ internal fun MessageInput(
                 isFocused = isFocused,
                 primaryCol = primaryCol,
                 textStyle = metrics.textStyle(),
+                verticalPadding = metrics.fieldVerticalPadding,
                 focusRequester = focusRequester,
                 interactionSource = interactionSource,
                 hidePlaceholder = hidePlaceholder,
@@ -698,6 +700,7 @@ private fun RowScope.MessageInputTextField(
     isFocused: Boolean,
     primaryCol: Color,
     textStyle: TextStyle,
+    verticalPadding: Dp,
     focusRequester: FocusRequester,
     interactionSource: MutableInteractionSource,
     hidePlaceholder: Boolean,
@@ -720,7 +723,7 @@ private fun RowScope.MessageInputTextField(
             onValueChange = onTfvChange,
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 4.dp, top = 4.dp, bottom = 4.dp)
+                .padding(start = 4.dp, top = verticalPadding, bottom = verticalPadding)
                 .focusRequester(focusRequester)
                 .pointerInput(Unit) {
                     awaitPointerEventScope {

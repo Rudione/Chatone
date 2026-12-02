@@ -1,5 +1,7 @@
 package io.rudione.chatone.presentation.settings.components
 
+import io.rudione.chatone.presentation.components.workspace.WorkspaceSuccess
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
 import org.jetbrains.compose.resources.getString
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.settings_hub_uploader_add_field
@@ -76,8 +78,9 @@ internal fun UploadsContent(state: SettingsState, onEvent: (SettingsEvent) -> Un
         SwitchRow(stringResource(Res.string.uploader_enable), stringResource(Res.string.uploader_desc), config.enabled) { update(config.copy(enabled = it)) }
         RowDivider()
         SwitchRow(stringResource(Res.string.uploader_ask_on_upload), null, config.askOnUpload) { update(config.copy(askOnUpload = it)) }
+        RowDivider()
+        UploadLibraryRows(config, update)
     }
-    UploadLibraryControls(config, update)
     UploaderServiceGroup(config, update)
 }
 
@@ -93,8 +96,8 @@ private fun UploaderServiceGroup(
     var checking by remember { mutableStateOf(false) }
     SettingsGroup(stringResource(Res.string.settings_hub_uploader_service_group)) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(horizontal = SettingsMetrics.rowHorizontal, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsMetrics.cardSpacing)
         ) {
             val requestUrlSecret = rememberSecretVisibility()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,7 +178,8 @@ private fun UploaderServiceGroup(
                         }
                     },
                     enabled = config.requestUrl.isNotBlank() && !checking,
-                    tone = ChatoneButtonTone.Neutral
+                    tone = ChatoneButtonTone.Neutral,
+                    height = SettingsMetrics.buttonHeight
                 )
                 if (checking) {
                     Spacer(Modifier.width(8.dp))
@@ -186,7 +190,7 @@ private fun UploaderServiceGroup(
                     Text(
                         text,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (statusOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        color = if (statusOk) WorkspaceSuccess else MaterialTheme.colorScheme.error
                     )
                 }
             }
@@ -239,7 +243,7 @@ private fun UploaderFormFieldsEditor(config: ImageUploaderConfig, update: (Image
                         Lucide.X,
                         contentDescription = stringResource(Res.string.settings_hub_uploader_remove_field),
                         modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.error
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -249,7 +253,8 @@ private fun UploaderFormFieldsEditor(config: ImageUploaderConfig, update: (Image
                 text = stringResource(Res.string.settings_hub_uploader_add_field),
                 onClick = { update(config.copy(formFields = fields + UploaderFormField())) },
                 tone = ChatoneButtonTone.Neutral,
-                icon = Lucide.Plus
+                icon = Lucide.Plus,
+                height = SettingsMetrics.buttonHeight
             )
         }
     }

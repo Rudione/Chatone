@@ -123,7 +123,7 @@
     <string name="settings_font_italic">Курсив</string>
     <string name="settings_font_underline">Подчёркивание</string>
     <string name="settings_font_strikethrough">Зачёркивание</string>
-    <string name="settings_font_preview">Пример</string>
+    <string name="settings_font_style">Начертание</string>
     <string name="settings_font_reset">Сбросить</string>
     <string name="settings_font_remove">Удалить шрифт</string>
     <string name="chat_show_badges">Показывать значки</string>
@@ -396,7 +396,6 @@
     <string name="settings_emote_picker">Панель эмоутов</string>
     <string name="settings_close_on_mouse_leave">Закрывать при уходе курсора</string>
     <string name="settings_close_on_mouse_leave_desc">Скрывать панель эмоутов, когда курсор уходит с неё</string>
-    <string name="settings_history_group">История</string>
     <string name="settings_message_history_limit">Лимит истории сообщений</string>
     <string name="settings_messages_unit">%1$s сообщений</string>
     <string name="settings_add_rule">Добавить правило</string>
@@ -438,8 +437,7 @@
     <string name="settings_volume">Громкость</string>
     <string name="settings_background_preview">Превью фона</string>
     <string name="settings_overlay_opacity">Затемнение</string>
-    <string name="settings_transparent">Прозрачно</string>
-    <string name="settings_opaque">Непрозрачно</string>
+    <string name="settings_overlay_opacity_help">Насколько затемнять картинку под чатом. При 0% она видна полностью, при 100% почти не видна.</string>
     <string name="settings_choose_background_image">Выбрать изображение фона…</string>
     <string name="settings_change_image">Изменить изображение…</string>
     <string name="settings_supports_image_formats">Поддерживаются JPG, PNG, WebP.</string>
@@ -648,10 +646,6 @@
     <string name="auth_first_party_granted">Готово! Продолжаем…</string>
     <string name="streamer_mode_title">Режим стримера</string>
     <string name="streamer_mode_hide_data">Скрывать приватные данные на экране</string>
-    <string name="streamer_mask_tokens">Маскировать токены</string>
-    <string name="streamer_hide_mod">Скрывать мод-действия</string>
-    <string name="streamer_hide_thumbs">Скрывать превью стримов</string>
-    <string name="streamer_suppress_notif">Скрывать системные и всплывающие уведомления</string>
     <string name="ai_config_title">ИИ-ассистент</string>
     <string name="ai_enable">Включить ассистента</string>
     <string name="ai_enable_desc">Работает с локальным Ollama (бесплатно, офлайн) или облачным API по вашему ключу.</string>
@@ -776,7 +770,6 @@
     <string name="profile_more_actions">Ещё</string>
     <string name="profile_open_seventv">Открыть на 7TV</string>
     <string name="profile_sub_hidden_short">скрыт</string>
-    <string name="profile_timeouts_label">Муты</string>
     <string name="profile_tab_dossier">Досье</string>
     <string name="profile_dossier_unavailable">Досье недоступно</string>
     <string name="profile_dossier_account_age">Аккаунту</string>
@@ -2572,7 +2565,6 @@
     <string name="ai_consent_settings">Разрешение действует для конкретного адреса. Отзыв также остановит AI-мониторинг и подсветку.</string>
     <string name="window_pin">Закрепить поверх других окон</string>
     <string name="window_unpin">Открепить окно</string>
-    <string name="streamer_hide_private_messages">Скрывать личные сообщения</string>
     <string name="streamer_private_messages_hidden">Личные сообщения скрыты, пока включён режим стримера.</string>
     <string name="upload_link_actions">Нажми, чтобы скопировать · ПКМ или удержание, чтобы вставить</string>
     <string name="pin_collapsed">Раскрыть закреплённое сообщение</string>
@@ -3011,7 +3003,6 @@
     <string name="stream_update_tags">Теги</string>
     <string name="stream_update_language">Язык</string>
     <string name="stream_update_was">Было:</string>
-    <string name="streamer_stream_updates">Показывать в чате, что изменилось на стриме</string>
     <plurals name="stream_dashboard_changes">
         <item quantity="one">%1$d изменение</item>
         <item quantity="few">%1$d изменения</item>
@@ -3019,7 +3010,7 @@
         <item quantity="other">%1$d изменения</item>
     </plurals>
     <string name="streamer_mode_switch">Включить режим стримера</string>
-    <string name="streamer_mode_help">Скрывает токены, превью стримов, личные сообщения и уведомления, чтобы они не попали в эфир. Полезно, когда OBS захватывает окно Chatone.</string>
+    <string name="streamer_mode_help">Прячет то, что не должно попасть в эфир. Включите, когда OBS захватывает окно Chatone.</string>
     <string name="streamer_trigger_title">Когда включать</string>
     <string name="streamer_trigger_manual">Вручную</string>
     <string name="streamer_trigger_obs">Когда открыт OBS</string>
@@ -3031,4 +3022,36 @@
     <string name="streamer_status_on_live">Идёт эфир, режим включён</string>
     <string name="streamer_status_paused_obs">Выключен вручную до перезапуска OBS</string>
     <string name="streamer_status_paused_live">Выключен вручную до следующего эфира</string>
+    <string name="whisper_inline_label">ЛС</string>
+    <string name="whisper_inline_write">Написать</string>
+    <string name="settings_show_whispers_in_chat">Личные сообщения в чате</string>
+    <string name="settings_show_whispers_in_chat_desc">Новые ЛС появляются и в открытом чате. Их видите только вы.</string>
+    <string name="privacy_veil_reveal">Показать</string>
+    <string name="streamer_group_hide">Прятать на экране</string>
+    <string name="streamer_item_tokens">Токены и ключи</string>
+    <string name="streamer_item_links">Картинки из ссылок</string>
+    <string name="streamer_item_links_help">Превью картинок и клипов в чате размываются. Чтобы посмотреть, нажмите на глаз.</string>
+    <string name="streamer_item_thumbs">Превью трансляций</string>
+    <string name="streamer_item_avatars">Аватарки в карточке пользователя</string>
+    <string name="streamer_item_held">Сообщения на проверке AutoMod</string>
+    <string name="streamer_item_held_help">Текст размыт, пока вы не нажмёте на глаз.</string>
+    <string name="streamer_group_chat">Убрать из чата</string>
+    <string name="streamer_item_mod_notices">Баны, таймауты и удаления</string>
+    <string name="streamer_item_mod_notices_help">Строки о действиях модераторов не появятся в чате и экранном чате. Кнопки модерации останутся.</string>
+    <string name="streamer_item_whispers">Личные сообщения</string>
+    <string name="streamer_item_whispers_help">ЛС не будет в чате, во всплывающих уведомлениях и в окне ЛС.</string>
+    <string name="streamer_group_quiet">Приглушить</string>
+    <string name="streamer_item_mention_sound">Звук упоминаний</string>
+    <string name="streamer_item_popups">Всплывающие уведомления</string>
+    <string name="streamer_item_popups_help">Уведомления о стримах и упоминаниях не будут всплывать поверх окон.</string>
+    <string name="streamer_group_extra">Показывать в чате</string>
+    <string name="streamer_item_updates">Что изменилось на стриме</string>
+    <string name="streamer_item_updates_help">Когда меняется название, категория или теги, в чате появляется карточка.</string>
+    <string name="settings_category_look">Оформление</string>
+    <string name="settings_category_chat">Чат</string>
+    <string name="settings_category_tools">Инструменты</string>
+    <string name="settings_category_profile">Профиль</string>
+    <string name="settings_font_add_file">Добавить файл шрифта (.ttf, .otf)</string>
+    <string name="settings_pause_mode_toggle">Нажатием</string>
+    <string name="settings_pause_mode_hold">Пока держите</string>
 </resources>

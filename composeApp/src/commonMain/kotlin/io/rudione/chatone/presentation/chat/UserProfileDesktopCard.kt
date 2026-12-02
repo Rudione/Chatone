@@ -47,7 +47,8 @@ internal data class ProfileCardData(
     val isBroadcaster: Boolean,
     val isModerator: Boolean,
     val isVip: Boolean,
-    val isSubscriber: Boolean
+    val isSubscriber: Boolean,
+    val isBanned: Boolean = false
 )
 
 internal data class ProfileCardCallbacks(
@@ -91,6 +92,7 @@ internal fun UserProfileDesktopCard(
     else selectedTab
     var notesOpen by remember(data.userId) { mutableStateOf(false) }
     var archiveSearchOpen by remember(data.userId) { mutableStateOf(false) }
+    val banState = rememberProfileBanState(data.userId, data.isBanned)
     val archive = profileState.archive
     val feedViewport = rememberProfileFeedViewport(data.userId)
     var noteText by remember(data.userId) { mutableStateOf(noteRepository.getNote(data.userId) ?: "") }
@@ -122,7 +124,6 @@ internal fun UserProfileDesktopCard(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val compact = maxWidth < PROFILE_CARD_COMPACT_WIDTH
-        val inlineSearch = maxWidth >= PROFILE_CARD_INLINE_SEARCH_WIDTH
         val feedFontSize = if (compact) (chatFontSizeSp * 0.85f).coerceAtLeast(10f)
         else chatFontSizeSp
 
@@ -190,10 +191,17 @@ internal fun UserProfileDesktopCard(
                 ProfileModerationStrip(
                     canModerate = true,
                     targetIsBroadcaster = data.isBroadcaster,
+                    targetBanned = banState.resolve(data.isBanned, profileState.moderationHistory.endsBanned),
                     compact = compact,
-                    onTimeout = callbacks.onTimeout,
+                    onTimeout = { seconds ->
+                        banState.lifted()
+                        callbacks.onTimeout(seconds)
+                    },
                     onBan = callbacks.onBan,
-                    onUnban = callbacks.onUnban
+                    onUnban = {
+                        banState.lifted()
+                        callbacks.onUnban()
+                    }
                 )
             }
 
@@ -207,11 +215,12 @@ internal fun UserProfileDesktopCard(
                 historyCount = profileState.moderationHistory.totalActions,
                 showHistory = showHistory,
                 compact = compact,
-                trailing = {
+                trailingReserve = if (activeTab == ProfileCardTab.Messages && archive.isSupported) ARCHIVE_CONTROLS_COLLAPSED_WIDTH else 0.dp,
+                trailing = { inlineWidth ->
                     if (activeTab == ProfileCardTab.Messages) {
                         ProfileArchiveControls(
                             archive = archive,
-                            inlineSearch = inlineSearch,
+                            inlineWidth = inlineWidth,
                             searchExpanded = archiveSearchOpen,
                             onToggleSearch = {
                                 if (archiveSearchOpen && archive.isSearching) archive.updateQuery("")
@@ -220,15 +229,16 @@ internal fun UserProfileDesktopCard(
                             visibleMonth = feedViewport.visibleMonth
                         )
                     }
+                },
+                below = { collapsed ->
+                    if (collapsed) {
+                        ProfileArchiveSearchBar(
+                            archive = archive,
+                            visible = activeTab == ProfileCardTab.Messages && (archiveSearchOpen || archive.isSearching)
+                        )
+                    }
                 }
             )
-
-            if (!inlineSearch) {
-                ProfileArchiveSearchBar(
-                    archive = archive,
-                    visible = activeTab == ProfileCardTab.Messages && (archiveSearchOpen || archive.isSearching)
-                )
-            }
 
             Box(
                 modifier = Modifier

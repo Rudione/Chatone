@@ -1,5 +1,21 @@
 package io.rudione.chatone.presentation.settings.theme_settings
 
+import io.rudione.chatone.presentation.components.rows.SettingsValueText
+import io.rudione.chatone.presentation.components.FitText
+import io.rudione.chatone.icons.lucide.Plus
+import io.rudione.chatone.icons.lucide.Check
+import io.rudione.chatone.icons.lucide.ChevronDown
+import io.rudione.chatone.icons.lucide.ChevronUp
+import io.rudione.chatone.icons.lucide.WandSparkles
+import io.rudione.chatone.icons.lucide.RotateCcw
+import io.rudione.chatone.icons.lucide.Lucide
+import io.rudione.chatone.presentation.components.rows.SettingsToggle
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
+import io.rudione.chatone.presentation.components.SettingsPanelShapes
+import io.rudione.chatone.presentation.components.SettingsPanelTitle
+import io.rudione.chatone.presentation.components.settingsPanel
+import io.rudione.chatone.presentation.components.ChatoneButtonTone
+import io.rudione.chatone.presentation.components.ChatoneButton
 import chatone.composeapp.generated.resources.ui_bottom_bar
 import chatone.composeapp.generated.resources.ui_channel_list_left_rail
 import chatone.composeapp.generated.resources.ui_input_field_emoji_send
@@ -162,7 +178,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.rudione.chatone.domain.model.ChatoneColorTokens
 import io.rudione.chatone.presentation.components.ChatoneSlider
-import io.rudione.chatone.presentation.components.ChatoneSwitch
 import io.rudione.chatone.presentation.components.ChatoneTextField
 import io.rudione.chatone.presentation.settings.components.ColorTokensEditor
 import io.rudione.chatone.presentation.settings.components.ColorTokenGroup
@@ -172,7 +187,6 @@ import io.rudione.chatone.presentation.theme.*
 import kotlin.time.Clock
 import io.rudione.chatone.presentation.components.ChatoneIconButton
 import io.rudione.chatone.presentation.components.ChatoneActionRow
-import io.rudione.chatone.presentation.components.ChatoneButtonText
 import io.rudione.chatone.presentation.components.ChatoneLazyScrollbar
 import io.rudione.chatone.presentation.settings.SettingsState
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -215,20 +229,7 @@ fun ThemeSettingsScreen(
     }
 
     Scaffold(
-        topBar = {
-            LargeTopAppBar(
-                title = {
-                    Column {
-                        Text(stringResource(Res.string.theme_title), fontWeight = FontWeight.Bold)
-                        Text(stringResource(Res.string.theme_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                },
-                navigationIcon = {
-                    FilledTonalIconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, null) }
-                },
-                colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)
-            )
-        }
+        topBar = { ThemeScreenHeader(onNavigateBack) }
     ) { padding ->
         Column(modifier = Modifier.padding(padding)) {
             val themeTabs = listOf(
@@ -316,26 +317,23 @@ private fun ThemesTab(
     var contrast by remember { mutableStateOf(0f) }
     val preview = remember(seed, isDark, contrast) { ColorSchemeGenerator.generateFromSeed(seed.toArgb(), isDark, contrast) }
 
-    ThemeTabList(spacing = 12.dp) {
+    ThemeTabList {
         item(key = "generator_actions", contentType = "generator_actions") {
             ChatoneActionRow {
-                FilledTonalButton(
+                ChatoneButton(
+                    text = stringResource(Res.string.theme_auto_generate),
                     onClick = onToggleGenerator,
-                    modifier = Modifier.widthIn(min = 150.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = if (showGenerator) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.secondaryContainer
-                    )
-                ) {
-                    Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    ChatoneButtonText(stringResource(Res.string.theme_auto_generate))
-                }
-                OutlinedButton(onClick = onReset, modifier = Modifier.widthIn(min = 120.dp)) {
-                    Icon(Icons.Default.Refresh, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    ChatoneButtonText(stringResource(Res.string.theme_reset))
-                }
+                    tone = if (showGenerator) ChatoneButtonTone.Primary else ChatoneButtonTone.Neutral,
+                    icon = Lucide.WandSparkles,
+                    height = SettingsMetrics.buttonHeight
+                )
+                ChatoneButton(
+                    text = stringResource(Res.string.theme_reset),
+                    onClick = onReset,
+                    tone = ChatoneButtonTone.Neutral,
+                    icon = Lucide.RotateCcw,
+                    height = SettingsMetrics.buttonHeight
+                )
             }
         }
         item(key = "generator_panel", contentType = "generator_panel") {
@@ -363,24 +361,24 @@ private fun BackgroundTab(
     wallpaper: WallpaperState,
     onBlurType: (BlurType) -> Unit, onBlurRadius: (Float) -> Unit, onDimming: (Float) -> Unit
 ) {
-    ThemeTabList(spacing = 16.dp) {
+    ThemeTabList {
         item(key = "chat_blur_info", contentType = "chat_blur_info") {
             InfoBanner(stringResource(Res.string.theme_ui_chat_blur_info))
         }
         item(key = "chat_blur_style", contentType = "chat_blur_style") {
-            SectionCard(stringResource(Res.string.theme_ui_chat_blur_style), icon = Icons.Outlined.BlurOn) {
+            SectionCard(stringResource(Res.string.theme_ui_chat_blur_style)) {
                 BlurTypeSelector(wallpaper.blurType, onBlurType)
             }
         }
         item(key = "blur_intensity", contentType = "blur_intensity") {
             AnimatedVisibility(wallpaper.blurType != BlurType.NONE) {
-                SectionCard(stringResource(Res.string.theme_ui_blur_intensity), icon = Icons.Outlined.Tune) {
+                SectionCard(stringResource(Res.string.theme_ui_blur_intensity)) {
                     LabeledSlider(stringResource(Res.string.theme_ui_radius), wallpaper.blurRadius, onBlurRadius, 0f..40f, "${wallpaper.blurRadius.toInt()}dp")
                 }
             }
         }
         item(key = "overlay_dimming", contentType = "overlay_dimming") {
-            SectionCard(stringResource(Res.string.theme_ui_overlay_dimming), icon = Icons.Outlined.BrightnessLow) {
+            SectionCard(stringResource(Res.string.theme_ui_overlay_dimming)) {
                 LabeledSlider(stringResource(Res.string.theme_ui_dim), wallpaper.overlayDimming, onDimming, 0f..1f, "${(wallpaper.overlayDimming*100).toInt()}%")
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -408,7 +406,7 @@ private fun PanelsTab(
 ) {
     val hasCustomValues = panelConfig != PanelColorConfig()
 
-    ThemeTabList(spacing = 16.dp) {
+    ThemeTabList {
         item(key = "panel_blur_info", contentType = "panel_blur_info") {
             InfoBanner(stringResource(Res.string.theme_ui_panels_info))
         }
@@ -419,21 +417,20 @@ private fun PanelsTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    FilledTonalButton(
+                    ChatoneButton(
+                        text = stringResource(Res.string.theme_reset_all_panels),
                         onClick = onResetAll,
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                    ) {
-                        Icon(Icons.Default.Refresh, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(Res.string.theme_reset_all_panels), color = MaterialTheme.colorScheme.onErrorContainer)
-                    }
+                        tone = ChatoneButtonTone.Danger,
+                        icon = Lucide.RotateCcw,
+                        height = SettingsMetrics.buttonHeight
+                    )
                 }
             }
         }
 
         item(key = "panel_sidebar", contentType = "panel_sidebar") {
             PanelSection(
-                title = stringResource(Res.string.ui_sidebar), subtitle = stringResource(Res.string.ui_channel_list_left_rail), icon = Icons.Outlined.ViewSidebar,
+                title = stringResource(Res.string.ui_sidebar), subtitle = stringResource(Res.string.ui_channel_list_left_rail),
                 useCustom = panelConfig.useSidebarCustomColor,
                 onUseCustomChanged = { onUpdate(panelConfig.copy(useSidebarCustomColor = it)) },
                 colorArgb = panelConfig.sidebarCustomColor,
@@ -459,7 +456,7 @@ private fun PanelsTab(
 
         item(key = "panel_top_bar", contentType = "panel_top_bar") {
             PanelSection(
-                title = stringResource(Res.string.ui_top_bar), subtitle = stringResource(Res.string.ui_mod_buttons_channel_tabs), icon = Icons.Outlined.Crop75,
+                title = stringResource(Res.string.ui_top_bar), subtitle = stringResource(Res.string.ui_mod_buttons_channel_tabs),
                 useCustom = panelConfig.useTopBarCustomColor,
                 onUseCustomChanged = { onUpdate(panelConfig.copy(useTopBarCustomColor = it)) },
                 colorArgb = panelConfig.topBarCustomColor,
@@ -485,7 +482,7 @@ private fun PanelsTab(
 
         item(key = "panel_bottom_bar", contentType = "panel_bottom_bar") {
             PanelSection(
-                title = stringResource(Res.string.ui_bottom_bar), subtitle = stringResource(Res.string.ui_input_field_emoji_send), icon = Icons.Outlined.TextFields,
+                title = stringResource(Res.string.ui_bottom_bar), subtitle = stringResource(Res.string.ui_input_field_emoji_send),
                 useCustom = panelConfig.useBottomBarCustomColor,
                 onUseCustomChanged = { onUpdate(panelConfig.copy(useBottomBarCustomColor = it)) },
                 colorArgb = panelConfig.bottomBarCustomColor,
@@ -523,10 +520,10 @@ private fun ChatColorTab(
     val cfg = wallpaper.chatColorConfig
     val wallpaperActive = wallpaper.isActive
 
-    ThemeTabList(spacing = 16.dp) {
+    ThemeTabList {
 
         item(key = "color_tokens", contentType = "color_tokens") {
-            SectionCard(stringResource(Res.string.colors_section_title), subtitle = stringResource(Res.string.colors_section_subtitle), icon = Icons.Outlined.Palette) {
+            SectionCard(stringResource(Res.string.colors_section_title), subtitle = stringResource(Res.string.colors_section_subtitle)) {
                 ColorTokensEditor(
                     tokens = colorTokens,
                     onChange = onColorTokensChange,
@@ -537,27 +534,14 @@ private fun ChatColorTab(
 
         if (wallpaperActive) {
             item(key = "wallpaper_notice", contentType = "wallpaper_notice") {
-                Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Wallpaper, null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(20.dp))
-                        Text(
-                            stringResource(Res.string.theme_ui_wallpaper_active),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                    }
-                }
+                InfoBanner(stringResource(Res.string.theme_ui_wallpaper_active), Icons.Outlined.Wallpaper)
             }
         } else {
             item(key = "no_wallpaper_info", contentType = "no_wallpaper_info") { InfoBanner("No wallpaper active — you can set a custom chat background colour below.") }
         }
 
         item(key = "chat_background", contentType = "chat_background") {
-            SectionCard(stringResource(Res.string.theme_ui_chat_background), icon = Icons.Outlined.Chat) {
+            SectionCard(stringResource(Res.string.theme_ui_chat_background)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text(stringResource(Res.string.theme_custom_color), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -569,7 +553,7 @@ private fun ChatColorTab(
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    ChatoneSwitch(
+                    SettingsToggle(
                         checked = cfg.useCustomColor && !wallpaperActive,
                         onCheckedChange = { if (!wallpaperActive) onUpdate(cfg.copy(useCustomColor = it)) },
                         enabled = !wallpaperActive
@@ -590,16 +574,18 @@ private fun ChatColorTab(
         }
 
         item(key = "fine_tuning", contentType = "fine_tuning") {
-            SectionCard(stringResource(Res.string.theme_ui_fine_tuning), icon = Icons.Outlined.Tune) {
+            SectionCard(stringResource(Res.string.theme_ui_fine_tuning)) {
 
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(stringResource(Res.string.theme_adjustments), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (cfg != ChatColorConfig()) {
-                        TextButton(onClick = onReset) {
-                            Icon(Icons.Default.Refresh, null, Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(Res.string.theme_reset), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                        }
+                        ChatoneButton(
+                            text = stringResource(Res.string.theme_reset),
+                            onClick = onReset,
+                            tone = ChatoneButtonTone.Neutral,
+                            icon = Lucide.RotateCcw,
+                            height = SettingsMetrics.buttonHeight
+                        )
                     }
                 }
                 LabeledSlider(stringResource(Res.string.theme_ui_opacity), cfg.backgroundAlpha, { onUpdate(cfg.copy(backgroundAlpha = it)) }, 0.1f..1f, "${(cfg.backgroundAlpha*100).toInt()}%")
@@ -619,7 +605,6 @@ private fun ChatColorTab(
 @Composable
 private fun PanelSection(
     title: String, subtitle: String,
-    icon: ImageVector,
     useCustom: Boolean, onUseCustomChanged: (Boolean) -> Unit,
     colorArgb: Int?, onColorChanged: (Int) -> Unit,
     alpha: Float, onAlphaChanged: (Float) -> Unit,
@@ -631,18 +616,17 @@ private fun PanelSection(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    SectionCard(title, subtitle, icon) {
+    SectionCard(title, subtitle) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
 
             if (isCustomised) {
-                TextButton(
+                ChatoneButton(
+                    text = stringResource(Res.string.theme_reset),
                     onClick = onResetSection,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Icon(Icons.Default.Refresh, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(Res.string.theme_reset), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                }
+                    tone = ChatoneButtonTone.Neutral,
+                    icon = Lucide.RotateCcw,
+                    height = SettingsMetrics.buttonHeight
+                )
             } else {
                 Text(
                     stringResource(Res.string.theme_ui_default),
@@ -652,11 +636,14 @@ private fun PanelSection(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(if (expanded) stringResource(Res.string.theme_ui_less) else stringResource(Res.string.theme_ui_more))
-                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, Modifier.size(16.dp))
-                }
-                ChatoneSwitch(checked = useCustom, onCheckedChange = onUseCustomChanged)
+                ChatoneButton(
+                    text = if (expanded) stringResource(Res.string.theme_ui_less) else stringResource(Res.string.theme_ui_more),
+                    onClick = { expanded = !expanded },
+                    tone = ChatoneButtonTone.Neutral,
+                    icon = if (expanded) Lucide.ChevronUp else Lucide.ChevronDown,
+                    height = SettingsMetrics.buttonHeight
+                )
+                SettingsToggle(checked = useCustom, onCheckedChange = onUseCustomChanged)
             }
         }
 
@@ -707,7 +694,7 @@ private fun ChatSimulationPreview(wallpaper: WallpaperState) {
         Msg("NewViewer123", Color(0xFFFFD54F), "Hello! First time watching PauseChamp", null, null, isFirst = true),
     ) }
 
-    SectionCard(stringResource(Res.string.theme_ui_chat_preview), icon = Icons.Outlined.Visibility) {
+    SectionCard(stringResource(Res.string.theme_ui_chat_preview)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error))
             Text(stringResource(Res.string.theme_live_preview), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
@@ -772,25 +759,24 @@ private fun GlobalTab(
 ) {
     val isNonDefault = displayConfig != WallpaperDisplayConfig()
 
-    ThemeTabList(spacing = 16.dp) {
+    ThemeTabList {
 
         item(key = "reset_colors", contentType = "reset_colors") {
 
             AnimatedVisibility(isNonDefault) {
-                FilledTonalButton(
+                ChatoneButton(
+                    text = stringResource(Res.string.theme_reset_all_appearance),
                     onClick = onResetAll,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-                ) {
-                    Icon(Icons.Default.Refresh, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(Res.string.theme_reset_all_appearance), color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.SemiBold)
-                }
+                    tone = ChatoneButtonTone.Danger,
+                    icon = Lucide.RotateCcw,
+                    height = SettingsMetrics.buttonHeight,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
         item(key = "master_color", contentType = "master_color") {
-            SectionCard(stringResource(Res.string.theme_ui_one_color), icon = Icons.Outlined.Palette) {
+            SectionCard(stringResource(Res.string.theme_ui_one_color)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text(stringResource(Res.string.theme_master_color), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -800,7 +786,7 @@ private fun GlobalTab(
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    ChatoneSwitch(
+                    SettingsToggle(
                         checked = displayConfig.useMasterColor,
                         onCheckedChange = { onUpdate(displayConfig.copy(useMasterColor = it)) }
                     )
@@ -835,7 +821,7 @@ private fun GlobalTab(
         }
 
         item(key = "glow_effects", contentType = "glow_effects") {
-            SectionCard(stringResource(Res.string.theme_glow_effects), icon = Icons.Outlined.AutoAwesome) {
+            SectionCard(stringResource(Res.string.theme_glow_effects)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(stringResource(Res.string.theme_glow_effects), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -844,7 +830,7 @@ private fun GlobalTab(
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    ChatoneSwitch(
+                    SettingsToggle(
                         checked = displayConfig.glowEffectsEnabled,
                         onCheckedChange = { onUpdate(displayConfig.copy(glowEffectsEnabled = it)) }
                     )
@@ -853,7 +839,7 @@ private fun GlobalTab(
         }
 
         item(key = "global_adjustments", contentType = "global_adjustments") {
-            SectionCard(stringResource(Res.string.theme_ui_global), icon = Icons.Outlined.Tune) {
+            SectionCard(stringResource(Res.string.theme_ui_global)) {
                 Text(stringResource(Res.string.theme_applied_on_top), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
                 LabeledSlider(stringResource(Res.string.theme_ui_brightness), displayConfig.globalBrightness, { onUpdate(displayConfig.copy(globalBrightness = it)) }, -0.8f..0.8f, adjStr(displayConfig.globalBrightness))
@@ -864,12 +850,14 @@ private fun GlobalTab(
                 Spacer(Modifier.height(4.dp))
                 val isDefaultAdj = displayConfig.globalBrightness == 0f && displayConfig.globalSaturation == 1f && displayConfig.globalContrast == 1f
                 AnimatedVisibility(!isDefaultAdj) {
-                    TextButton(onClick = { onUpdate(displayConfig.copy(globalBrightness = 0f, globalSaturation = 1f, globalContrast = 1f)) },
-                        modifier = Modifier.align(Alignment.End)) {
-                        Icon(Icons.Default.Refresh, null, Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(Res.string.theme_reset_adjustments), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
-                    }
+                    ChatoneButton(
+                        text = stringResource(Res.string.theme_reset_adjustments),
+                        onClick = { onUpdate(displayConfig.copy(globalBrightness = 0f, globalSaturation = 1f, globalContrast = 1f)) },
+                        tone = ChatoneButtonTone.Neutral,
+                        icon = Lucide.RotateCcw,
+                        height = SettingsMetrics.buttonHeight,
+                        modifier = Modifier.align(Alignment.End)
+                    )
                 }
             }
         }
@@ -917,7 +905,7 @@ private fun AutoGeneratorPanel(
     preview: ColorScheme, onApply: () -> Unit
 ) {
     var showPicker by remember { mutableStateOf(false) }
-    SectionCard(stringResource(Res.string.theme_ui_auto_generator), icon = Icons.Default.AutoAwesome) {
+    SectionCard(stringResource(Res.string.theme_ui_auto_generator)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(seedColor)
                 .border(2.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
@@ -929,7 +917,7 @@ private fun AutoGeneratorPanel(
                 Text("#${seedColor.toArgb().toUInt().toString(16).padStart(8,'0').substring(2).uppercase()}", style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                 Text(stringResource(Res.string.theme_drag_tap_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            FilledTonalButton(onClick = { showPicker = true }) { Text(stringResource(Res.string.theme_pick)) }
+            ChatoneButton(text = stringResource(Res.string.theme_pick), onClick = { showPicker = true }, tone = ChatoneButtonTone.Neutral, height = SettingsMetrics.buttonHeight)
         }
         Spacer(Modifier.height(12.dp))
         Row(
@@ -955,9 +943,12 @@ private fun AutoGeneratorPanel(
             }
         }
         Spacer(Modifier.height(14.dp))
-        Button(onClick = onApply, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-            Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(Res.string.theme_apply_theme), fontWeight = FontWeight.SemiBold)
-        }
+        ChatoneButton(
+            text = stringResource(Res.string.theme_apply_theme),
+            onClick = onApply,
+            icon = Lucide.Check,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
     if (showPicker) ColorPickerDialog(seedColor, { onSeedChanged(it); showPicker = false }, { showPicker = false })
 }
@@ -965,28 +956,28 @@ private fun AutoGeneratorPanel(
 @Composable
 private fun ThemeCard(theme: CustomThemeConfig, isSelected: Boolean, onSelect: (CustomThemeConfig) -> Unit, onDelete: (CustomThemeConfig) -> Unit = {}) {
     val s = remember(theme) { ColorSchemeGenerator.generateFromSeed(theme.seedColor, theme.isDark, theme.contrastLevel) }
-    Card(Modifier.fillMaxWidth().clickable { onSelect(theme) }
-        .border(if (isSelected) 2.dp else 1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(0.3f) else MaterialTheme.colorScheme.surfaceContainerLow)
+    val shape = SettingsPanelShapes.of(theme.id)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .settingsPanel(theme.id)
+            .then(if (isSelected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f), shape) else Modifier)
+            .clickable { onSelect(theme) }
+            .padding(SettingsMetrics.cardPadding)
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Row(Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(8.dp))) {
-                listOf(s.primary, s.secondary, s.tertiary, s.surface, s.error).forEach { c -> Box(Modifier.weight(1f).fillMaxHeight().background(c)) }
+        Row(Modifier.fillMaxWidth().height(20.dp).clip(SettingsMetrics.fieldShape)) {
+            listOf(s.primary, s.secondary, s.tertiary, s.surface, s.error).forEach { c -> Box(Modifier.weight(1f).fillMaxHeight().background(c)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(theme.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text("#${theme.seedColor.toUInt().toString(16).padStart(8,'0').substring(2).uppercase()} · ${if (theme.isDark) "Dark" else "Light"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(theme.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text("#${theme.seedColor.toUInt().toString(16).padStart(8,'0').substring(2).uppercase()} · ${if (theme.isDark) "Dark" else "Light"}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (isSelected) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                    Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(4.dp).size(16.dp))
-                }
-                Spacer(Modifier.width(4.dp))
-                ChatoneIconButton(onClick = { onDelete(theme) }, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error.copy(0.7f), modifier = Modifier.size(16.dp))
-                }
+            if (isSelected) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            ChatoneIconButton(onClick = { onDelete(theme) }, modifier = Modifier.size(SettingsMetrics.buttonHeight)) {
+                Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -1147,27 +1138,60 @@ private fun ChatColorPresets(onPick: (Int) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SectionCard(title: String, subtitle: String? = null, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow), elevation = CardDefaults.cardElevation(1.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(32.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp)) }
+private fun ThemeScreenHeader(onNavigateBack: () -> Unit) {
+    if (!SettingsMetrics.compact) {
+        LargeTopAppBar(
+            title = {
+                Column {
+                    Text(stringResource(Res.string.theme_title), fontWeight = FontWeight.Bold)
+                    Text(stringResource(Res.string.theme_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Column { Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold); if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            Spacer(Modifier.height(14.dp)); content()
+            },
+            navigationIcon = {
+                FilledTonalIconButton(onClick = onNavigateBack) { Icon(Icons.Default.ArrowBack, null) }
+            },
+            colors = TopAppBarDefaults.largeTopAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)
+        )
+        return
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ChatoneIconButton(onClick = onNavigateBack, modifier = Modifier.size(SettingsMetrics.buttonHeight + 2.dp)) {
+            Icon(Icons.Default.ArrowBack, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurface)
         }
+        Column {
+            Text(stringResource(Res.string.theme_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(Res.string.theme_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        SettingsPanelTitle(title, subtitle)
+        Column(
+            modifier = Modifier.fillMaxWidth().settingsPanel(title).padding(SettingsMetrics.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(SettingsMetrics.cardSpacing),
+            content = content
+        )
     }
 }
 
 @Composable
 private fun LabeledSlider(label: String, value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, display: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(72.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FitText(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, minFontSize = 9.sp, modifier = Modifier.width(LABEL_WIDTH))
         ThinSlider(value = value, onValueChange = onChange, valueRange = range, modifier = Modifier.weight(1f))
-        Text(display, style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(56.dp), textAlign = TextAlign.End, fontFamily = FontFamily.Monospace)
+        SettingsValueText(display, Modifier.width(56.dp))
     }
 }
 
@@ -1188,13 +1212,23 @@ fun ThinSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     modifier: Modifier = Modifier
 ) {
-    ChatoneSlider(
-        value = value,
-        onValueChange = onValueChange,
-        valueRange = valueRange,
-        modifier = modifier
-    )
+    if (!SettingsMetrics.compact) {
+        ChatoneSlider(value = value, onValueChange = onValueChange, valueRange = valueRange, modifier = modifier)
+        return
+    }
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        ChatoneSlider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            modifier = modifier.height(CompactSliderHeight),
+            trackHeight = SettingsMetrics.sliderTrack,
+            knobSize = SettingsMetrics.sliderKnob
+        )
+    }
 }
+
+private val CompactSliderHeight = 20.dp
 
 @Composable
 private fun PreviewChip(label: String, bg: Color, fg: Color, modifier: Modifier = Modifier) {
@@ -1207,12 +1241,18 @@ private fun PreviewChip(label: String, bg: Color, fg: Color, modifier: Modifier 
 }
 
 @Composable
-private fun InfoBanner(text: String) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-            Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(16.dp).padding(top = 2.dp))
-            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-        }
+private fun InfoBanner(text: String, icon: ImageVector = Icons.Outlined.Info) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(SettingsMetrics.fieldShape)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp).padding(top = 1.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1224,7 +1264,7 @@ private fun EmptyThemesPlaceholder(onCreate: () -> Unit) {
         }
         Text(stringResource(Res.string.theme_no_custom_themes), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Text(stringResource(Res.string.theme_use_auto_generator), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FilledTonalButton(onClick = onCreate) { Icon(Icons.Default.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(Res.string.theme_create_theme)) }
+        ChatoneButton(text = stringResource(Res.string.theme_create_theme), onClick = onCreate, tone = ChatoneButtonTone.Neutral, icon = Lucide.Plus, height = SettingsMetrics.buttonHeight)
     }
 }
 
@@ -1256,7 +1296,7 @@ private fun genId() = "theme_${Clock.System.now().toEpochMilliseconds()}_${(0..9
 
 @Composable
 private fun ThemeTabList(
-    spacing: Dp = 16.dp,
+    spacing: Dp = SettingsMetrics.panelGap + 2.dp,
     content: LazyListScope.() -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -1298,3 +1338,5 @@ private val ChatBackgroundPresets = listOf(
     Res.string.theme_ui_color_slate to Color(0xFF0F1621), Res.string.theme_ui_color_teal to Color(0xFF071A1A), Res.string.theme_ui_color_ember to Color(0xFF1A0A08),
     Res.string.theme_ui_color_white to Color(0xFFFFFFFF), Res.string.theme_ui_color_light to Color(0xFFF2F2F8)
 )
+
+private val LABEL_WIDTH = 104.dp

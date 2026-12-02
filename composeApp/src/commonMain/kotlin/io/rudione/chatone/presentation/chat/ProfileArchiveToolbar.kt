@@ -62,6 +62,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.rudione.chatone.data.remote.LogMonth
 import io.rudione.chatone.icons.lucide.CalendarDays
@@ -78,12 +79,10 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 
-internal val PROFILE_CARD_INLINE_SEARCH_WIDTH = 470.dp
-
 @Composable
 internal fun ProfileArchiveControls(
     archive: UserLogArchiveState,
-    inlineSearch: Boolean,
+    inlineWidth: Dp?,
     searchExpanded: Boolean,
     onToggleSearch: () -> Unit,
     modifier: Modifier = Modifier,
@@ -91,12 +90,15 @@ internal fun ProfileArchiveControls(
 ) {
     if (!archive.isSupported) return
     Row(
-        modifier = modifier,
+        modifier = modifier.then(if (inlineWidth != null) Modifier.widthIn(max = inlineWidth) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        if (inlineSearch) {
-            ArchiveSearchField(archive = archive, modifier = Modifier.width(150.dp))
+        if (inlineWidth != null) {
+            ArchiveSearchField(
+                archive = archive,
+                modifier = Modifier.weight(1f, fill = false).widthIn(min = InlineSearchMinWidth, max = InlineSearchMaxWidth)
+            )
         } else {
             val tint = if (searchExpanded || archive.isSearching) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
@@ -396,3 +398,7 @@ internal fun monthLabel(month: LogMonth): String =
 @Composable
 internal fun shortMonthLabel(month: LogMonth): String =
     "${stringArrayResource(Res.array.insights_months_short).getOrElse(month.month - 1) { month.month.toString() }}'${(month.year % 100).toString().padStart(2, '0')}"
+
+internal val ARCHIVE_CONTROLS_COLLAPSED_WIDTH = 104.dp
+private val InlineSearchMinWidth = 110.dp
+private val InlineSearchMaxWidth = 240.dp

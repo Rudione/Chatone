@@ -41,36 +41,53 @@ class StreamerModeControllerTest {
     }
 
     @Test
-    fun modActionsStayVisibleInStreamerModeByDefault() {
+    fun defaultsHideOnlyWhatShouldNeverReachStream() {
         val settings = InMemorySettings()
         settings.putBoolean("streamer_mode_enabled", true)
 
         val state = StreamerModeController(settings).state.value
 
         assertTrue(state.enabled)
-        assertFalse(state.modActionsHidden)
+        assertTrue(state.linkPreviewsBlurred)
+        assertTrue(state.mentionSoundsMuted)
+        assertTrue(state.privateMessagesHidden)
+        assertFalse(state.moderationNoticesHidden)
+        assertFalse(state.avatarsHidden)
+        assertFalse(state.heldMessagesHidden)
     }
 
     @Test
-    fun legacyHideModValueIsDropped() {
+    fun legacyModButtonKeysAreDropped() {
         val settings = InMemorySettings()
         settings.putBoolean("streamer_mode_enabled", true)
         settings.putBoolean("streamer_mode_hide_mod", true)
+        settings.putBoolean("streamer_mode_hide_mod_v2", true)
 
         val state = StreamerModeController(settings).state.value
 
-        assertFalse(state.modActionsHidden)
+        assertFalse(state.moderationNoticesHidden)
         assertFalse(settings.hasKey("streamer_mode_hide_mod"))
+        assertFalse(settings.hasKey("streamer_mode_hide_mod_v2"))
     }
 
     @Test
-    fun explicitOptInStillHidesModActions() {
+    fun optionsPersistAcrossInstances() {
         val settings = InMemorySettings()
         settings.putBoolean("streamer_mode_enabled", true)
-        StreamerModeController(settings).setOptions { it.copy(hideModActions = true) }
+        StreamerModeController(settings).setOptions { it.copy(hideModerationNotices = true, muteMentionSounds = false) }
 
         val state = StreamerModeController(settings).state.value
 
-        assertTrue(state.modActionsHidden)
+        assertTrue(state.moderationNoticesHidden)
+        assertFalse(state.mentionSoundsMuted)
+    }
+
+    @Test
+    fun nothingIsHiddenWhileModeIsOff() {
+        val state = StreamerModeController(InMemorySettings()).state.value
+
+        assertFalse(state.linkPreviewsBlurred)
+        assertFalse(state.privateMessagesHidden)
+        assertFalse(state.mentionSoundsMuted)
     }
 }

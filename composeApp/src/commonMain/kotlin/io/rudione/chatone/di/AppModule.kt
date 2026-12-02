@@ -90,8 +90,6 @@ import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.serialization.kotlinx.json.json
 import io.rudione.chatone.data.auth.LoginSiteResolver
-import io.rudione.chatone.data.local.DatabaseDriverFactory
-import io.rudione.chatone.data.local.createDatabase
 import io.rudione.chatone.data.remote.AiAssistantClient
 import io.rudione.chatone.data.remote.BadgeHqClient
 import io.rudione.chatone.data.remote.CommunityBadgeClient
@@ -366,12 +364,14 @@ val networkModule = module {
         )
     }
     single {
+        val streamerMode = get<StreamerModeController>()
         MentionSoundService(
             source = get<MentionSoundRepository>(),
             output = NotificationSoundPlayer,
             prefs = SettingsMentionPrefs(get()),
             scope = get(IoScopeQualifier),
-            now = { Clock.System.now().toEpochMilliseconds() }
+            now = { Clock.System.now().toEpochMilliseconds() },
+            gate = { streamerMode.state.value.mentionSoundsMuted }
         )
     }
 

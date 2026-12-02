@@ -13,6 +13,7 @@ actual fun DetachedProfileWindow(
     showModActions: Boolean,
     canManageRoles: Boolean,
     isBlocked: Boolean,
+    isBanned: Boolean,
     onBlock: () -> Unit,
     onUnblock: () -> Unit,
     onTimeout: (Int) -> Unit,

@@ -89,6 +89,7 @@ internal fun PlatformUserPopup(
                     ProfileModerationStrip(
                         canModerate = true,
                         targetIsBroadcaster = message.isBroadcaster,
+                        targetBanned = moderation.banned,
                         onTimeout = { seconds -> moderation.onTimeout(seconds); onDismiss() },
                         onBan = { moderation.onBan(); onDismiss() },
                         onUnban = { moderation.onUnban(); onDismiss() }
@@ -121,6 +122,7 @@ internal fun PlatformUserPopup(
 }
 
 internal class PlatformUserModeration(
+    val banned: Boolean,
     val onTimeout: (Int) -> Unit,
     val onBan: () -> Unit,
     val onUnban: () -> Unit

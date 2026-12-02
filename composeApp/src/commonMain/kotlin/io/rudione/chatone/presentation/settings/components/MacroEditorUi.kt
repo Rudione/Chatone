@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.settings.components
 
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
 import io.rudione.chatone.presentation.settings.sections.hotkeyConflictLabel
 import io.rudione.chatone.presentation.settings.sections.rememberHotkeyBindings
 import io.rudione.chatone.util.system.HotkeyBinding
@@ -146,7 +147,8 @@ fun MacrosSection(
             onClick = { showAddDialog = true },
             tone = ChatoneButtonTone.Neutral,
             icon = Icons.Filled.Add,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            height = SettingsMetrics.buttonHeight
         )
     }
 
@@ -270,7 +272,7 @@ private fun MacroRow(
                     Icons.Outlined.Delete,
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.error
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

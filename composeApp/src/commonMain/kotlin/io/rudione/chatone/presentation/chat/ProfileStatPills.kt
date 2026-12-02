@@ -134,11 +134,11 @@ private fun ProfileStatPill(stat: ProfileStat) {
     var open by remember { mutableStateOf(false) }
     val closing = remember { ClosingTap() }
     val interaction = remember { MutableInteractionSource() }
-    val tint = stat.kind.tint()
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         modifier = Modifier
             .clip(CircleShape)
-            .background(tint.copy(alpha = if (open) 0.2f else 0.1f))
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = if (open) 0.12f else 0.06f))
             .pointerInput(closing) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -219,14 +219,6 @@ private class StatBubblePosition(private val gapPx: Int) : PopupPositionProvider
         else (anchorBounds.top - gapPx - popupContentSize.height).coerceAtLeast(0)
         return IntOffset(x, y)
     }
-}
-
-@Composable
-private fun ProfileStatKind.tint(): Color = when (this) {
-    ProfileStatKind.JOINED -> MaterialTheme.colorScheme.onSurfaceVariant
-    ProfileStatKind.FOLLOWING -> MaterialTheme.colorScheme.primary
-    ProfileStatKind.SUB -> MaterialTheme.colorScheme.tertiary
-    ProfileStatKind.SUB_HIDDEN -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 private fun ProfileStatKind.icon(): ImageVector = when (this) {

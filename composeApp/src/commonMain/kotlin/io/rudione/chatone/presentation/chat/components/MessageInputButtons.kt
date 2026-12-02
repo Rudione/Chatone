@@ -76,15 +76,20 @@ internal data class MessageInputMetrics(
     val emojiIcon: Dp,
     val send: Dp,
     val sendIcon: Dp,
-    val rowMinHeight: Dp
+    val rowMinHeight: Dp,
+    val fieldVerticalPadding: Dp
 ) {
     @Composable
     fun textStyle(): TextStyle =
-        if (touch) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium
+        if (touch) {
+            MaterialTheme.typography.bodyLarge
+        } else {
+            MaterialTheme.typography.bodyMedium.copy(fontSize = DesktopTextSize, lineHeight = DesktopLineHeight, letterSpacing = 0.1.sp)
+        }
 
     companion object {
-        val Desktop = MessageInputMetrics(false, 32.dp, 20.dp, 28.dp, 15.dp, 34.dp)
-        val Touch = MessageInputMetrics(true, 40.dp, 24.dp, 44.dp, 20.dp, 44.dp)
+        val Desktop = MessageInputMetrics(false, 26.dp, 16.dp, 24.dp, 13.dp, 28.dp, 3.dp)
+        val Touch = MessageInputMetrics(true, 40.dp, 24.dp, 44.dp, 20.dp, 44.dp, 4.dp)
 
         fun current(): MessageInputMetrics = if (isDesktopPlatform) Desktop else Touch
     }
@@ -277,6 +282,8 @@ internal fun formatSlowmodeRemaining(totalSeconds: Int): String =
     if (totalSeconds >= 60) "${totalSeconds / 60}:${(totalSeconds % 60).toString().padStart(2, '0')}"
     else "${totalSeconds}s"
 
+private val DesktopTextSize = 13.5.sp
+private val DesktopLineHeight = 18.sp
 internal val LimitErrorColor = Color(0xFFCF6679)
 internal val LimitWarnColor = Color(0xFFD4A017)
 private const val COPIED_FEEDBACK_MS = 1500L

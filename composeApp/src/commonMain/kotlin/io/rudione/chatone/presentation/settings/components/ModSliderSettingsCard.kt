@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.settings.components
 
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
 import io.rudione.chatone.presentation.components.durationText
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.mod_slider_action_ban
@@ -235,7 +236,8 @@ private fun CustomStepsEditor(
                 onClick = { update(settings.withDurations(steps + draft)) },
                 enabled = draft !in steps && !full,
                 tone = ChatoneButtonTone.Neutral,
-                icon = Lucide.Plus
+                icon = Lucide.Plus,
+                height = SettingsMetrics.buttonHeight
             )
             Spacer(Modifier.weight(1f))
             if (settings.hasCustomDurations) {
@@ -243,7 +245,8 @@ private fun CustomStepsEditor(
                     text = stringResource(Res.string.mod_slider_reset_steps),
                     onClick = { update(settings.copy(timeoutSeconds = null)) },
                     tone = ChatoneButtonTone.Neutral,
-                    icon = Lucide.RotateCcw
+                    icon = Lucide.RotateCcw,
+                    height = SettingsMetrics.buttonHeight
                 )
             }
         }

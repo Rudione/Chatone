@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import chatone.composeapp.generated.resources.Res
@@ -61,7 +62,13 @@ private fun failureResource(reason: FailureReason): StringResource = when (reaso
 }
 
 @Composable
-internal fun ChatConnectionIndicator(state: ConnectionState, onReconnect: () -> Unit, automaticHintEnabled: Boolean = true) {
+internal fun ChatConnectionIndicator(
+    state: ConnectionState,
+    onReconnect: () -> Unit,
+    automaticHintEnabled: Boolean = true,
+    dotSize: Dp = 7.dp,
+    targetSize: Dp = 24.dp
+) {
     val connected = state is ConnectionState.Connected
     val connecting = state is ConnectionState.Connecting || state is ConnectionState.Reconnecting
     val label = stringResource(connectionStatusResource(state))
@@ -85,11 +92,11 @@ internal fun ChatConnectionIndicator(state: ConnectionState, onReconnect: () -> 
     Box {
         LiquidGlassTooltipBox(tooltip = label) {
             Box(
-                Modifier.size(24.dp).semantics { contentDescription = label }
+                Modifier.size(targetSize).semantics { contentDescription = label }
                     .clip(CircleShape).clickable { expanded = !expanded; automaticHint = false },
                 contentAlignment = Alignment.Center
             ) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(color))
+                Box(Modifier.size(dotSize).clip(CircleShape).background(color))
             }
         }
         DropdownMenu(

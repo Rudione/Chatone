@@ -111,6 +111,8 @@ import io.rudione.chatone.icons.lucide.X
 import io.rudione.chatone.presentation.components.animatedBorder
 import io.rudione.chatone.presentation.components.tactilePress
 import io.rudione.chatone.presentation.theme.ChatoneTheme
+import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
+import io.rudione.chatone.presentation.components.privacy.PrivacyVeil
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 import androidx.compose.ui.unit.Dp
@@ -157,6 +159,9 @@ internal fun AutoModMsgItem(
     val previewMessage = message.preview?.takeIf { preview != null }
     var expanded by remember(message.msgId) { mutableStateOf(false) }
     var overflowing by remember(message.msgId) { mutableStateOf(false) }
+    val hideHeld = LocalStreamerPrivacy.current.heldMessagesHidden
+    var revealed by remember(message.msgId, hideHeld) { mutableStateOf(false) }
+    val veiled = hideHeld && !revealed
 
     Column(
         modifier = Modifier
@@ -179,18 +184,26 @@ internal fun AutoModMsgItem(
     ) {
         AutoModHeader(message, accent)
         Spacer(Modifier.height(3.dp))
-        if (previewMessage != null && preview != null) {
-            ScaledField(
-                scale = autoModFieldScale(message.text.length),
-                expanded = expanded,
-                onOverflow = { overflowing = it }
-            ) { preview(previewMessage) }
-        } else {
-            FallbackBody(message, extra.modBan, onUsernameClick)
+        PrivacyVeil(
+            veiled = veiled,
+            shape = FieldShape,
+            eyeSize = 24.dp,
+            onReveal = { revealed = true }
+        ) {
+            if (previewMessage != null && preview != null) {
+                ScaledField(
+                    scale = autoModFieldScale(message.text.length),
+                    expanded = expanded,
+                    onOverflow = { overflowing = it }
+                ) { preview(previewMessage) }
+            } else {
+                FallbackBody(message, extra.modBan, onUsernameClick)
+            }
         }
         AutoModFooter(
             message = message,
             pending = pending,
+            termsHidden = veiled,
             canExpand = overflowing,
             expanded = expanded,
             onToggleExpanded = { expanded = !expanded },
@@ -312,6 +325,7 @@ private fun ScaledField(
 private fun AutoModFooter(
     message: DisplayMessage.AutoModMsg,
     pending: Boolean,
+    termsHidden: Boolean,
     canExpand: Boolean,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
@@ -322,8 +336,8 @@ private fun AutoModFooter(
     val insights = remember(message.context) {
         message.context?.let { AutoModInsights.of(it, Clock.System.now().toEpochMilliseconds()) }.orEmpty()
     }
-    val flagged = remember(message.flaggedFragments, message.preview) {
-        if (message.preview == null) emptyList()
+    val flagged = remember(message.flaggedFragments, message.preview, termsHidden) {
+        if (message.preview == null || termsHidden) emptyList()
         else message.flaggedFragments.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
     }
     if (!pending && !canExpand && insights.isEmpty() && flagged.isEmpty()) return

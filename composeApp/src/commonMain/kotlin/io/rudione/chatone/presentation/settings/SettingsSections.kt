@@ -1,6 +1,5 @@
 package io.rudione.chatone.presentation.settings
 
-import io.rudione.chatone.icons.lucide.Activity
 import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.StringResource
@@ -19,6 +18,11 @@ import chatone.composeapp.generated.resources.settings_appearance
 import chatone.composeapp.generated.resources.settings_hub_section_media
 import chatone.composeapp.generated.resources.settings_moderation
 import chatone.composeapp.generated.resources.settings_notifications
+import chatone.composeapp.generated.resources.settings_category_chat
+import chatone.composeapp.generated.resources.settings_category_look
+import chatone.composeapp.generated.resources.settings_category_profile
+import chatone.composeapp.generated.resources.settings_category_tools
+import chatone.composeapp.generated.resources.streamer_mode_title
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.rudione.chatone.icons.lucide.Bell
@@ -31,6 +35,7 @@ import io.rudione.chatone.icons.lucide.Lucide
 import io.rudione.chatone.icons.lucide.MessagesSquare
 import io.rudione.chatone.icons.lucide.Palette
 import io.rudione.chatone.icons.lucide.PictureInPicture2
+import io.rudione.chatone.icons.lucide.RadioTower
 import io.rudione.chatone.icons.lucide.Shield
 import io.rudione.chatone.icons.lucide.Sparkles
 import io.rudione.chatone.icons.lucide.SquareSlash
@@ -45,24 +50,33 @@ import io.rudione.chatone.presentation.settings.search.searchSettings
 import io.rudione.chatone.util.platform.InputCapabilities
 import io.rudione.chatone.util.system.isDesktopPlatform
 
+internal enum class SettingsCategory(val label: StringResource) {
+    LOOK(Res.string.settings_category_look),
+    CHAT(Res.string.settings_category_chat),
+    TOOLS(Res.string.settings_category_tools),
+    PROFILE(Res.string.settings_category_profile)
+}
+
 internal enum class SettingsSection(
     val label: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val category: SettingsCategory
 ) {
-    APPEARANCE("Appearance", Lucide.Palette),
-    CHAT("Chat", Lucide.MessagesSquare),
-    SCREEN_CHAT("Screen chat", Lucide.PictureInPicture2),
-    MEDIA("Images", Lucide.Image),
-    NOTIFICATIONS("Notifications", Lucide.Bell),
-    HIGHLIGHTS("Highlights", Lucide.Highlighter),
-    BACKGROUND("Background", Lucide.Wallpaper),
-    HOTKEYS("Hotkeys", Lucide.Keyboard),
-    COMMANDS("Commands", Lucide.SquareSlash),
-    ACTIONS("Actions", Lucide.Swords),
-    MODERATION("Moderation", Lucide.Shield),
-    AI("AI Assistant", Lucide.Sparkles),
-    ACCOUNT("Account", Lucide.CircleUser),
-    ABOUT("About", Lucide.Info);
+    APPEARANCE("Appearance", Lucide.Palette, SettingsCategory.LOOK),
+    BACKGROUND("Background", Lucide.Wallpaper, SettingsCategory.LOOK),
+    CHAT("Chat", Lucide.MessagesSquare, SettingsCategory.CHAT),
+    HIGHLIGHTS("Highlights", Lucide.Highlighter, SettingsCategory.CHAT),
+    MEDIA("Images", Lucide.Image, SettingsCategory.CHAT),
+    NOTIFICATIONS("Notifications", Lucide.Bell, SettingsCategory.CHAT),
+    SCREEN_CHAT("Screen chat", Lucide.PictureInPicture2, SettingsCategory.CHAT),
+    HOTKEYS("Hotkeys", Lucide.Keyboard, SettingsCategory.TOOLS),
+    COMMANDS("Commands", Lucide.SquareSlash, SettingsCategory.TOOLS),
+    ACTIONS("Actions", Lucide.Swords, SettingsCategory.TOOLS),
+    MODERATION("Moderation", Lucide.Shield, SettingsCategory.TOOLS),
+    AI("AI Assistant", Lucide.Sparkles, SettingsCategory.TOOLS),
+    ACCOUNT("Account", Lucide.CircleUser, SettingsCategory.PROFILE),
+    STREAMER("Streamer mode", Lucide.RadioTower, SettingsCategory.PROFILE),
+    ABOUT("About", Lucide.Info, SettingsCategory.PROFILE);
 
     fun labelRes(): StringResource = when (this) {
         APPEARANCE -> Res.string.settings_appearance
@@ -78,9 +92,9 @@ internal enum class SettingsSection(
         MODERATION -> Res.string.settings_moderation
         AI -> Res.string.ai_assistant_title
         ACCOUNT -> Res.string.settings_account
+        STREAMER -> Res.string.streamer_mode_title
         ABOUT -> Res.string.settings_about
     }
-
 
     @Composable
     fun localizedLabel(): String = stringResource(labelRes())

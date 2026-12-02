@@ -75,7 +75,6 @@ import io.rudione.chatone.presentation.chat.components.LiquidGlassTooltipBox
 import io.rudione.chatone.presentation.chat.formatDate
 
 private val PartnerColor = Color(0xFF9146FF)
-private val AffiliateColor = Color(0xFF34B3B8)
 private const val LOAD_MORE_THRESHOLD = 6
 
 @Composable
@@ -270,7 +269,7 @@ private fun RoleChannelRow(channel: RoleChannel, onClick: () -> Unit) {
 private fun StatusChip(channel: RoleChannel) {
     val (label, color) = when {
         channel.isPartner -> stringResource(Res.string.insights_roles_partner) to PartnerColor
-        channel.isAffiliate -> stringResource(Res.string.insights_roles_affiliate) to AffiliateColor
+        channel.isAffiliate -> stringResource(Res.string.insights_roles_affiliate) to MaterialTheme.colorScheme.onSurfaceVariant
         else -> return
     }
     Text(

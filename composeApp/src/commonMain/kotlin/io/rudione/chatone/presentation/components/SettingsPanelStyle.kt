@@ -20,8 +20,8 @@ import androidx.compose.ui.unit.dp
 import io.rudione.chatone.util.system.isDesktopPlatform
 
 internal object SettingsPanelShapes {
-    private val wide = if (isDesktopPlatform) 18.dp else 26.dp
-    private val tight = if (isDesktopPlatform) 8.dp else 12.dp
+    private val wide = if (isDesktopPlatform) 14.dp else 26.dp
+    private val tight = if (isDesktopPlatform) 6.dp else 12.dp
     private val variants: List<Shape> = listOf(
         RoundedCornerShape(topStart = wide, topEnd = tight, bottomEnd = wide, bottomStart = tight),
         RoundedCornerShape(wide),

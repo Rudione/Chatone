@@ -70,6 +70,7 @@ import io.rudione.chatone.presentation.components.expressive.PillTone
 import io.rudione.chatone.presentation.components.expressive.ScallopBadge
 import io.rudione.chatone.presentation.components.expressive.ambientHaze
 import io.rudione.chatone.presentation.components.rows.LocalSettingsSearch
+import io.rudione.chatone.presentation.components.rows.SettingsTypographyScope
 import io.rudione.chatone.presentation.settings.components.SettingsPaneHeader
 import io.rudione.chatone.presentation.screenchat.screenChatFloatsOverFullScreen
 import io.rudione.chatone.presentation.settings.search.SettingsCatalogContext
@@ -209,19 +210,21 @@ fun SettingsScreen(
                     tonalElevation = 16.dp,
                     shadowElevation = 32.dp
                 ) {
-                    ThemeSettingsScreen(
-                        onNavigateBack = {
-                            viewModel.sendEvent(SettingsEvent.OnCloseThemeCreator)
-                        },
-                        onThemeApplied = {
-                            val active = customThemeManager.currentTheme.value
-                            viewModel.sendEvent(SettingsEvent.OnCustomThemeApplied(active))
-                        },
-                        settingsViewModel = viewModel,
-                        customThemeManager = customThemeManager,
-                        initialSeedColor = state.themeCreatorSeedColor,
-                        initialSection = state.themeCreatorSection
-                    )
+                    SettingsTypographyScope {
+                        ThemeSettingsScreen(
+                            onNavigateBack = {
+                                viewModel.sendEvent(SettingsEvent.OnCloseThemeCreator)
+                            },
+                            onThemeApplied = {
+                                val active = customThemeManager.currentTheme.value
+                                viewModel.sendEvent(SettingsEvent.OnCustomThemeApplied(active))
+                            },
+                            settingsViewModel = viewModel,
+                            customThemeManager = customThemeManager,
+                            initialSeedColor = state.themeCreatorSeedColor,
+                            initialSection = state.themeCreatorSection
+                        )
+                    }
                 }
             }
         }
@@ -301,6 +304,7 @@ private fun SettingsDialogContent(
         shadowElevation = 32.dp
     ) {
         CompositionLocalProvider(LocalSettingsPage provides page) {
+            SettingsTypographyScope {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -324,12 +328,12 @@ private fun SettingsDialogContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .windowDragArea()
-                            .padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 10.dp),
+                            .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ScallopBadge(
                             icon = ChatoneMark,
-                            size = 32.dp,
+                            size = 26.dp,
                             animated = false,
                             iconFraction = 0.5f,
                             content = Color.Unspecified
@@ -348,7 +352,7 @@ private fun SettingsDialogContent(
                         onValueChange = search::change,
                         placeholder = stringResource(Res.string.settings_search_placeholder),
                         clearLabel = stringResource(Res.string.clear),
-                        height = 40.dp,
+                        height = 32.dp,
                         modifier = Modifier
                             .padding(horizontal = 10.dp)
                             .focusRequester(searchFocus)
@@ -375,7 +379,7 @@ private fun SettingsDialogContent(
                                 .verticalScroll(navScrollState)
                                 .padding(horizontal = 8.dp)
                                 .padding(end = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             if (sidebarSections.isEmpty()) {
                                 Text(
@@ -386,7 +390,10 @@ private fun SettingsDialogContent(
                                 )
                             }
                             CompositionLocalProvider(LocalSettingsSearch provides search.query) {
-                                sidebarSections.forEach { section ->
+                                sidebarSections.forEachIndexed { index, section ->
+                                    if (!search.isSearching && sidebarSections.getOrNull(index - 1)?.category != section.category) {
+                                        SidebarCategoryCaption(section.category, first = index == 0)
+                                    }
                                     SidebarNavItem(
                                         section = section,
                                         isSelected = selectedSection == section && !(search.isSearching && search.showResults),
@@ -420,7 +427,7 @@ private fun SettingsDialogContent(
                         onClick = onNavigateBack,
                         icon = Lucide.ArrowLeft,
                         tone = PillTone.Ghost,
-                        height = 38.dp,
+                        height = 32.dp,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)
                     )
                 }
@@ -455,9 +462,10 @@ private fun SettingsDialogContent(
                     }
                 }
             }
+            }
         }
     }
 }
 
-private val SIDEBAR_WIDTH = 224.dp
+private val SIDEBAR_WIDTH = 212.dp
 private const val DESKTOP_HAZE = 0.45f

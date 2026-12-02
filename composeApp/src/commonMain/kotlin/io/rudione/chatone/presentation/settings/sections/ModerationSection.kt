@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.settings.sections
 
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
 import org.jetbrains.compose.resources.StringResource
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.mod_default_timeout_duration
@@ -132,7 +133,8 @@ private fun ModerationGeneral(state: SettingsState, onEvent: (SettingsEvent) -> 
                     text = stringResource(Res.string.mod_open_local_automod_editor),
                     onClick = { showAutomod = true },
                     tone = ChatoneButtonTone.Neutral,
-                    icon = Lucide.Shield
+                    icon = Lucide.Shield,
+                    height = SettingsMetrics.buttonHeight
                 )
             }
         }

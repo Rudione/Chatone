@@ -60,10 +60,10 @@ data class ChatInputGlassStyle(
 ) {
     companion object {
         val Desktop = ChatInputGlassStyle(
-            cornerRadius = 16.dp,
-            horizontalMargin = 8.dp,
-            topMargin = 4.dp,
-            bottomMargin = 6.dp,
+            cornerRadius = 14.dp,
+            horizontalMargin = 6.dp,
+            topMargin = 3.dp,
+            bottomMargin = 5.dp,
             blurRadius = 9.dp,
             saturation = 1.6f,
             glassAlpha = 0.5f,

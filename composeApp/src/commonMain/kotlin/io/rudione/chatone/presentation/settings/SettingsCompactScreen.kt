@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,6 +68,7 @@ import io.rudione.chatone.presentation.settings.components.settingsCard
 import io.rudione.chatone.util.platform.rememberInputCapabilities
 import io.rudione.chatone.util.system.isDesktopPlatform
 import org.koin.compose.koinInject
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import io.rudione.chatone.presentation.screenchat.screenChatFloatsOverFullScreen
@@ -199,9 +199,18 @@ internal fun SettingsCompactScreen(
                         settingsSearchResultItems(model.groups, search.activeIndex, openHit)
                     }
                 } else {
-                    items(sections, key = { it.name }, contentType = { "section" }) { section ->
+                    itemsIndexed(sections, key = { _, section -> section.name }, contentType = { _, _ -> "section" }) { index, section ->
                         val open = expansion.isOpen(section)
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (sections.getOrNull(index - 1)?.category != section.category) {
+                                Text(
+                                    stringResource(section.category.label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = scheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.padding(start = 6.dp, top = if (index == 0) 2.dp else 10.dp)
+                                )
+                            }
                             SectionHeader(
                                 section = section,
                                 label = section.localizedLabel(),

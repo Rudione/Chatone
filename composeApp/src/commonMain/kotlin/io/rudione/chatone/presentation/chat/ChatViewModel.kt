@@ -218,7 +218,6 @@ import io.rudione.chatone.presentation.automod.defaultChatRuleReplyRes
 import io.rudione.chatone.util.automod.ChatRuleReplyFormatter
 import io.rudione.chatone.util.automod.ChatRuleReplyThrottle
 import io.rudione.chatone.domain.model.DisplayMessage
-import io.rudione.chatone.domain.model.EmoteProvider
 import io.rudione.chatone.domain.model.GenericEmote
 import io.rudione.chatone.domain.model.IrcEvent
 import io.rudione.chatone.domain.mention.MentionInsertion
@@ -507,6 +506,22 @@ class ChatViewModel(
         feed = streamUpdates,
         streamerMode = streamerMode,
         getState = { state.value },
+        onNotice = { notice -> addMessage(notice) }
+    )
+
+    private val inlineWhispers = InlineWhisperNotices(
+        scope = viewModelScope,
+        events = chatRepository.events,
+        enabled = { cachedSettings().showWhispersInChat },
+        getState = { state.value },
+        now = { Clock.System.now().toEpochMilliseconds() },
+        tokenize = { message ->
+            MessageTokenizer.tokenize(
+                message,
+                emoteRepository.getResolvedEmotes(message.channelName),
+                personalEmotes = personalEmotesFor(message.userId)
+            )
+        },
         onNotice = { notice -> addMessage(notice) }
     )
 

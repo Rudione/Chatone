@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.chat.emote
 
+import io.rudione.chatone.presentation.chat.SevenTvMark
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -99,14 +100,18 @@ fun EmoteInfoCard(emote: GenericEmote, image: @Composable (Modifier) -> Unit, mo
         if (emote.authorName.isNotEmpty()) {
             InfoLine(stringResource(Res.string.ui_by), emote.authorName, MaterialTheme.colorScheme.primary)
         }
-        val (label, color) = providerBadge(emote.provider)
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = color,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp)
-        )
+        if (emote.provider == EmoteProvider.SEVEN_TV) {
+            SevenTvMark(size = 16.dp, tint = MaterialTheme.colorScheme.onSurface)
+        } else {
+            val (label, color) = providerBadge(emote.provider)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = color,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
         if (emote.provider == EmoteProvider.SEVEN_TV) {
             Text(
                 stringResource(Res.string.emote_info_hold_seventv),

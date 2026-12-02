@@ -68,6 +68,7 @@ import chatone.composeapp.generated.resources.profile_open_seventv
 import chatone.composeapp.generated.resources.ui_copy_username
 import chatone.composeapp.generated.resources.ui_open_twitch_profile
 import coil3.compose.AsyncImage
+import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
 import io.rudione.chatone.data.remote.AccountBadge
 import io.rudione.chatone.data.remote.GqlDisplayBadge
 import io.rudione.chatone.domain.model.Badge
@@ -152,7 +153,7 @@ internal fun PhoneProfileHeader(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProfileAvatar(
-                url = avatarUrl,
+                source = avatarUrl,
                 displayName = displayName,
                 size = lerp(AVATAR_EXPANDED, AVATAR_COLLAPSED, progress),
                 onClick = actions.onOpenProfile,
@@ -263,7 +264,8 @@ private fun NameWithBadges(
 }
 
 @Composable
-private fun ProfileAvatar(url: String, displayName: String, size: Dp, onClick: (() -> Unit)?, platform: PlatformId) {
+private fun ProfileAvatar(source: String, displayName: String, size: Dp, onClick: (() -> Unit)?, platform: PlatformId) {
+    val url = if (LocalStreamerPrivacy.current.avatarsHidden) "" else source
     val avatar = Modifier.size(size).clip(CircleShape)
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     if (platform != PlatformId.Twitch) {
@@ -365,7 +367,7 @@ private fun ProfileOverflowButton(
                 ProfileMenuRow(
                     stringResource(Res.string.profile_open_seventv),
                     painterResource(Res.drawable.ic_seventv),
-                    SEVEN_TV_COLOR
+                    muted
                 ) {
                     pick { uriHandler.openUri(url) }
                 }

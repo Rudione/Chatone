@@ -1,8 +1,6 @@
 package io.rudione.chatone.presentation.components
 
 import androidx.compose.runtime.compositionLocalOf
-import io.rudione.chatone.data.repository.StreamerModeController
+import io.rudione.chatone.domain.streamer.StreamerModeState
 
-val LocalStreamerPrivacy = compositionLocalOf {
-    StreamerModeController.State(enabled = false, options = StreamerModeController.Options())
-}
+val LocalStreamerPrivacy = compositionLocalOf { StreamerModeState() }

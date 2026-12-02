@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,7 +63,7 @@ import io.rudione.chatone.icons.lucide.Plus
 import io.rudione.chatone.icons.lucide.VolumeX
 import io.rudione.chatone.icons.lucide.X
 import io.rudione.chatone.presentation.components.ChatoneDropdownMenu
-import io.rudione.chatone.presentation.components.ChatoneSwitch
+import io.rudione.chatone.presentation.components.rows.SettingsToggle
 import io.rudione.chatone.presentation.components.ChatoneTextField
 import io.rudione.chatone.presentation.components.expressive.HelpHint
 import io.rudione.chatone.presentation.components.expressive.PillSegmented
@@ -202,7 +201,7 @@ private fun ChannelSoundRow(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(4.dp))
-                Icon(Lucide.ChevronsUpDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
+                Icon(Lucide.ChevronsUpDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
             }
             ChatoneDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 val options = BuiltInSound.entries.map { it.id } + state.library.map { it.id } + MentionSoundIds.MUTE
@@ -298,7 +297,7 @@ internal fun SoundSwitchRow(title: String, help: String, checked: Boolean, onChe
             HelpHint(title = title, text = help, size = 24.dp)
         }
         Spacer(Modifier.width(10.dp))
-        ChatoneSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        SettingsToggle(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

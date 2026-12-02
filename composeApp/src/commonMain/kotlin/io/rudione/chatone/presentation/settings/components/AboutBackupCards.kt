@@ -1,12 +1,17 @@
 package io.rudione.chatone.presentation.settings.components
 
+import io.rudione.chatone.icons.lucide.Download
+import io.rudione.chatone.icons.lucide.Upload
+import io.rudione.chatone.icons.lucide.ExternalLink
+import io.rudione.chatone.icons.lucide.Lucide
+import io.rudione.chatone.presentation.components.rows.NavigationRow
+import io.rudione.chatone.presentation.components.rows.RowDivider
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,13 +50,11 @@ import chatone.composeapp.generated.resources.settings_telegram
 import chatone.composeapp.generated.resources.settings_version
 import io.rudione.chatone.presentation.components.ChatoneActionRow
 import io.rudione.chatone.presentation.components.ChatoneButton
-import io.rudione.chatone.presentation.components.ChatoneButtonText
 import io.rudione.chatone.presentation.components.ChatoneButtonTone
 import io.rudione.chatone.presentation.components.ChatoneDropdownMenu
 import io.rudione.chatone.presentation.legal.AppLinks
 import io.rudione.chatone.presentation.settings.SettingsEvent
 import io.rudione.chatone.presentation.settings.SettingsViewModel
-import io.rudione.chatone.presentation.settings.settingsAnchor
 import io.rudione.chatone.util.BuildConfig
 import io.rudione.chatone.util.automod.readAutomodText
 import io.rudione.chatone.util.automod.saveAutomodText
@@ -63,84 +65,47 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun AboutCard() {
-
     val uriHandler = LocalUriHandler.current
-
     SettingsGroup(stringResource(Res.string.settings_app_info)) {
-
-        Column(
-            modifier = Modifier.padding(16.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = SettingsMetrics.rowHorizontal, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                Image(
-                    painter = painterResource(Res.drawable.icon),
-                    contentDescription = stringResource(Res.string.app_name),
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(14.dp))
+            Image(
+                painter = painterResource(Res.drawable.icon),
+                contentDescription = stringResource(Res.string.app_name),
+                modifier = Modifier.size(AppIconSize).clip(AppIconShape)
+            )
+            Spacer(Modifier.width(SettingsMetrics.controlGap + 2.dp))
+            Column {
+                Text(
+                    stringResource(Res.string.app_name),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-
-                Spacer(Modifier.width(14.dp))
-
-                Column {
-
-                    Text(
-                        stringResource(Res.string.app_name),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        "${stringResource(Res.string.settings_version)} ${BuildConfig.VERSION}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            listOf(
-                Res.string.legal_privacy to AppLinks.Privacy,
-                Res.string.legal_terms to AppLinks.Terms,
-                Res.string.legal_support to AppLinks.Issues
-            ).forEach { (label, url) ->
-                ChatoneButton(
-                    text = stringResource(label),
-                    onClick = { uriHandler.openUri(url) },
-                    tone = ChatoneButtonTone.Neutral,
-                    modifier = Modifier.fillMaxWidth().settingsAnchor(stringResource(label)).padding(top = 6.dp)
+                Text(
+                    "${stringResource(Res.string.settings_version)} ${BuildConfig.VERSION}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
-            Spacer(Modifier.height(16.dp))
-
-            Text(
-                stringResource(Res.string.settings_telegram),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                text = "https://t.me/rudionee",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                        uriHandler.openUri("https://t.me/rudionee")
-                    }
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-            )
+        }
+        RowDivider()
+        listOf(
+            Res.string.legal_privacy to AppLinks.Privacy,
+            Res.string.legal_terms to AppLinks.Terms,
+            Res.string.legal_support to AppLinks.Issues,
+            Res.string.settings_telegram to TELEGRAM_URL
+        ).forEach { (label, url) ->
+            NavigationRow(title = stringResource(label), trailing = Lucide.ExternalLink) { uriHandler.openUri(url) }
         }
     }
 }
+
+private const val TELEGRAM_URL = "https://t.me/rudionee"
+private val AppIconSize = if (SettingsMetrics.compact) 40.dp else 52.dp
+private val AppIconShape = RoundedCornerShape(if (SettingsMetrics.compact) 10.dp else 13.dp)
 
 @Composable
 internal fun BackupCard(vm: SettingsViewModel) {
@@ -156,9 +121,13 @@ internal fun BackupCard(vm: SettingsViewModel) {
             Spacer(Modifier.height(12.dp))
             ChatoneActionRow {
                 Box {
-                    OutlinedButton(onClick = { menuOpen = true }) {
-                        ChatoneButtonText(stringResource(Res.string.automod_export))
-                    }
+                    ChatoneButton(
+                        text = stringResource(Res.string.automod_export),
+                        onClick = { menuOpen = true },
+                        tone = ChatoneButtonTone.Neutral,
+                        icon = Lucide.Upload,
+                        height = SettingsMetrics.buttonHeight
+                    )
                     ChatoneDropdownMenu(menuOpen, { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(Res.string.settings_backup_export_json)) },
@@ -219,14 +188,18 @@ internal fun BackupCard(vm: SettingsViewModel) {
                         )
                     }
                 }
-                OutlinedButton(onClick = {
-                    scope.launch {
-                        val text = readAutomodText() ?: return@launch
-                        vm.sendEvent(SettingsEvent.OnImportSettingsText(text))
-                    }
-                }) {
-                    ChatoneButtonText(stringResource(Res.string.settings_backup_import))
-                }
+                ChatoneButton(
+                    text = stringResource(Res.string.settings_backup_import),
+                    onClick = {
+                        scope.launch {
+                            val text = readAutomodText() ?: return@launch
+                            vm.sendEvent(SettingsEvent.OnImportSettingsText(text))
+                        }
+                    },
+                    tone = ChatoneButtonTone.Neutral,
+                    icon = Lucide.Download,
+                    height = SettingsMetrics.buttonHeight
+                )
             }
         }
     }

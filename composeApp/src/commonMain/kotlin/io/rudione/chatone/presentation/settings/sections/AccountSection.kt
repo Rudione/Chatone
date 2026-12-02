@@ -1,5 +1,11 @@
 package io.rudione.chatone.presentation.settings.sections
 
+import io.rudione.chatone.presentation.components.rows.RowDivider
+import io.rudione.chatone.presentation.components.rows.SettingsRowTitle
+import io.rudione.chatone.presentation.components.rows.SettingsRowFrame
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
+import io.rudione.chatone.presentation.components.ChatoneButtonTone
+import io.rudione.chatone.presentation.components.ChatoneButton
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.accounts_title
 import chatone.composeapp.generated.resources.settings_account
@@ -13,19 +19,13 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,7 +34,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.dp
 import io.rudione.chatone.icons.lucide.LogOut
 import io.rudione.chatone.icons.lucide.Lucide
 import io.rudione.chatone.icons.lucide.Trash2
@@ -44,8 +43,6 @@ import io.rudione.chatone.presentation.settings.SettingsViewModel
 import io.rudione.chatone.presentation.settings.components.BlockedUsersSection
 import io.rudione.chatone.presentation.settings.components.FirstPartyTokenCard
 import io.rudione.chatone.presentation.settings.components.SettingsGroup
-import io.rudione.chatone.presentation.settings.components.StreamerModeCard
-import io.rudione.chatone.presentation.settings.settingsAnchor
 
 @Composable
 internal fun AccountContent(viewModel: SettingsViewModel) {
@@ -75,13 +72,12 @@ internal fun AccountContent(viewModel: SettingsViewModel) {
         onUnblockUser = { username -> viewModel.sendEvent(SettingsEvent.OnUnblockUserFromSettings(username, "")) },
         onRefresh = { viewModel.sendEvent(SettingsEvent.OnLoadBlockedUsers) }
     )
-    StreamerModeCard()
 }
 
 @Composable
 private fun AccountSessionBody(onLogout: () -> Unit, onClearCache: () -> Unit) {
     var showClearDialog by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column {
         DangerAction(
             anchor = stringResource(Res.string.settings_logout),
             description = stringResource(Res.string.settings_logout_desc),
@@ -89,7 +85,7 @@ private fun AccountSessionBody(onLogout: () -> Unit, onClearCache: () -> Unit) {
             icon = Lucide.LogOut,
             onClick = onLogout
         )
-        Spacer(Modifier.height(10.dp))
+        RowDivider()
         DangerAction(
             anchor = stringResource(Res.string.settings_clear_cache),
             description = stringResource(Res.string.settings_clear_cache_desc),
@@ -127,22 +123,15 @@ private fun DangerAction(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
-    Column(modifier = Modifier.settingsAnchor(anchor)) {
-        Text(
-            description,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 6.dp)
-        )
-        OutlinedButton(
+    SettingsRowFrame(anchor = anchor) {
+        SettingsRowTitle(description, null)
+        Spacer(Modifier.width(SettingsMetrics.controlGap))
+        ChatoneButton(
+            text = label,
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(label)
-        }
+            tone = ChatoneButtonTone.Danger,
+            icon = icon,
+            height = SettingsMetrics.buttonHeight
+        )
     }
 }

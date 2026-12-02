@@ -21,8 +21,17 @@ data class ModerationHistory(
 
     val totalActions: Int get() = counts.values.sum()
 
+    val endsBanned: Boolean
+        get() = entries.filter { it.action in BAN_STATE_ACTIONS }.maxByOrNull { it.timestamp }?.action == ModLogActionType.BAN
+
     companion object {
         val Empty = ModerationHistory(emptyList(), emptyMap(), null)
+        private val BAN_STATE_ACTIONS = setOf(
+            ModLogActionType.BAN,
+            ModLogActionType.UNBAN,
+            ModLogActionType.TIMEOUT,
+            ModLogActionType.UNTIMEOUT
+        )
     }
 }
 

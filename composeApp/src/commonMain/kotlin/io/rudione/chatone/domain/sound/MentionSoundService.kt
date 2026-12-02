@@ -24,12 +24,21 @@ interface MentionSoundPrefs {
     val volume: Float
 }
 
+fun interface MentionSoundGate {
+    fun muted(): Boolean
+
+    companion object {
+        val Open = MentionSoundGate { false }
+    }
+}
+
 class MentionSoundService(
     private val source: MentionSoundSource,
     private val output: SoundOutput,
     private val prefs: MentionSoundPrefs,
     private val scope: CoroutineScope,
-    private val now: () -> Long
+    private val now: () -> Long,
+    private val gate: MentionSoundGate = MentionSoundGate.Open
 ) {
     @Volatile
     private var lastMentionAt = Long.MIN_VALUE / 2
@@ -60,7 +69,7 @@ class MentionSoundService(
     }
 
     fun playMention(channelLogin: String?): Boolean {
-        if (!prefs.enabled) return false
+        if (!prefs.enabled || gate.muted()) return false
         val config = source.config.value
         val id = soundIdFor(channelLogin, config)
         if (id == MentionSoundIds.MUTE) return false
@@ -72,6 +81,7 @@ class MentionSoundService(
     }
 
     fun playKeyword(channelLogin: String?) {
+        if (gate.muted()) return
         val config = source.config.value
         val id = soundIdFor(channelLogin, config).takeIf { it != MentionSoundIds.MUTE } ?: soundIdFor(null, config)
         launchPlay(id, prefs.volume, config.mediaStream)

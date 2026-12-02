@@ -74,7 +74,7 @@ internal fun BoxScope.StreamStatsOverlay(
 ) {
     val stats by host.stats.collectAsState()
     val streamerMode by koinInject<StreamerModeController>().state.collectAsState()
-    val maskIdentifiers = streamerMode.enabled && streamerMode.options.hideTokens
+    val maskIdentifiers = streamerMode.tokensHidden
     val rows = stats?.let { statsRows(it, maskIdentifiers) }.orEmpty()
     val labelSize = if (compact) 9.5.sp else 11.5.sp
     Column(

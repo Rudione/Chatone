@@ -47,9 +47,17 @@ data class ChatoneColorTokens(
         ChatRuleType.MESSAGE_LENGTH -> automodLength
     }
 
+    val timeoutCustomized: Boolean get() = modTimeout != Default.modTimeout
+
+    val banCustomized: Boolean get() = modBan != Default.modBan
+
     fun modActionColor(action: AutomodAction): Long = when (action) {
         AutomodAction.DELETE -> modDelete
         AutomodAction.TIMEOUT -> modTimeout
         AutomodAction.BAN -> modBan
+    }
+
+    companion object {
+        val Default = ChatoneColorTokens()
     }
 }

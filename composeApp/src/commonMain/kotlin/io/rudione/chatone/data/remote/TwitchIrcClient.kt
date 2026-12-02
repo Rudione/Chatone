@@ -362,7 +362,9 @@ class TwitchIrcClient internal constructor(
                             message = ircMsg.trailing,
                             color = tags["color"]?.takeIf { it.isNotEmpty() },
                             badges = tags["badges"] ?: "",
-                            userId = tags["user-id"] ?: ""
+                            userId = tags["user-id"] ?: "",
+                            messageId = tags["message-id"] ?: "",
+                            emotes = IrcMessageParser.parseEmotes(tags["emotes"] ?: "", ircMsg.trailing)
                         )
                     )
                 }

@@ -1,5 +1,7 @@
 package io.rudione.chatone.presentation.settings.sections
 
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
+import io.rudione.chatone.presentation.components.ChatoneIconButton
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.settings_add_highlight_pattern
 import chatone.composeapp.generated.resources.settings_add_rule
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -116,8 +117,13 @@ private fun AddHighlightRuleField(vm: SettingsViewModel) {
             placeholder = stringResource(Res.string.settings_add_highlight_pattern),
             singleLine = true
         )
-        FilledIconButton(onClick = submit, enabled = pattern.isNotBlank(), modifier = Modifier.size(36.dp)) {
-            Icon(Lucide.Plus, contentDescription = stringResource(Res.string.settings_add_rule), modifier = Modifier.size(18.dp))
+        ChatoneIconButton(onClick = submit, enabled = pattern.isNotBlank(), modifier = Modifier.size(SettingsMetrics.fieldHeight + 4.dp)) {
+            Icon(
+                Lucide.Plus,
+                contentDescription = stringResource(Res.string.settings_add_rule),
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (pattern.isNotBlank()) 1f else 0.45f)
+            )
         }
     }
 }

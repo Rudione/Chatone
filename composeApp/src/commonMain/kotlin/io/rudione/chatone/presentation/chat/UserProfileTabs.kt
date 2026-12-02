@@ -48,7 +48,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -79,7 +78,6 @@ import io.rudione.chatone.data.repository.ModerationHistory
 import io.rudione.chatone.data.repository.ModerationHistoryEntry
 import io.rudione.chatone.data.repository.NicknameRepository
 import io.rudione.chatone.data.repository.UserNoteRepository
-import io.rudione.chatone.presentation.components.ChatoneChipDefaults
 import io.rudione.chatone.presentation.components.tactilePress
 import io.rudione.chatone.presentation.theme.ChatoneTheme
 import kotlin.time.Instant
@@ -94,6 +92,7 @@ import io.rudione.chatone.icons.lucide.Copy
 import io.rudione.chatone.icons.lucide.Gem
 import io.rudione.chatone.icons.lucide.History
 import io.rudione.chatone.icons.lucide.LockOpen
+import io.rudione.chatone.icons.lucide.Gavel
 import io.rudione.chatone.icons.lucide.Lucide
 import io.rudione.chatone.icons.lucide.MessageCircle
 import io.rudione.chatone.icons.lucide.NotebookPen
@@ -432,15 +431,14 @@ internal fun UsercardTab(
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             ModIconChip(
                 icon = Lucide.MessageCircle,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = null,
                 contentDescription = stringResource(Res.string.profile_send_whisper),
                 onClick = { actAndClose(null, onWhisper) }
             )
             if (!isBroadcaster) {
                 ModIconChip(
                     icon = if (isBlocked) Lucide.LockOpen else Lucide.UserX,
-                    tint = if (isBlocked) MaterialTheme.colorScheme.onSurfaceVariant
-                    else MaterialTheme.colorScheme.error,
+                    tint = null,
                     contentDescription = if (isBlocked) stringResource(Res.string.profile_unblock)
                     else stringResource(Res.string.profile_block),
                     onClick = { showBlockConfirm = true }
@@ -448,8 +446,8 @@ internal fun UsercardTab(
             }
             if (showModActions && !isBroadcaster) {
                 ModIconChip(
-                    icon = Lucide.Ban,
-                    tint = ChatoneTheme.extraColors.modBan,
+                    icon = Lucide.Gavel,
+                    tint = rememberModerationTone().ban,
                     contentDescription = stringResource(Res.string.profile_ban),
                     onClick = { actAndClose(HapticFeedbackType.Confirm, onBan) }
                 )
@@ -462,7 +460,7 @@ internal fun UsercardTab(
                 if (canManageRoles) {
                     ModIconChip(
                         icon = if (isModerator) Lucide.ShieldCheck else Lucide.Shield,
-                        tint = ChatoneTheme.extraColors.connected,
+                        tint = ChatoneTheme.extraColors.connected.takeIf { isModerator },
                         contentDescription = if (isModerator) "Unmod" else "Mod",
                         onClick = {
                             feel(HapticFeedbackType.Confirm)
@@ -471,7 +469,7 @@ internal fun UsercardTab(
                     )
                     ModIconChip(
                         icon = Lucide.Gem,
-                        tint = Color(0xFFE005B9),
+                        tint = VipPink.takeIf { isVip },
                         contentDescription = if (isVip) "Un-VIP" else "VIP",
                         onClick = {
                             feel(HapticFeedbackType.Confirm)
@@ -496,6 +494,7 @@ internal const val PROFILE_HISTORY_TAB = 2
 internal const val PROFILE_ROLES_TAB = 3
 
 private const val PROFILE_ACTION_CLOSE_DELAY_MS = 170L
+private val VipPink = Color(0xFFE005B9)
 
 private val PHONE_TIMEOUT_PRESETS = listOf(
     1 to "1s",
@@ -570,33 +569,16 @@ private fun TimeoutChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = ChatoneTheme.extraColors.modTimeout
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val container by animateColorAsState(
-        accent.copy(alpha = if (pressed) 0.36f else 0.18f),
-        tween(120), label = "timeoutChipContainer"
-    )
-    Box(
-        modifier = modifier
-            .height(26.dp)
-            .tactilePress(interaction, pressedScale = 0.86f)
-            .clip(ChatoneChipDefaults.Shape)
-            .background(container)
-            .border(1.dp, accent.copy(alpha = 0.5f), ChatoneChipDefaults.Shape)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
+    ModerationButton(
+        tint = rememberModerationTone().timeout,
+        onClick = onClick,
+        modifier = modifier.height(26.dp)
+    ) { color ->
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            color = accent,
-            fontWeight = FontWeight.SemiBold,
+            color = color,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Clip
@@ -715,37 +697,13 @@ internal fun MiniActionButton(
 @Composable
 internal fun ModIconChip(
     icon: ImageVector,
-    tint: Color,
+    tint: Color?,
     contentDescription: String,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val container by animateColorAsState(
-        tint.copy(alpha = if (pressed) 0.32f else 0.14f),
-        tween(120), label = "modIconChipContainer"
-    )
-    Box(
-        modifier = modifier
-            .size(26.dp)
-            .tactilePress(interaction, pressedScale = 0.84f)
-            .clip(RoundedCornerShape(8.dp))
-            .background(container)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(15.dp),
-            tint = tint
-        )
+    ModerationButton(tint = tint, onClick = onClick, modifier = modifier.size(26.dp)) { color ->
+        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(15.dp), tint = color)
     }
 }
 

@@ -139,6 +139,7 @@ internal fun ChatDetachedProfileSection(
         showModActions = state.canModerate,
         canManageRoles = state.canManageRoles && msg.userId != state.currentUserId,
         isBlocked = msg.userId in state.blockedUserIds,
+        isBanned = msg.userId in state.bannedUserIds,
         onBlock = { viewModel.sendEvent(ChatEvent.OnBlockUser(msg.userId, msg.username)) },
         onUnblock = { viewModel.sendEvent(ChatEvent.OnUnblockUser(msg.userId, msg.username)) },
         onTimeout = { seconds -> viewModel.sendEvent(ChatEvent.OnTimeoutUser(msg.userId, seconds)) },
@@ -178,6 +179,7 @@ internal fun ChatProfilePopupSection(
             onDismiss = onDismiss,
             moderation = if (state.canModerate && !msg.isBroadcaster) {
                 PlatformUserModeration(
+                    banned = msg.userId in state.bannedUserIds,
                     onTimeout = { seconds -> viewModel.sendEvent(ChatEvent.OnTimeoutUser(msg.userId, seconds)) },
                     onBan = { viewModel.sendEvent(ChatEvent.OnBanUser(msg.userId)) },
                     onUnban = { viewModel.sendEvent(ChatEvent.OnUnbanUser(msg.userId, msg.username)) }
@@ -207,6 +209,7 @@ internal fun ChatProfilePopupSection(
             showModActions = state.canModerate,
             canManageRoles = state.canManageRoles && target.userId != state.currentUserId,
             isBlocked = target.userId in state.blockedUserIds,
+            isBanned = target.userId in state.bannedUserIds,
             onBlock = { viewModel.sendEvent(ChatEvent.OnBlockUser(target.userId, target.username)) },
             onUnblock = { viewModel.sendEvent(ChatEvent.OnUnblockUser(target.userId, target.username)) },
             onTimeout = { seconds -> viewModel.sendEvent(ChatEvent.OnTimeoutUser(target.userId, seconds)) },

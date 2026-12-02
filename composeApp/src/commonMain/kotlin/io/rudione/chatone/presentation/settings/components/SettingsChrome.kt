@@ -19,22 +19,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import io.rudione.chatone.presentation.chat.components.LiquidGlassTooltipBox
 import io.rudione.chatone.presentation.theme.ChatoneIndication
 import io.rudione.chatone.presentation.window.windowDragArea
-import io.rudione.chatone.presentation.components.rows.HighlightedSettingsText
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
 import io.rudione.chatone.icons.lucide.Lucide
 import io.rudione.chatone.icons.lucide.Pin
 import io.rudione.chatone.icons.lucide.PinOff
 import io.rudione.chatone.icons.lucide.X
-import io.rudione.chatone.util.system.isDesktopPlatform
 import androidx.compose.ui.graphics.vector.ImageVector
 
 @Composable
@@ -58,16 +55,18 @@ internal fun Modifier.settingsCard(seed: String? = null): Modifier = settingsPan
 
 @Composable
 internal fun SettingsGroup(title: String? = null, help: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier = (if (title != null) Modifier.settingsAnchor(title) else Modifier).fillMaxWidth().settingsReveal()) {
-        if (title != null) SettingsPanelTitle(title, help)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .settingsPanel(title)
-                .padding(vertical = 4.dp),
-            content = content
-        )
-        Spacer(Modifier.height(if (isDesktopPlatform) 6.dp else 10.dp))
+    Column(modifier = Modifier.fillMaxWidth().settingsReveal()) {
+        Column(modifier = (if (title != null) Modifier.settingsAnchor(title) else Modifier).fillMaxWidth()) {
+            if (title != null) SettingsPanelTitle(title, help)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .settingsPanel(title)
+                    .padding(vertical = if (SettingsMetrics.compact) 3.dp else 4.dp),
+                content = content
+            )
+        }
+        Spacer(Modifier.height(SettingsMetrics.panelGap))
     }
 }
 

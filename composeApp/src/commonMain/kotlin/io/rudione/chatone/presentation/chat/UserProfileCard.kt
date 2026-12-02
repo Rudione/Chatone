@@ -4,15 +4,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.close
-import chatone.composeapp.generated.resources.profile_ban
 import chatone.composeapp.generated.resources.profile_block
 import chatone.composeapp.generated.resources.profile_detach_card
 import chatone.composeapp.generated.resources.profile_mute_chip_global
 import chatone.composeapp.generated.resources.profile_note
 import chatone.composeapp.generated.resources.profile_pin_card
 import chatone.composeapp.generated.resources.profile_send_whisper
-import chatone.composeapp.generated.resources.profile_timeouts_label
-import chatone.composeapp.generated.resources.profile_unban
 import chatone.composeapp.generated.resources.profile_unblock
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
@@ -21,12 +18,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -51,16 +45,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.rudione.chatone.presentation.components.ChatoneIconButton
 import io.rudione.chatone.presentation.theme.ChatoneTheme
-import io.rudione.chatone.icons.lucide.Ban
 import io.rudione.chatone.icons.lucide.BellOff
 import io.rudione.chatone.icons.lucide.CalendarDays
-import io.rudione.chatone.icons.lucide.CircleCheck
 import io.rudione.chatone.icons.lucide.ExternalLink
 import io.rudione.chatone.icons.lucide.Gem
 import io.rudione.chatone.icons.lucide.Heart
@@ -86,22 +77,6 @@ internal val PROFILE_CARD_COMPACT_WIDTH = 340.dp
 internal val PROFILE_CARD_DEFAULT_WIDTH = 300.dp
 internal val PROFILE_CARD_DEFAULT_HEIGHT = 420.dp
 
-internal data class ProfileTimeoutPreset(val seconds: Int, val label: String)
-
-internal val PROFILE_TIMEOUT_PRESETS = listOf(
-    ProfileTimeoutPreset(1, "1s"),
-    ProfileTimeoutPreset(30, "30s"),
-    ProfileTimeoutPreset(60, "1m"),
-    ProfileTimeoutPreset(300, "5m"),
-    ProfileTimeoutPreset(600, "10m"),
-    ProfileTimeoutPreset(1800, "30m"),
-    ProfileTimeoutPreset(3600, "1h"),
-    ProfileTimeoutPreset(86400, "1d"),
-    ProfileTimeoutPreset(604800, "1w"),
-    ProfileTimeoutPreset(1_209_600, "2w")
-)
-
-private val ProfileStripSingleRowMinWidth = 340.dp
 
 @Composable
 internal fun ProfileCardSurface(
@@ -218,211 +193,6 @@ internal fun ProfileCardHeaderActions(
     }
 }
 
-@Composable
-internal fun ProfileModerationStrip(
-    canModerate: Boolean,
-    targetIsBroadcaster: Boolean,
-    onTimeout: (Int) -> Unit,
-    onBan: () -> Unit,
-    onUnban: () -> Unit,
-    compact: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    if (!canModerate || targetIsBroadcaster) return
-    val extra = ChatoneTheme.extraColors
-    val pillHeight = if (compact) 22.dp else 26.dp
-
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val useGrid = compact || maxWidth < ProfileStripSingleRowMinWidth
-        Column(
-            modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = if (compact) 6.dp else 10.dp, vertical = if (compact) 4.dp else 6.dp)
-        ) {
-            if (!compact) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(Res.string.profile_unban),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = extra.modUnban.copy(alpha = 0.85f),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        stringResource(Res.string.profile_timeouts_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        stringResource(Res.string.profile_ban),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = extra.modBan.copy(alpha = 0.85f),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-            }
-
-            if (useGrid) {
-                ProfileTimeoutGrid(
-                    pillHeight = pillHeight,
-                    onTimeout = onTimeout,
-                    onBan = onBan,
-                    onUnban = onUnban
-                )
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ModerationSquare(
-                        icon = Lucide.CircleCheck,
-                        tint = extra.modUnban,
-                        contentDescription = stringResource(Res.string.profile_unban),
-                        height = pillHeight,
-                        onClick = onUnban
-                    )
-                    PROFILE_TIMEOUT_PRESETS.forEach { preset ->
-                        ModerationPill(
-                            label = preset.label,
-                            tint = extra.modTimeout,
-                            height = pillHeight,
-                            onClick = { onTimeout(preset.seconds) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    ModerationSquare(
-                        icon = Lucide.Ban,
-                        tint = extra.modBan,
-                        contentDescription = stringResource(Res.string.profile_ban),
-                        height = pillHeight,
-                        onClick = onBan
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProfileTimeoutGrid(
-    pillHeight: Dp,
-    onTimeout: (Int) -> Unit,
-    onBan: () -> Unit,
-    onUnban: () -> Unit
-) {
-    val extra = ChatoneTheme.extraColors
-    val half = (PROFILE_TIMEOUT_PRESETS.size + 1) / 2
-
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ModerationSquare(
-                icon = Lucide.CircleCheck,
-                tint = extra.modUnban,
-                contentDescription = stringResource(Res.string.profile_unban),
-                height = pillHeight,
-                onClick = onUnban
-            )
-            PROFILE_TIMEOUT_PRESETS.take(half).forEach { preset ->
-                ModerationPill(
-                    label = preset.label,
-                    tint = extra.modTimeout,
-                    height = pillHeight,
-                    onClick = { onTimeout(preset.seconds) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PROFILE_TIMEOUT_PRESETS.drop(half).forEach { preset ->
-                ModerationPill(
-                    label = preset.label,
-                    tint = extra.modTimeout,
-                    height = pillHeight,
-                    onClick = { onTimeout(preset.seconds) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            ModerationSquare(
-                icon = Lucide.Ban,
-                tint = extra.modBan,
-                contentDescription = stringResource(Res.string.profile_ban),
-                height = pillHeight,
-                onClick = onBan
-            )
-        }
-    }
-}
-
-@Composable
-private fun ModerationPill(
-    label: String,
-    tint: Color,
-    height: Dp,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val pressed by interaction.collectIsPressedAsState()
-    Box(
-        modifier = modifier
-            .height(height)
-            .clip(RoundedCornerShape(7.dp))
-            .background(tint.copy(alpha = moderationTintAlpha(hovered, pressed, 0.13f)))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = tint,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Clip
-        )
-    }
-}
-
-@Composable
-private fun ModerationSquare(
-    icon: ImageVector,
-    tint: Color,
-    contentDescription: String,
-    height: Dp,
-    onClick: () -> Unit
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val pressed by interaction.collectIsPressedAsState()
-    Box(
-        modifier = Modifier
-            .size(width = 30.dp, height = height)
-            .clip(RoundedCornerShape(7.dp))
-            .background(tint.copy(alpha = moderationTintAlpha(hovered, pressed, 0.15f)))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(15.dp), tint = tint)
-    }
-}
-
-private fun moderationTintAlpha(hovered: Boolean, pressed: Boolean, resting: Float): Float = when {
-    pressed -> resting + 0.24f
-    hovered -> resting + 0.15f
-    else -> resting
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProfileQuickActions(
@@ -523,7 +293,7 @@ private fun QuickActionChip(
     val hovered by interaction.collectIsHoveredAsState()
     val background = when {
         active -> tint.copy(alpha = 0.18f)
-        hovered -> tint.copy(alpha = 0.10f)
+        hovered -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
         else -> Color.Transparent
     }
     Row(

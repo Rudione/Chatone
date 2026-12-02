@@ -23,6 +23,8 @@ import chatone.composeapp.generated.resources.settings_chat_controls
 import chatone.composeapp.generated.resources.settings_pause_auto_scroll
 import chatone.composeapp.generated.resources.settings_pause_auto_scroll_desc
 import chatone.composeapp.generated.resources.settings_pause_mode
+import chatone.composeapp.generated.resources.settings_pause_mode_hold
+import chatone.composeapp.generated.resources.settings_pause_mode_toggle
 import chatone.composeapp.generated.resources.settings_pause_mode_hold_desc
 import chatone.composeapp.generated.resources.settings_pause_mode_toggle_desc
 import org.jetbrains.compose.resources.stringResource
@@ -98,7 +100,7 @@ private fun ChatControlsGroup(state: SettingsState, vm: SettingsViewModel, bindi
         DropdownRow(
             label = stringResource(Res.string.settings_pause_mode),
             description = if (state.pauseHotkeyMode == PauseHotkeyMode.HOLD) stringResource(Res.string.settings_pause_mode_hold_desc) else stringResource(Res.string.settings_pause_mode_toggle_desc),
-            options = PauseHotkeyMode.entries.map { it.name },
+            options = PauseHotkeyMode.entries.map { stringResource(it.labelRes()) },
             selected = state.pauseHotkeyMode.ordinal
         ) { idx -> vm.sendEvent(SettingsEvent.OnPauseHotkeyModeChanged(PauseHotkeyMode.entries[idx])) }
         RowDivider()
@@ -211,3 +213,8 @@ internal fun HotkeyAction.labelRes(): StringResource = when (this) {
 
 @Composable
 internal fun hotkeyActionLabel(action: HotkeyAction): String = stringResource(action.labelRes())
+
+private fun PauseHotkeyMode.labelRes(): StringResource = when (this) {
+    PauseHotkeyMode.HOLD -> Res.string.settings_pause_mode_hold
+    PauseHotkeyMode.TOGGLE -> Res.string.settings_pause_mode_toggle
+}

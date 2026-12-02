@@ -106,6 +106,18 @@ sealed class DisplayMessage {
         val followers: Int
     ) : DisplayMessage()
 
+    data class WhisperMsg(
+        override val id: String,
+        override val timestamp: Long,
+        override val channel: String,
+        val userId: String,
+        val username: String,
+        val displayName: String,
+        val color: String?,
+        val tokens: List<MessageToken>,
+        val text: String
+    ) : DisplayMessage()
+
     data class StreamUpdateMsg(
         override val id: String,
         override val timestamp: Long,

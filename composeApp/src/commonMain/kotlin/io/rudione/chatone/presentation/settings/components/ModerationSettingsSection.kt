@@ -1,5 +1,11 @@
 package io.rudione.chatone.presentation.settings.components
 
+import io.rudione.chatone.icons.lucide.Palette
+import io.rudione.chatone.icons.lucide.Lucide
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
+import io.rudione.chatone.presentation.components.rows.RowDivider
+import io.rudione.chatone.presentation.components.rows.SwitchRow
+import io.rudione.chatone.presentation.components.rows.NavigationRow
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.cancel
 import chatone.composeapp.generated.resources.mod_add_timeout_button
@@ -24,7 +30,6 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
-import io.rudione.chatone.presentation.components.expressive.HelpHint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,7 +48,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import io.rudione.chatone.icons.material.Icons
-import io.rudione.chatone.icons.material.automirrored.filled.KeyboardArrowRight
 import io.rudione.chatone.icons.material.filled.Add
 import io.rudione.chatone.icons.material.filled.DragIndicator
 import io.rudione.chatone.icons.material.outlined.Block
@@ -86,12 +90,10 @@ import io.rudione.chatone.presentation.components.ChatoneDurationField
 import io.rudione.chatone.presentation.components.ChatoneFieldLabel
 import io.rudione.chatone.presentation.components.ChatoneIconButton
 import io.rudione.chatone.presentation.components.ChatoneListItem
-import io.rudione.chatone.presentation.components.ChatoneSwitch
+import io.rudione.chatone.presentation.components.rows.SettingsToggle
 import io.rudione.chatone.presentation.components.ChatoneTextField
-import io.rudione.chatone.presentation.components.SettingsCard
 import io.rudione.chatone.presentation.settings.SettingsEvent
 import io.rudione.chatone.presentation.settings.SettingsState
-import io.rudione.chatone.presentation.settings.settingsAnchor
 import io.rudione.chatone.presentation.settings.theme_settings.ThemeCreatorSection
 import io.rudione.chatone.presentation.theme.ChatoneTheme
 import io.rudione.chatone.util.platform.rememberInputCapabilities
@@ -130,158 +132,146 @@ internal fun ModActionButtonsSection(
     }
     val rowSpacingPx = with(LocalDensity.current) { ROW_SPACING.roundToPx() }
 
-    SettingsCard(title = stringResource(Res.string.mod_mod_action_buttons), help = stringResource(Res.string.mod_drag_reorder_hint)) {
-        ChatoneListItem(
-            onClick = {
-                onEvent(SettingsEvent.OnOpenThemeCreator(null, ThemeCreatorSection.MODERATION_COLORS))
-            },
-            leading = {
-                Icon(
-                    Icons.Outlined.Palette,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            trailing = {
-                HelpHint(title = stringResource(Res.string.mod_button_colors), text = stringResource(Res.string.mod_button_color_hint), size = 28.dp)
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-        ) {
-            Text(
-                stringResource(Res.string.mod_button_colors),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-
-        ModButtonsSwitchItem(
+    SettingsGroup(title = stringResource(Res.string.mod_mod_action_buttons), help = stringResource(Res.string.mod_drag_reorder_hint)) {
+        NavigationRow(
+            title = stringResource(Res.string.mod_button_colors),
+            help = stringResource(Res.string.mod_button_color_hint),
+            icon = Lucide.Palette,
+            onClick = { onEvent(SettingsEvent.OnOpenThemeCreator(null, ThemeCreatorSection.MODERATION_COLORS)) }
+        )
+        RowDivider()
+        SwitchRow(
             title = stringResource(Res.string.mod_slider_buttons_in_chat),
-            help = stringResource(Res.string.mod_slider_buttons_in_chat_help),
-            subtitle = stringResource(Res.string.mod_slider_buttons_in_chat_off).takeUnless { state.modButtonsInChat },
-            checked = state.modButtonsInChat,
-            onCheckedChange = { onEvent(SettingsEvent.OnModButtonsInChatChanged(it)) }
-        )
-
-        if (state.modButtonsInChat && rememberInputCapabilities().pointer) {
-            ModButtonsSwitchItem(
-                title = stringResource(Res.string.mod_buttons_on_hover),
-                help = stringResource(Res.string.mod_buttons_on_hover_desc),
-                checked = state.modButtonsOnHover,
-                onCheckedChange = { onEvent(SettingsEvent.OnModButtonsOnHoverChanged(it)) }
+            subtitle = stringResource(Res.string.mod_slider_buttons_in_chat_help),
+            checked = state.modButtonsInChat
+        ) { onEvent(SettingsEvent.OnModButtonsInChatChanged(it)) }
+        if (!state.modButtonsInChat) {
+            Text(
+                stringResource(Res.string.mod_slider_buttons_in_chat_off),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = SettingsMetrics.rowHorizontal).padding(bottom = 4.dp)
             )
         }
-
-        ChatoneFieldLabel(stringResource(Res.string.mod_preview_label))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+        if (state.modButtonsInChat && rememberInputCapabilities().pointer) {
+            RowDivider()
+            SwitchRow(
+                title = stringResource(Res.string.mod_buttons_on_hover),
+                subtitle = stringResource(Res.string.mod_buttons_on_hover_desc),
+                checked = state.modButtonsOnHover
+            ) { onEvent(SettingsEvent.OnModButtonsOnHoverChanged(it)) }
+        }
+        Column(
+            modifier = Modifier.padding(horizontal = SettingsMetrics.rowHorizontal, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(SettingsMetrics.cardSpacing)
         ) {
-            orderedButtons.filter { it.enabled }.forEach { button ->
-                key(button.id) {
-                    ModButtonTag(
-                        button = button,
-                        onClick = if (button.isDefault) null else ({ editingButton = button })
-                    )
+            ChatoneFieldLabel(stringResource(Res.string.mod_preview_label))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                orderedButtons.filter { it.enabled }.forEach { button ->
+                    key(button.id) {
+                        ModButtonTag(
+                            button = button,
+                            onClick = if (button.isDefault) null else ({ editingButton = button })
+                        )
+                    }
                 }
             }
-        }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-        ChatoneFieldLabel(stringResource(Res.string.mod_press_drag_reorder))
-        Column(verticalArrangement = Arrangement.spacedBy(ROW_SPACING)) {
-            orderedButtons.forEachIndexed { index, button ->
-                key(button.id) {
-                    val isDragged = draggedIndex == index
-                    ModButtonRow(
-                        button = button,
-                        highlighted = isDragged,
-                        onEdit = { editingButton = button },
-                        onRemove = { onEvent(SettingsEvent.OnRemoveModButton(button.id)) },
-                        onToggle = { enabled ->
-                            orderedButtons = orderedButtons.map {
-                                if (it.id == button.id) it.copy(enabled = enabled) else it
-                            }
-                            onEvent(SettingsEvent.OnSetModButtonEnabled(button.id, enabled))
-                            when (button.id) {
-                                ModActionButton.DEFAULT_DELETE.id ->
-                                    onEvent(SettingsEvent.OnShowDefaultDeleteChanged(enabled))
-                                ModActionButton.DEFAULT_TIMEOUT.id ->
-                                    onEvent(SettingsEvent.OnShowDefaultTimeoutChanged(enabled))
-                                ModActionButton.DEFAULT_BAN.id ->
-                                    onEvent(SettingsEvent.OnShowDefaultBanChanged(enabled))
-                            }
-                        },
-                        modifier = Modifier
-                            .onSizeChanged { rowPitchPx = it.height + rowSpacingPx }
-                            .zIndex(if (isDragged) 10f else 0f)
-                            .graphicsLayer {
-                                translationY = if (isDragged) dragOffsetY else 0f
-                                alpha = if (isDragged) 0.9f else 1f
-                                scaleX = if (isDragged) 1.02f else 1f
-                                scaleY = if (isDragged) 1.02f else 1f
-                            }
-                            .pointerInput(button.id) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        preDragOrder = orderedButtons
-                                        draggedIndex = orderedButtons.indexOfFirst { it.id == button.id }
-                                        dragOffsetY = 0f
-                                    },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        dragOffsetY += amount.y
-                                        val pitch = rowPitchPx.takeIf { it > 0 }?.toFloat()
-                                            ?: return@detectDragGestures
-                                        val current = orderedButtons.indexOfFirst { it.id == button.id }
-                                        if (current < 0) return@detectDragGestures
-                                        val target = (current + (dragOffsetY / pitch).toInt())
-                                            .coerceIn(0, orderedButtons.lastIndex)
-                                        if (target != current) {
-                                            orderedButtons = orderedButtons.toMutableList().apply {
-                                                add(target, removeAt(current))
+            ChatoneFieldLabel(stringResource(Res.string.mod_press_drag_reorder))
+            Column(verticalArrangement = Arrangement.spacedBy(ROW_SPACING)) {
+                orderedButtons.forEachIndexed { index, button ->
+                    key(button.id) {
+                        val isDragged = draggedIndex == index
+                        ModButtonRow(
+                            button = button,
+                            highlighted = isDragged,
+                            onEdit = { editingButton = button },
+                            onRemove = { onEvent(SettingsEvent.OnRemoveModButton(button.id)) },
+                            onToggle = { enabled ->
+                                orderedButtons = orderedButtons.map {
+                                    if (it.id == button.id) it.copy(enabled = enabled) else it
+                                }
+                                onEvent(SettingsEvent.OnSetModButtonEnabled(button.id, enabled))
+                                when (button.id) {
+                                    ModActionButton.DEFAULT_DELETE.id ->
+                                        onEvent(SettingsEvent.OnShowDefaultDeleteChanged(enabled))
+                                    ModActionButton.DEFAULT_TIMEOUT.id ->
+                                        onEvent(SettingsEvent.OnShowDefaultTimeoutChanged(enabled))
+                                    ModActionButton.DEFAULT_BAN.id ->
+                                        onEvent(SettingsEvent.OnShowDefaultBanChanged(enabled))
+                                }
+                            },
+                            modifier = Modifier
+                                .onSizeChanged { rowPitchPx = it.height + rowSpacingPx }
+                                .zIndex(if (isDragged) 10f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDragged) dragOffsetY else 0f
+                                    alpha = if (isDragged) 0.9f else 1f
+                                    scaleX = if (isDragged) 1.02f else 1f
+                                    scaleY = if (isDragged) 1.02f else 1f
+                                }
+                                .pointerInput(button.id) {
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            preDragOrder = orderedButtons
+                                            draggedIndex = orderedButtons.indexOfFirst { it.id == button.id }
+                                            dragOffsetY = 0f
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragOffsetY += amount.y
+                                            val pitch = rowPitchPx.takeIf { it > 0 }?.toFloat()
+                                                ?: return@detectDragGestures
+                                            val current = orderedButtons.indexOfFirst { it.id == button.id }
+                                            if (current < 0) return@detectDragGestures
+                                            val target = (current + (dragOffsetY / pitch).toInt())
+                                                .coerceIn(0, orderedButtons.lastIndex)
+                                            if (target != current) {
+                                                orderedButtons = orderedButtons.toMutableList().apply {
+                                                    add(target, removeAt(current))
+                                                }
+                                                draggedIndex = target
+                                                dragOffsetY -= (target - current) * pitch
                                             }
-                                            draggedIndex = target
-                                            dragOffsetY -= (target - current) * pitch
+                                        },
+                                        onDragEnd = {
+                                            draggedIndex = null
+                                            dragOffsetY = 0f
+                                            preDragOrder = null
+                                            Napier.d(
+                                                tag = "ModReorder",
+                                                message = "[dragEnd] sending order=${orderedButtons.map { it.id }}"
+                                            )
+                                            onEvent(SettingsEvent.OnReorderAllModButtons(orderedButtons))
+                                        },
+                                        onDragCancel = {
+                                            draggedIndex = null
+                                            dragOffsetY = 0f
+                                            preDragOrder?.let { orderedButtons = it }
+                                            preDragOrder = null
                                         }
-                                    },
-                                    onDragEnd = {
-                                        draggedIndex = null
-                                        dragOffsetY = 0f
-                                        preDragOrder = null
-                                        Napier.d(
-                                            tag = "ModReorder",
-                                            message = "[dragEnd] sending order=${orderedButtons.map { it.id }}"
-                                        )
-                                        onEvent(SettingsEvent.OnReorderAllModButtons(orderedButtons))
-                                    },
-                                    onDragCancel = {
-                                        draggedIndex = null
-                                        dragOffsetY = 0f
-                                        preDragOrder?.let { orderedButtons = it }
-                                        preDragOrder = null
-                                    }
-                                )
-                            }
-                    )
+                                    )
+                                }
+                        )
+                    }
                 }
             }
-        }
 
-        ChatoneButton(
-            text = stringResource(Res.string.mod_add_timeout_button_count, state.customModButtons.size, MAX_CUSTOM_MOD_BUTTONS),
-            onClick = { showAddDialog = true },
-            enabled = state.customModButtons.size < MAX_CUSTOM_MOD_BUTTONS,
-            tone = ChatoneButtonTone.Neutral,
-            icon = Icons.Filled.Add,
-            modifier = Modifier.fillMaxWidth()
-        )
+            ChatoneButton(
+                text = stringResource(Res.string.mod_add_timeout_button_count, state.customModButtons.size, MAX_CUSTOM_MOD_BUTTONS),
+                onClick = { showAddDialog = true },
+                enabled = state.customModButtons.size < MAX_CUSTOM_MOD_BUTTONS,
+                tone = ChatoneButtonTone.Neutral,
+                icon = Icons.Filled.Add,
+                height = SettingsMetrics.buttonHeight,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     if (showAddDialog) {
@@ -303,45 +293,6 @@ internal fun ModActionButtonsSection(
             },
             onDismiss = { editingButton = null }
         )
-    }
-}
-
-@Composable
-private fun ModButtonsSwitchItem(
-    title: String,
-    help: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    subtitle: String? = null
-) {
-    ChatoneListItem(
-        modifier = Modifier.settingsAnchor(title),
-        onClick = { onCheckedChange(!checked) },
-        trailing = {
-            ChatoneSwitch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                modifier = Modifier.height(28.dp)
-            )
-        }
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            HelpHint(title = title, text = help, size = 28.dp)
-        }
-        if (subtitle != null) {
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
     }
 }
 
@@ -407,11 +358,11 @@ private fun ModButtonRow(
                         Icons.Outlined.Delete,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.error
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            ChatoneSwitch(
+            SettingsToggle(
                 checked = button.enabled,
                 onCheckedChange = onToggle,
                 modifier = Modifier.height(28.dp)

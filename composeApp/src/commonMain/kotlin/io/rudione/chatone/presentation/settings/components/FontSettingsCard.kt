@@ -1,404 +1,249 @@
 package io.rudione.chatone.presentation.settings.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import chatone.composeapp.generated.resources.Res
+import chatone.composeapp.generated.resources.settings_font_add_file
 import chatone.composeapp.generated.resources.settings_font_family
 import chatone.composeapp.generated.resources.settings_font_italic
-import chatone.composeapp.generated.resources.settings_font_preview
 import chatone.composeapp.generated.resources.settings_font_remove
 import chatone.composeapp.generated.resources.settings_font_reset
 import chatone.composeapp.generated.resources.settings_font_strikethrough
+import chatone.composeapp.generated.resources.settings_font_style
 import chatone.composeapp.generated.resources.settings_font_underline
 import chatone.composeapp.generated.resources.settings_typography
-import org.jetbrains.compose.resources.stringResource
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import io.rudione.chatone.icons.material.Icons
-import io.rudione.chatone.icons.material.filled.*
-import io.rudione.chatone.icons.material.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import chatone.composeapp.generated.resources.Res
-import coil3.compose.AsyncImage
-import io.rudione.chatone.domain.model.HighlightRule
-import io.rudione.chatone.presentation.components.LiquidGlassSurface
-import io.rudione.chatone.presentation.components.rows.HighlightedSettingsText
-import io.rudione.chatone.presentation.components.rows.LocalSettingsSearch
+import io.rudione.chatone.icons.lucide.Check
+import io.rudione.chatone.icons.lucide.Lucide
+import io.rudione.chatone.icons.lucide.Plus
+import io.rudione.chatone.icons.lucide.RotateCcw
+import io.rudione.chatone.icons.lucide.X
+import io.rudione.chatone.presentation.components.ChatoneButton
+import io.rudione.chatone.presentation.components.ChatoneButtonTone
+import io.rudione.chatone.presentation.components.ChatoneDropdownMenu
+import io.rudione.chatone.presentation.components.ChatoneIconButton
 import io.rudione.chatone.presentation.components.rows.RowDivider
-import io.rudione.chatone.presentation.components.rows.SwitchRow
-import io.rudione.chatone.presentation.components.rows.ListRow
-import io.rudione.chatone.presentation.components.rows.DropdownRow
-import io.rudione.chatone.presentation.components.rows.SliderRow
-import io.rudione.chatone.presentation.components.rows.HotkeyRow
-import io.rudione.chatone.presentation.settings.theme_settings.ThemeSettingsScreen
-import io.rudione.chatone.presentation.settings.theme_settings.ThinSlider
-import io.rudione.chatone.presentation.theme.ChatoneTheme
-import io.rudione.chatone.presentation.theme.CustomThemeManager
-import io.rudione.chatone.presentation.theme.ExpressivePalettes
-import io.rudione.chatone.presentation.theme.LocalCustomThemeManager
-import io.rudione.chatone.presentation.theme.LocalWallpaperController
-import androidx.compose.runtime.CompositionLocalProvider
-import io.rudione.chatone.util.BuildConfig
-import io.rudione.chatone.util.system.HotkeyAction
-import io.rudione.chatone.util.system.comboFor
-import io.rudione.chatone.util.media.NotificationSoundPlayer
-import io.rudione.chatone.util.media.WallpaperLoader
-import io.rudione.chatone.presentation.settings.TitleBarMode
-import io.rudione.chatone.presentation.settings.SettingsState
+import io.rudione.chatone.presentation.components.rows.SettingsMetrics
+import io.rudione.chatone.presentation.components.rows.SettingsRowFrame
+import io.rudione.chatone.presentation.components.rows.SettingsRowTitle
+import io.rudione.chatone.presentation.components.rows.SettingsSelectValue
+import io.rudione.chatone.presentation.components.rows.SettingsChipRow
+import io.rudione.chatone.presentation.components.rows.SettingsToggleChip
 import io.rudione.chatone.presentation.settings.SettingsEvent
+import io.rudione.chatone.presentation.settings.SettingsState
 import io.rudione.chatone.presentation.settings.SettingsViewModel
-import io.rudione.chatone.util.media.pickAudioFile
-import io.rudione.chatone.util.media.pickImageFile
-import io.rudione.chatone.util.font.pickFontFile
-import io.rudione.chatone.util.font.resolveFontFamilyWithBundled
 import io.rudione.chatone.util.font.BUNDLED_FONT_INTER
 import io.rudione.chatone.util.font.listAvailableFontNames
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextDecoration
-import kotlinx.coroutines.CoroutineScope
+import io.rudione.chatone.util.font.pickFontFile
+import io.rudione.chatone.util.font.resolveFontFamilyWithBundled
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.DrawableResource
-import org.jetbrains.compose.resources.painterResource
-import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinViewModel
-import io.rudione.chatone.presentation.components.ChatoneIconButton
-import io.rudione.chatone.presentation.components.ChatoneDropdownMenu
-import androidx.compose.foundation.BorderStroke
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun FontSettingsCard(
     state: SettingsState,
     vm: SettingsViewModel
 ) {
-    val fontNames = remember(state.customFontPaths) {
-        listAvailableFontNames(state.customFontPaths)
-    }
-    val currentFontIndex = remember(state.fontFamilyName, fontNames) {
-        fontNames.indexOfFirst { it == state.fontFamilyName }.coerceAtLeast(0)
-    }
-    val resolvedFamily = resolveFontFamilyWithBundled(state.fontFamilyName, state.customFontPaths)
-    val previewDecoration = when {
-        state.fontUnderline && state.fontStrikethrough -> TextDecoration.combine(
-            listOf(TextDecoration.Underline, TextDecoration.LineThrough)
-        )
-
-        state.fontUnderline -> TextDecoration.Underline
-        state.fontStrikethrough -> TextDecoration.LineThrough
-        else -> TextDecoration.None
-    }
-
-    var fontDropdownExpanded by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
+    val send: (SettingsEvent) -> Unit = vm::sendEvent
     SettingsGroup(stringResource(Res.string.settings_typography)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        FontFamilyRow(state, send)
+        RowDivider()
+        FontDecorationRow(state, send)
+        FontPreview(state, onReset = {
+            send(SettingsEvent.OnFontFamilyChanged(BUNDLED_FONT_INTER))
+            send(SettingsEvent.OnFontItalicChanged(false))
+            send(SettingsEvent.OnFontUnderlineChanged(false))
+            send(SettingsEvent.OnFontStrikethroughChanged(false))
+        })
+    }
+}
+
+@Composable
+private fun FontFamilyRow(state: SettingsState, send: (SettingsEvent) -> Unit) {
+    val fontNames = remember(state.customFontPaths) { listAvailableFontNames(state.customFontPaths) }
+    var expanded by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val title = stringResource(Res.string.settings_font_family)
+    Box {
+        SettingsRowFrame(anchor = title, interaction = Modifier.clickable { expanded = true }) {
+            SettingsRowTitle(title, null)
+            Spacer(Modifier.width(SettingsMetrics.controlGap))
+            SettingsSelectValue(state.fontFamilyName)
+        }
+        ChatoneDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = MENU_MAX_HEIGHT)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-
-                Text(
-                    stringResource(Res.string.settings_font_family),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Box {
-                    OutlinedButton(
-                        onClick = { fontDropdownExpanded = true },
-                        modifier = Modifier.fillMaxWidth().height(36.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                        )
-                    ) {
+            fontNames.forEach { name ->
+                val customPath = state.customFontPaths.firstOrNull { it.fileStem() == name }
+                DropdownMenuItem(
+                    text = {
                         Text(
-                            state.fontFamilyName,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = resolvedFamily,
-                            modifier = Modifier.weight(1f),
+                            name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = resolveFontFamilyWithBundled(name, state.customFontPaths),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(
-                            Icons.Default.KeyboardArrowDown,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    ChatoneDropdownMenu(
-                        expanded = fontDropdownExpanded,
-                        onDismissRequest = { fontDropdownExpanded = false },
-                        modifier = Modifier.heightIn(max = 260.dp)
-                    ) {
-                        fontNames.forEachIndexed { idx, name ->
-                            val isCustom = state.customFontPaths.any { path ->
-                                path.substringAfterLast('/').substringAfterLast('\\')
-                                    .substringBeforeLast('.') == name
-                            }
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        name,
-                                        fontFamily = resolveFontFamilyWithBundled(
-                                            name,
-                                            state.customFontPaths
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (idx == currentFontIndex)
-                                            MaterialTheme.colorScheme.primary
-                                        else
-                                            MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
-                                onClick = {
-                                    vm.sendEvent(SettingsEvent.OnFontFamilyChanged(name))
-                                    fontDropdownExpanded = false
-                                },
-                                trailingIcon = if (isCustom) {
-                                    {
-                                        val matchPath = state.customFontPaths.firstOrNull { p ->
-                                            p.substringAfterLast('/').substringAfterLast('\\')
-                                                .substringBeforeLast('.') == name
-                                        }
-                                        ChatoneIconButton(
-                                            onClick = {
-                                                if (matchPath != null) {
-                                                    vm.sendEvent(
-                                                        SettingsEvent.OnRemoveCustomFontPath(
-                                                            matchPath
-                                                        )
-                                                    )
-                                                }
-                                                if (state.fontFamilyName == name) {
-                                                    vm.sendEvent(
-                                                        SettingsEvent.OnFontFamilyChanged(
-                                                            BUNDLED_FONT_INTER
-                                                        )
-                                                    )
-                                                }
-                                                fontDropdownExpanded = false
-                                            },
-                                            modifier = Modifier.size(20.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Close,
-                                                contentDescription = stringResource(Res.string.settings_font_remove),
-                                                modifier = Modifier.size(12.dp),
-                                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-                                            )
-                                        }
-                                    }
-                                } else null
-                            )
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-
-                        DropdownMenuItem(
-                            text = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        "Add font file (.ttf / .otf)…",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            },
-                            onClick = {
-                                fontDropdownExpanded = false
-                                scope.launch {
-                                    val path = pickFontFile()
-                                    if (!path.isNullOrBlank()) {
-                                        vm.sendEvent(SettingsEvent.OnAddCustomFontPath(path))
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
-
-                Text(
-                    "Style & Effects",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FontStyleChip(
-                        label = "I",
-                        active = state.fontStyleItalic,
-                        fontStyle = FontStyle.Italic,
-                        tooltip = stringResource(Res.string.settings_font_italic),
-                        onClick = { vm.sendEvent(SettingsEvent.OnFontItalicChanged(!state.fontStyleItalic)) }
-                    )
-                    FontStyleChip(
-                        label = "U",
-                        active = state.fontUnderline,
-                        textDecoration = TextDecoration.Underline,
-                        tooltip = stringResource(Res.string.settings_font_underline),
-                        onClick = { vm.sendEvent(SettingsEvent.OnFontUnderlineChanged(!state.fontUnderline)) }
-                    )
-                    FontStyleChip(
-                        label = "S",
-                        active = state.fontStrikethrough,
-                        textDecoration = TextDecoration.LineThrough,
-                        tooltip = stringResource(Res.string.settings_font_strikethrough),
-                        onClick = { vm.sendEvent(SettingsEvent.OnFontStrikethroughChanged(!state.fontStrikethrough)) }
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    stringResource(Res.string.settings_font_preview),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        val fs = if (state.fontStyleItalic) FontStyle.Italic else FontStyle.Normal
-                        Text(
-                            "Aa — The quick brown fox",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = resolvedFamily,
-                                fontStyle = fs,
-                                textDecoration = previewDecoration
-                            )
-                        )
-                        Text(
-                            "0123456789 #!@$%",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = resolvedFamily,
-                                fontStyle = fs,
-                                textDecoration = previewDecoration
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            state.fontFamilyName,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = resolvedFamily
-                            ),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-
-                TextButton(
-                    onClick = {
-                        vm.sendEvent(SettingsEvent.OnFontFamilyChanged(BUNDLED_FONT_INTER))
-                        vm.sendEvent(SettingsEvent.OnFontItalicChanged(false))
-                        vm.sendEvent(SettingsEvent.OnFontUnderlineChanged(false))
-                        vm.sendEvent(SettingsEvent.OnFontStrikethroughChanged(false))
                     },
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
-                    modifier = Modifier.height(20.dp)
-                ) {
-                    Text(
-                        stringResource(Res.string.settings_font_reset),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
-                }
+                    leadingIcon = {
+                        Box(Modifier.size(14.dp)) {
+                            if (name == state.fontFamilyName) {
+                                Icon(Lucide.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    },
+                    trailingIcon = customPath?.let { path ->
+                        {
+                            ChatoneIconButton(
+                                onClick = {
+                                    send(SettingsEvent.OnRemoveCustomFontPath(path))
+                                    if (state.fontFamilyName == name) send(SettingsEvent.OnFontFamilyChanged(BUNDLED_FONT_INTER))
+                                    expanded = false
+                                },
+                                modifier = Modifier.size(22.dp)
+                            ) {
+                                Icon(
+                                    Lucide.X,
+                                    contentDescription = stringResource(Res.string.settings_font_remove),
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        send(SettingsEvent.OnFontFamilyChanged(name))
+                        expanded = false
+                    }
+                )
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.settings_font_add_file), style = MaterialTheme.typography.bodyMedium) },
+                leadingIcon = { Icon(Lucide.Plus, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                onClick = {
+                    expanded = false
+                    scope.launch {
+                        pickFontFile()?.takeIf { it.isNotBlank() }?.let { send(SettingsEvent.OnAddCustomFontPath(it)) }
+                    }
+                }
+            )
         }
     }
 }
 
 @Composable
-internal fun FontStyleChip(
-    label: String,
-    active: Boolean,
-    tooltip: String = "",
-    fontStyle: FontStyle = FontStyle.Normal,
-    textDecoration: TextDecoration? = null,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(6.dp),
-        color = if (active)
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
-        else
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f),
-        border = if (active)
-            BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-            )
-        else null,
-        modifier = Modifier.size(width = 34.dp, height = 30.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontStyle = fontStyle,
-                    textDecoration = textDecoration,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
-                ),
-                color = if (active) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+private fun FontDecorationRow(state: SettingsState, send: (SettingsEvent) -> Unit) {
+    val family = resolveFontFamilyWithBundled(state.fontFamilyName, state.customFontPaths)
+    SettingsChipRow(stringResource(Res.string.settings_font_style)) {
+        SettingsToggleChip(
+            label = stringResource(Res.string.settings_font_italic),
+            checked = state.fontStyleItalic,
+            onCheckedChange = { send(SettingsEvent.OnFontItalicChanged(it)) }
+        ) { tint -> DecorationGlyph(GLYPH_ITALIC, tint, TextStyle(fontFamily = family, fontStyle = FontStyle.Italic)) }
+        SettingsToggleChip(
+            label = stringResource(Res.string.settings_font_underline),
+            checked = state.fontUnderline,
+            onCheckedChange = { send(SettingsEvent.OnFontUnderlineChanged(it)) }
+        ) { tint -> DecorationGlyph(GLYPH_UNDERLINE, tint, TextStyle(fontFamily = family, textDecoration = TextDecoration.Underline)) }
+        SettingsToggleChip(
+            label = stringResource(Res.string.settings_font_strikethrough),
+            checked = state.fontStrikethrough,
+            onCheckedChange = { send(SettingsEvent.OnFontStrikethroughChanged(it)) }
+        ) { tint -> DecorationGlyph(GLYPH_STRIKE, tint, TextStyle(fontFamily = family, textDecoration = TextDecoration.LineThrough)) }
     }
 }
+
+@Composable
+private fun DecorationGlyph(glyph: String, tint: Color, style: TextStyle) {
+    Text(
+        glyph,
+        style = MaterialTheme.typography.labelLarge.merge(style),
+        fontWeight = FontWeight.SemiBold,
+        color = tint,
+        maxLines = 1
+    )
+}
+
+@Composable
+private fun FontPreview(state: SettingsState, onReset: () -> Unit) {
+    val family = resolveFontFamilyWithBundled(state.fontFamilyName, state.customFontPaths)
+    val decoration = when {
+        state.fontUnderline && state.fontStrikethrough -> TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough))
+        state.fontUnderline -> TextDecoration.Underline
+        state.fontStrikethrough -> TextDecoration.LineThrough
+        else -> TextDecoration.None
+    }
+    val style = TextStyle(
+        fontFamily = family,
+        fontStyle = if (state.fontStyleItalic) FontStyle.Italic else FontStyle.Normal,
+        textDecoration = decoration
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsMetrics.rowHorizontal, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SettingsMetrics.controlGap)
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(SettingsMetrics.fieldShape)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(PREVIEW_LINE, style = MaterialTheme.typography.bodyMedium.merge(style), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            Text(PREVIEW_DIGITS, style = MaterialTheme.typography.bodySmall.merge(style), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        ChatoneButton(
+            text = stringResource(Res.string.settings_font_reset),
+            onClick = onReset,
+            tone = ChatoneButtonTone.Neutral,
+            icon = Lucide.RotateCcw,
+            height = SettingsMetrics.buttonHeight
+        )
+    }
+}
+
+private fun String.fileStem(): String = substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.')
+
+private const val GLYPH_ITALIC = "I"
+private const val GLYPH_UNDERLINE = "U"
+private const val GLYPH_STRIKE = "S"
+private const val PREVIEW_LINE = "Aa Бб The quick brown fox"
+private const val PREVIEW_DIGITS = "0123456789 #!@$%"
+private val MENU_MAX_HEIGHT = 280.dp

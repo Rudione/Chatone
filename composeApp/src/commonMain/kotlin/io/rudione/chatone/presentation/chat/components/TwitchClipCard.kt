@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,6 +27,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
+import io.rudione.chatone.presentation.components.privacy.PrivacyVeil
 import io.rudione.chatone.util.media.TwitchClipInfo
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -69,46 +70,53 @@ fun TwitchClipCard(
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .width(thumbnailWidth)
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(6.dp))
+        PrivacyVeil(
+            veiled = LocalStreamerPrivacy.current.linkPreviewsBlurred,
+            shape = RoundedCornerShape(6.dp),
+            eyeSize = 26.dp,
+            modifier = Modifier.width(thumbnailWidth).aspectRatio(16f / 9f)
         ) {
-            AsyncImage(
-                model = clip.thumbnailUrl,
-                contentDescription = clip.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth()
-            )
             Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .padding(6.dp)
+                    .width(thumbnailWidth)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(6.dp))
             ) {
-                Icon(
-                    Lucide.Play,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier
+                AsyncImage(
+                    model = clip.thumbnailUrl,
+                    contentDescription = clip.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth()
                 )
-            }
-            if (clip.durationSeconds > 0) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.7f))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .padding(6.dp)
                 ) {
-                    Text(
-                        formatClipDuration(clip.durationSeconds),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = Color.White
+                    Icon(
+                        Lucide.Play,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier
                     )
+                }
+                if (clip.durationSeconds > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.Black.copy(alpha = 0.7f))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            formatClipDuration(clip.durationSeconds),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = Color.White
+                        )
+                    }
                 }
             }
         }
