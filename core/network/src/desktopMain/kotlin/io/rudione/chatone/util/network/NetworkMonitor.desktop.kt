@@ -10,13 +10,12 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 
+private const val POLL_INTERVAL_MS = 5_000L
+private const val WAKE_GAP_MS = 15_000L
+
 internal actual fun observeNetworkStatus(): Flow<NetworkStatus> = flow {
-    var lastCheck = System.currentTimeMillis()
     var wakeVersion = 0L
     while (currentCoroutineContext().isActive) {
-        val now = System.currentTimeMillis()
-        if (now - lastCheck > 15_000) wakeVersion++
-        lastCheck = now
         val route = runCatching {
             NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
                 .filter { it.isUp && !it.isLoopback }
@@ -26,6 +25,8 @@ internal actual fun observeNetworkStatus(): Flow<NetworkStatus> = flow {
                 }.sorted().joinToString("|")
         }.getOrNull()
         emit(NetworkStatus(available = route?.isNotEmpty(), route = route.orEmpty(), wakeVersion = wakeVersion))
-        delay(5_000)
+        val sleptFrom = System.currentTimeMillis()
+        delay(POLL_INTERVAL_MS)
+        if (System.currentTimeMillis() - sleptFrom > WAKE_GAP_MS) wakeVersion++
     }
 }.distinctUntilChanged().flowOn(Dispatchers.IO)

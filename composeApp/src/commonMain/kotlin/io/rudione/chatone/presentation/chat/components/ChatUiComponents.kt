@@ -105,10 +105,9 @@ internal fun rememberStaggeredMessages(
     if (!enabled) return source
     var visible by remember { mutableStateOf(source) }
     LaunchedEffect(source) {
-        val visibleIds = visible.map { it.id }.toHashSet()
-        val sourceIds = source.map { it.id }.toHashSet()
-        val trimmed = visible.filter { it.id in sourceIds }
-            .map { cur -> source.firstOrNull { it.id == cur.id } ?: cur }
+        val visibleIds = visible.mapTo(HashSet(visible.size)) { it.id }
+        val sourceById = source.associateBy { it.id }
+        val trimmed = visible.mapNotNull { sourceById[it.id] }
         val newOnes = source.filter { it.id !in visibleIds }
         val isBulk = visible.isEmpty() || newOnes.size > 3 || newOnes.size > source.size / 2
         if (newOnes.isEmpty() || isBulk) {

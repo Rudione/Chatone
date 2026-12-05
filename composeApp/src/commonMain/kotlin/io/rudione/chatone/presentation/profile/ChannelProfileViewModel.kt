@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.todayIn
 import kotlin.time.Clock
 
@@ -64,7 +65,7 @@ class ChannelProfileViewModel(
         update { it.copy(load = ProfileLoad.LOADING) }
         viewModelScope.launch {
             val profileCall = async { source.profile(login) }
-            val archivesCall = async { collectArchives() }
+            val archivesCall = async { source.videos(login, ARCHIVES, null) }
             val clipsCall = async { source.clips(login, ClipQuery(), null) }
             val session = sessions.current()
             val profile = profileCall.await()
@@ -73,7 +74,8 @@ class ChannelProfileViewModel(
                 update { it.copy(load = if (reachable) ProfileLoad.NOT_FOUND else ProfileLoad.FAILED) }
                 return@launch
             }
-            val archives = archivesCall.await().orEmpty()
+            val firstArchives = archivesCall.await()
+            val archives = firstArchives?.items.orEmpty()
             val clips = clipsCall.await()?.items.orEmpty()
             val zone = TimeZone.currentSystemDefault()
             update {
@@ -90,6 +92,7 @@ class ChannelProfileViewModel(
                     }
                 )
             }
+            firstArchives?.nextCursor?.let { cursor -> launch { collectOlderArchives(archives, cursor, zone) } }
             if (session != null && session.userId != profile.id) refreshFollow(profile.id)
             launch {
                 val names = bestLogs.nameHistory(profile.id).orEmpty()
@@ -108,18 +111,20 @@ class ChannelProfileViewModel(
         }
     }
 
-    private suspend fun collectArchives(): List<ChannelVideo>? {
-        val query = VideoQuery(kind = VideoKind.ARCHIVE)
-        var page = source.videos(login, query, null) ?: return null
-        val all = page.items.toMutableList()
+    private suspend fun collectOlderArchives(first: List<ChannelVideo>, cursor: String, zone: TimeZone) {
+        val today = clock.todayIn(zone)
+        val windowStartMs = StreamCalendar.windowStart(today).atStartOfDayIn(zone).toEpochMilliseconds()
+        val all = first.toMutableList()
+        var next: String? = cursor
         var pages = 1
-        while (pages < ARCHIVE_PAGES) {
-            val cursor = page.nextCursor ?: break
-            page = source.videos(login, query, cursor) ?: break
+        while (next != null && pages < ARCHIVE_PAGES && all.none { (it.createdAtMs ?: Long.MAX_VALUE) < windowStartMs }) {
+            val page = source.videos(login, ARCHIVES, next) ?: break
             all += page.items
+            next = page.nextCursor
             pages++
+            val calendar = StreamCalendar.build(all.distinctBy { it.id }, today, zone)
+            update { it.copy(calendar = calendar) }
         }
-        return all
     }
 
     private fun selectTab(tab: ProfileTab) {
@@ -213,6 +218,7 @@ class ChannelProfileViewModel(
 
     private companion object {
         const val HOME_ROW = 10
-        const val ARCHIVE_PAGES = 3
+        const val ARCHIVE_PAGES = 16
+        val ARCHIVES = VideoQuery(kind = VideoKind.ARCHIVE)
     }
 }

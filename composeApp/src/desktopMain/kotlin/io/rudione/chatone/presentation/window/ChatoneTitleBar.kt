@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +74,7 @@ fun FrameWindowScope.ChatoneTitleBar(
 
     val nativeCaption = isWindowsOs
     var captionHeightPx by remember { mutableStateOf(0) }
+    var captionRect by remember { mutableStateOf<Rectangle?>(null) }
     var maximizeRect by remember { mutableStateOf<Rectangle?>(null) }
     var buttonsRect by remember { mutableStateOf<Rectangle?>(null) }
     var buttonsWidthPx by remember { mutableStateOf(0) }
@@ -90,16 +92,23 @@ fun FrameWindowScope.ChatoneTitleBar(
         }
     }
 
-    SideEffect(window, nativeCaption, captionHeightPx, maximizeRect, buttonsRect) {
+    SideEffect(window, nativeCaption, captionHeightPx, captionRect, maximizeRect, buttonsRect) {
         if (nativeCaption && captionHeightPx > 0) {
             WindowsTitleBar.setCaptionLayout(
                 window = window,
                 layout = WindowsTitleBar.CaptionLayout(
                     captionHeightPx = captionHeightPx,
                     maximizeButtonPx = maximizeRect,
-                    interactivePx = listOfNotNull(buttonsRect)
+                    interactivePx = listOfNotNull(buttonsRect),
+                    draggablePx = listOfNotNull(captionRect)
                 )
             )
+        }
+    }
+
+    DisposableEffect(window, nativeCaption) {
+        onDispose {
+            if (nativeCaption) WindowsTitleBar.clearCaptionLayout(window)
         }
     }
 
@@ -109,6 +118,9 @@ fun FrameWindowScope.ChatoneTitleBar(
             .height(TITLE_BAR_HEIGHT)
             .background(background)
             .onSizeChanged { captionHeightPx = it.height }
+            .onLayoutRectChanged { bounds ->
+                if (nativeCaption) captionRect = bounds.boundsInWindow.toAwtRectangle()
+            }
     ) {
         val titleRow: @Composable () -> Unit = {
             Row(

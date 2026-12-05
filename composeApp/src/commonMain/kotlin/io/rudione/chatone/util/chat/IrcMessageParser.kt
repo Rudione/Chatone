@@ -117,6 +117,7 @@ object IrcMessageParser {
     private val GIF_ENTRY_REGEX = Regex("""(\d+)-(\d+)\|([^|,]+)\|""")
 
     private val GIF_HOST_SUFFIXES = listOf("giphy.com", "jtvnw.net", "twitchcdn.net")
+    private val EMOTE_ID_REGEX = Regex("^[A-Za-z0-9_-]{1,64}$")
 
     fun parsePrivMsg(ircMessage: IrcMessage): ChatMessage {
         val tags = ircMessage.tags
@@ -132,9 +133,6 @@ object IrcMessageParser {
 
         val badges = parseBadges(tags["badges"] ?: "")
             .withBadgeInfo(tags["badge-info"] ?: "")
-        val emotes = parseEmotes(tags["emotes"] ?: "", messageText)
-        val gifs = parseGifs(tags["gifs"] ?: "", messageText)
-
         val isModerator = tags["mod"] == "1"
         val isSubscriber = tags["subscriber"] == "1"
         val isVip = badges.any { it.id == "vip" }
@@ -158,6 +156,8 @@ object IrcMessageParser {
         } else {
             messageText
         }
+        val emotes = parseEmotes(tags["emotes"] ?: "", finalMessage)
+        val gifs = parseGifs(tags["gifs"] ?: "", finalMessage)
 
         fun unescape(v: String?): String? = v?.replace("\\s", " ")?.replace("\\\\", "\\")
         val replyParentId = tags["reply-parent-msg-id"]?.takeIf { it.isNotBlank() }
@@ -175,10 +175,14 @@ object IrcMessageParser {
         }
         val displayMessage = replyMentionPrefixLength?.let { finalMessage.substring(it) } ?: finalMessage
         val displayEmotes = if (replyMentionPrefixLength != null && emotes.isNotEmpty()) {
-            emotes.map { it.copy(positions = it.positions.shiftedBy(replyMentionPrefixLength)) }
+            emotes.mapNotNull { emote ->
+                emote.positions.shiftedBy(replyMentionPrefixLength).takeIf { it.isNotEmpty() }?.let { emote.copy(positions = it) }
+            }
         } else emotes
         val displayGifs = if (replyMentionPrefixLength != null && gifs.isNotEmpty()) {
-            gifs.map { it.copy(positions = it.positions.shiftedBy(replyMentionPrefixLength)) }
+            gifs.mapNotNull { gif ->
+                gif.positions.shiftedBy(replyMentionPrefixLength).takeIf { it.isNotEmpty() }?.let { gif.copy(positions = it) }
+            }
         } else gifs
 
         return ChatMessage(
@@ -221,11 +225,9 @@ object IrcMessageParser {
         return parsePrivMsg(ircMessage)
     }
 
-    private fun List<EmotePosition>.shiftedBy(prefixLength: Int): List<EmotePosition> = map { pos ->
-        EmotePosition(
-            start = (pos.start - prefixLength).coerceAtLeast(0),
-            end = (pos.end - prefixLength).coerceAtLeast(0)
-        )
+    private fun List<EmotePosition>.shiftedBy(prefixLength: Int): List<EmotePosition> = mapNotNull { pos ->
+        if (pos.start < prefixLength) null
+        else EmotePosition(start = pos.start - prefixLength, end = pos.end - prefixLength)
     }
 
     private fun List<Badge>.withBadgeInfo(badgeInfoString: String): List<Badge> {
@@ -243,6 +245,7 @@ object IrcMessageParser {
 
         val heads = GIF_ENTRY_REGEX.findAll(gifsString).toList()
         if (heads.isEmpty()) return emptyList()
+        val codePoints = CodePointIndex(messageText)
 
         return heads.mapIndexedNotNull { index, head ->
             val urlStart = head.range.last + 1
@@ -259,14 +262,11 @@ object IrcMessageParser {
 
             val start = head.groupValues[1].toIntOrNull() ?: return@mapIndexedNotNull null
             val end = head.groupValues[2].toIntOrNull() ?: return@mapIndexedNotNull null
-            if (end < start) return@mapIndexedNotNull null
+            val position = codePoints.range(start, end) ?: return@mapIndexedNotNull null
 
             val gifId = head.groupValues[3]
             val title = messageText
-                .substring(
-                    start.coerceIn(0, messageText.length),
-                    (end + 1).coerceIn(0, messageText.length)
-                )
+                .substring(position.start, position.end + 1)
                 .removeSurrounding("[", "]")
                 .trim()
 
@@ -274,7 +274,7 @@ object IrcMessageParser {
                 id = gifId,
                 url = url,
                 title = title.ifEmpty { gifId },
-                positions = listOf(EmotePosition(start = start, end = end))
+                positions = listOf(position)
             )
         }
     }
@@ -299,36 +299,27 @@ object IrcMessageParser {
 
     fun parseEmotes(emotesString: String, messageText: String): List<Emote> {
         if (emotesString.isEmpty()) return emptyList()
+        val index = CodePointIndex(messageText)
 
         return emotesString.split("/").mapNotNull { emote ->
             val parts = emote.split(":")
-            if (parts.size == 2) {
-                val emoteId = parts[0]
-                val positions = parts[1].split(",").mapNotNull { pos ->
-                    val range = pos.split("-")
-                    if (range.size == 2) {
-                        EmotePosition(
-                            start = range[0].toIntOrNull() ?: return@mapNotNull null,
-                            end = range[1].toIntOrNull() ?: return@mapNotNull null
-                        )
-                    } else null
-                }
-
-                if (positions.isNotEmpty()) {
-                    val firstPos = positions.first()
-                    val emoteName = try {
-                        messageText.substring(firstPos.start, (firstPos.end + 1).coerceAtMost(messageText.length))
-                    } catch (e: Exception) {
-                        emoteId
-                    }
-                    Emote(
-                        id = emoteId,
-                        name = emoteName,
-                        positions = positions,
-                        imageUrl = "https://static-cdn.jtvnw.net/emoticons/v2/$emoteId/default/dark/2.0"
-                    )
-                } else null
-            } else null
+            if (parts.size != 2) return@mapNotNull null
+            val emoteId = parts[0]
+            if (!EMOTE_ID_REGEX.matches(emoteId)) return@mapNotNull null
+            val positions = parts[1].split(",").mapNotNull { pos ->
+                val range = pos.split("-")
+                if (range.size != 2) return@mapNotNull null
+                val from = range[0].toIntOrNull() ?: return@mapNotNull null
+                val to = range[1].toIntOrNull() ?: return@mapNotNull null
+                index.range(from, to)
+            }
+            val first = positions.firstOrNull() ?: return@mapNotNull null
+            Emote(
+                id = emoteId,
+                name = messageText.substring(first.start, first.end + 1),
+                positions = positions,
+                imageUrl = "https://static-cdn.jtvnw.net/emoticons/v2/$emoteId/default/dark/2.0"
+            )
         }
     }
 

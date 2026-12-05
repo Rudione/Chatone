@@ -105,7 +105,7 @@ internal class ChatAutomationController(
 
     private fun canSpeak(s: ChatState): Boolean =
         s.channelLogin.isNotEmpty() && s.currentAccessToken.isNotEmpty() && s.currentUserId.isNotEmpty() &&
-                s.isConnected && !s.isBanned
+                s.isConnected && !s.sendBlocked
 
     private fun slowModeMs(s: ChatState): Long =
         if (s.isMod || s.isBroadcaster) 0L else s.roomState.slowMode.coerceAtLeast(0) * 1000L

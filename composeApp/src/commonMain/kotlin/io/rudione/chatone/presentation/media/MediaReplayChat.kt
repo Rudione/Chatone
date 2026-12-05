@@ -2,7 +2,6 @@ package io.rudione.chatone.presentation.media
 
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,10 +23,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import chatone.composeapp.generated.resources.Res
-import chatone.composeapp.generated.resources.media_chat_replay
 import chatone.composeapp.generated.resources.media_replay_empty
 import io.rudione.chatone.presentation.chat.PrivMsgItem
 import io.rudione.chatone.presentation.chat.rendering.ChatFollowEffects
@@ -60,13 +57,7 @@ internal fun MediaReplayChat(
         paused = follow.isPausedByScroll,
         onPinnedToBottom = {}
     )
-    Column(modifier) {
-        Text(
-            stringResource(Res.string.media_chat_replay),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-        )
+    Box(modifier) {
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = list,
@@ -98,7 +89,7 @@ internal fun MediaReplayChat(
                     stringResource(Res.string.media_replay_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                 )
             }
         }

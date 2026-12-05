@@ -40,7 +40,8 @@ data class AiChatMessage(val role: String, val content: String) {
 
 class AiAssistantClient(
     private val httpClient: HttpClient,
-    private val consent: AiDataConsent = DeniedAiDataConsent
+    private val consent: AiDataConsent = DeniedAiDataConsent,
+    private val overloads: AiOverloadTracker = AiOverloadTracker()
 ) {
     fun canSendTo(endpoint: String): Boolean = consent.isGranted(endpoint)
     private fun consentDenied(): Result<String> = Result.Error(AiRequestException(AiFailure(AiFailureKind.CONSENT_REQUIRED)))
@@ -55,17 +56,23 @@ class AiAssistantClient(
         messages: List<AiChatMessage>,
         temperature: Double = 0.7,
         apiKey: String = "",
-        interactiveConsent: Boolean = true
+        background: Boolean = false
     ): Result<String> {
         val endpoint = aiRecipient(baseUrl)
             ?: return Result.Error(AiRequestException(AiFailure(AiFailureKind.BAD_REQUEST)))
-        val allowed = if (interactiveConsent) consent.authorize(endpoint) else consent.isGranted(endpoint)
+        val allowed = if (background) consent.isGranted(endpoint) else consent.authorize(endpoint)
         if (!allowed) return consentDenied()
-        val primary = completeWithRetries(endpoint, model, messages, temperature, apiKey, MAX_ATTEMPTS)
-        if (primary.failureKind() != AiFailureKind.OVERLOADED) return primary
-        val fallback = AiProviders.overloadFallback(endpoint, model) ?: return primary
-        Napier.i("AI model $model is overloaded, asking $fallback", tag = TAG)
-        val reserve = completeWithRetries(endpoint, fallback, messages, temperature, apiKey, FALLBACK_ATTEMPTS)
+        val fallback = AiProviders.overloadFallback(endpoint, model)
+        val fallbackAttempts = if (background) BACKGROUND_ATTEMPTS else FALLBACK_ATTEMPTS
+        if (fallback != null && overloads.isCooling(endpoint, model)) {
+            return completeWithRetries(endpoint, fallback, messages, temperature, apiKey, fallbackAttempts)
+        }
+        val primaryAttempts = if (background) BACKGROUND_ATTEMPTS else MAX_ATTEMPTS
+        val primary = completeWithRetries(endpoint, model, messages, temperature, apiKey, primaryAttempts)
+        if (primary.failureKind() != AiFailureKind.OVERLOADED || fallback == null) return primary
+        overloads.markOverloaded(endpoint, model)
+        Napier.i("AI model $model is overloaded, using $fallback for a while", tag = TAG)
+        val reserve = completeWithRetries(endpoint, fallback, messages, temperature, apiKey, fallbackAttempts)
         return if (reserve is Result.Success || reserve.failureKind() == AiFailureKind.CONSENT_REQUIRED) reserve else primary
     }
 
@@ -150,7 +157,7 @@ class AiAssistantClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Napier.w("AI transport request failed", tag = TAG)
+            Napier.w("AI transport request failed: ${e::class.simpleName}", tag = TAG)
             Result.Error(AiRequestException(AiFailure(AiFailureKind.NETWORK, detail = e.message?.let(AiDataRedactor::redact)), cause = e))
         }
     }
@@ -237,6 +244,7 @@ class AiAssistantClient(
         private const val TAG = "AiAssistant"
         private const val MAX_ATTEMPTS = 3
         private const val FALLBACK_ATTEMPTS = 2
+        private const val BACKGROUND_ATTEMPTS = 1
         private const val RETRY_STEP_MS = 2_500L
         private const val MAX_RETRY_DELAY_MS = 10_000L
         const val DEFAULT_BASE_URL = AiProviders.LOCAL_BASE_URL

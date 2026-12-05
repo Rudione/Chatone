@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,11 +60,12 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.toSize
+import io.rudione.chatone.presentation.chat.components.tools.ChatToolDocking
+import io.rudione.chatone.presentation.chat.components.tools.DockedTool
 import io.rudione.chatone.presentation.components.backdropTarget
 import io.rudione.chatone.presentation.components.layoutWidth
 import kotlin.math.min
 
-private val SplitWidth = 480.dp
 private val SegmentGap = 6.dp
 
 @Immutable
@@ -172,6 +174,7 @@ private const val SEGMENT_EMOJI = 0
 private const val SEGMENT_FIELD = 1
 private const val SEGMENT_UPLOAD = 2
 private const val SEGMENT_SEND = 3
+private const val SEGMENT_TOOL_BASE = 10
 
 @Composable
 internal fun SegmentedMessageBar(
@@ -182,11 +185,12 @@ internal fun SegmentedMessageBar(
     emoji: (@Composable () -> Unit)?,
     send: @Composable (size: () -> Dp) -> Unit,
     modifier: Modifier = Modifier,
+    tools: List<DockedTool> = emptyList(),
     halo: @Composable BoxScope.(shapes: () -> List<RoundRect>) -> Unit = {},
     field: @Composable BoxScope.(split: () -> Float) -> Unit
 ) {
     val density = LocalDensity.current
-    val splitPx = with(density) { SplitWidth.toPx() }
+    val splitPx = with(density) { ChatToolDocking.SplitWidth.toPx() }
     var wide by remember { mutableStateOf<Boolean?>(null) }
     var settled by remember { mutableStateOf(false) }
     val split = remember { Animatable(0f) }
@@ -234,6 +238,27 @@ internal fun SegmentedMessageBar(
                 },
             verticalAlignment = Alignment.Bottom
         ) {
+            tools.forEachIndexed { index, tool ->
+                key(tool.key) {
+                    AnimatedVisibility(
+                        visible = tool.visible,
+                        enter = expandHorizontally(expandFrom = Alignment.End, clip = false) +
+                            scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow), 0.4f) +
+                            fadeIn(tween(140)),
+                        exit = shrinkHorizontally(shrinkTowards = Alignment.End, clip = false) +
+                            scaleOut(tween(160), 0.4f) +
+                            fadeOut(tween(120))
+                    ) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Box(
+                                modifier = Modifier.size(side).glassSegment(segments, SEGMENT_TOOL_BASE + index, round = true),
+                                contentAlignment = Alignment.Center
+                            ) { tool.content(metrics.emojiTarget, metrics.emojiIcon) }
+                            Spacer(Modifier.layoutWidth(gap))
+                        }
+                    }
+                }
+            }
             if (emoji != null) {
                 Box(
                     modifier = Modifier.size(side).glassSegment(segments, SEGMENT_EMOJI, round = true),

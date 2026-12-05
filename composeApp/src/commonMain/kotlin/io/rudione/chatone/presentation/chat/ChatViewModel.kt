@@ -152,6 +152,11 @@ import io.rudione.chatone.base.BaseViewModel
 import io.rudione.chatone.data.remote.ChatMessageRejectedException
 import io.rudione.chatone.data.remote.ChatterFame
 import io.rudione.chatone.data.remote.RecentMessagesClient
+import io.rudione.chatone.data.chat.core.ChatFeed
+import io.rudione.chatone.presentation.chat.feed.ChatFeedFollower
+import io.rudione.chatone.presentation.chat.feed.ChatFeedSink
+import io.rudione.chatone.presentation.chat.feed.ChatModeration
+import io.rudione.chatone.presentation.chat.feed.ChatTimeline
 import io.rudione.chatone.data.remote.TwitchChatterFameClient
 import io.rudione.chatone.data.remote.RecentMessagesResult
 import io.rudione.chatone.data.remote.TwitchApiClient
@@ -205,6 +210,7 @@ import io.rudione.chatone.domain.platform.emote.PlatformEmotes
 import io.rudione.chatone.presentation.components.platform.platformName
 import io.rudione.chatone.presentation.chat.platform.PlatformChatController
 import io.rudione.chatone.presentation.chat.platform.PlatformChatListener
+import io.rudione.chatone.presentation.chat.platform.PlatformLocalEcho
 import io.rudione.chatone.presentation.chat.platform.toConnectionState
 import io.rudione.chatone.presentation.chat.platform.toIrcEvent
 import io.rudione.chatone.presentation.chat.platform.toRoomState
@@ -322,6 +328,7 @@ class ChatViewModel(
     private val emoteRepository: EmoteRepository,
     private val badgeRepository: BadgeRepository,
     private val recentMessagesClient: RecentMessagesClient,
+    private val chatFeed: ChatFeed,
     private val sendMessageUseCase: SendMessageUseCase,
     private val joinChannelUseCase: JoinChannelUseCase,
     private val apiClient: TwitchApiClient,
@@ -366,6 +373,24 @@ class ChatViewModel(
     )
     private val platformChat = PlatformChatController(platformRegistry, viewModelScope, PlatformChatBridge())
 
+    private val feedFollower = ChatFeedFollower(chatFeed)
+    private var feedJob: Job? = null
+    private val feedSink = object : ChatFeedSink {
+        override suspend fun onCatchUp(channel: String, history: RecentMessagesResult.Success) =
+            mergeHistoryResult(channel, history)
+
+        override suspend fun onLive(message: ChatMessage) = deliverLive(message)
+
+        override suspend fun onLiveEvent(event: IrcEvent) = handleIrcEvent(event)
+
+        override suspend fun onBackfill(channel: String, history: RecentMessagesResult.Success) =
+            mergeHistoryResult(channel, history)
+
+        override fun onTruncated(channel: String) {
+            viewModelScope.launch { loadRobottyHistory(channel) }
+        }
+    }
+
     private var gifAccessJob: Job? = null
 
     private val mentionSounds = GlobalDi.tryGet<MentionSoundService>()
@@ -398,6 +423,7 @@ class ChatViewModel(
         private const val QUIET_CHAT_THRESHOLD = 60
         private const val QUIET_CHAT_BACKFILL_TARGET = 200
         private const val CHANNEL_ID_WAIT_MS = 15_000L
+        private const val HISTORY_CLOCK_SLACK_MS = 5_000L
         private val msgCounter = atomic(0L)
 
         private fun uniqueId(prefix: String): String =
@@ -421,7 +447,6 @@ class ChatViewModel(
             update { st ->
                 if (st.messages.size <= maxMessages) return@update st
                 val evicted = st.messages.size - maxMessages
-                st.messages.take(evicted).forEach { messageIdSet.remove(it.id) }
                 st.copy(
                     messages = st.messages.takeLast(maxMessages),
                     messagesStartOrdinal = st.messagesStartOrdinal + evicted
@@ -833,8 +858,6 @@ class ChatViewModel(
             .filter { !it.isDeleted && !it.isModerator && !it.isBroadcaster && it.id !in aiScannedIds }
             .takeLast(40)
         if (fresh.size < 3) return
-        fresh.forEach { aiScannedIds.add(it.id) }
-        if (aiScannedIds.size > 4000) aiScannedIds.clear()
 
         val sens = when (cfg.sensitivity) {
             1 -> "only clearly severe content (slurs, threats, scams, coordinated raid spam)"
@@ -846,6 +869,8 @@ class ChatViewModel(
             if (cfg.extraInstructions.isNotBlank()) append(' ').append(cfg.extraInstructions)
         }
         val matches = aiChatScanner.matching(fresh.map(::scanLineOf), criteria) ?: return
+        if (aiScannedIds.size > 4000) aiScannedIds.clear()
+        fresh.forEach { aiScannedIds.add(it.id) }
         if (matches.isEmpty()) return
         val flaggedIds = matches.mapNotNull { fresh.getOrNull(it)?.id }.toSet()
         if (flaggedIds.isEmpty()) return
@@ -1502,6 +1527,7 @@ class ChatViewModel(
             if (channelMessageCache.size > MAX_CACHED_CHANNELS) {
                 val oldest = channelMessageCache.keys.first()
                 channelMessageCache.remove(oldest)
+                feedFollower.forget(oldest)
                 channelRoomStateCache.remove(oldest)
                 channelIdCache.remove(oldest)
                 channelModCache.remove(oldest)
@@ -1516,8 +1542,8 @@ class ChatViewModel(
             val seen = mutableSetOf<String>()
             (channelMessageCache[key] ?: emptyList()).filter { seen.add(it.id) }
         }
-        messageIdSet.clear()
-        cachedMessages.mapTo(messageIdSet) { it.id }
+        if (cachedMessages.isEmpty()) feedFollower.forget(key)
+        val resumable = feedFollower.resumable(key)
         scrollbackPinned = false
         val cachedRoomState = channelRoomStateCache[key] ?: RoomState()
         val cachedChannelId = channelIdCache[key] ?: ""
@@ -1599,6 +1625,7 @@ class ChatViewModel(
                 dropNotice = null,
                 isBanned = false,
                 banReason = "",
+                channelUnavailable = false,
                 bannedUserIds = emptySet(),
                 currentAccessToken = accessToken.ifEmpty { it.currentAccessToken },
                 currentUserId = userId.ifEmpty { it.currentUserId },
@@ -1615,12 +1642,15 @@ class ChatViewModel(
         }
         roleController.reset()
         platformChat.stop()
+        feedJob?.cancel()
+        feedJob = null
         if (!ChannelRef.isTwitchKey(channelLogin)) {
             startPlatformChannel(channelLogin)
             return
         }
         val ircState = chatRepository.connectionState.value
         update { it.copy(isConnected = ircState is TwitchIrcClient.ConnectionState.Connected, connectionState = ircState) }
+        feedJob = viewModelScope.launch { feedFollower.follow(channelLogin, feedSink) }
 
         viewModelScope.launch {
             try {
@@ -1688,7 +1718,7 @@ class ChatViewModel(
                     }
                 }
                 refreshRewardTitles(channelLogin)
-                launch { loadRecentMessages(channelLogin) }
+                launch { loadRecentMessages(channelLogin, fetchRemote = !resumable) }
 
                 launch {
                     val s2 = state.value
@@ -1826,16 +1856,60 @@ class ChatViewModel(
         val channel = ChannelRef.fromKey(channelLogin) ?: return false
         val emoteIds = nativeEmoteProvider(channel.platform)?.let { emoteRepository.nativeEmoteIds(channelLogin, it) }.orEmpty()
         val s = state.value
+        val localId = showPlatformEcho(channel, text, reply, clearInput)
         return when (val outcome = platformActions.send(channel, text, reply?.id, emoteIds, s.isMod || s.isBroadcaster)) {
-            is PlatformOutcome.Success -> {
-                update { st -> st.copy(messageInput = if (clearInput) "" else st.messageInput, replyingTo = if (reply != null) null else st.replyingTo) }
-                true
-            }
+            is PlatformOutcome.Success -> true
             is PlatformOutcome.Failure -> {
+                update { st ->
+                    st.copy(
+                        messages = if (localId == null) st.messages else st.messages.filterNot { it is DisplayMessage.PrivMsg && it.id == localId },
+                        messageInput = if (clearInput && st.messageInput.isEmpty()) text else st.messageInput,
+                        replyingTo = if (reply != null && st.replyingTo == null && s.replyingTo?.id == reply.id) reply else st.replyingTo
+                    )
+                }
                 sendEffect(ChatEffect.ShowError(outcome.failure.toChatError(channel.platform)))
                 false
             }
         }
+    }
+
+    private fun showPlatformEcho(channel: ChannelRef, text: String, reply: DisplayMessage.PrivMsg?, clearInput: Boolean): String? {
+        val actor = platformActions.actorFor(channel)
+        val echo = actor?.let {
+            val s = state.value
+            chatMessageToDisplay(
+                PlatformLocalEcho.build(
+                    id = uniqueId("local"),
+                    channel = channel,
+                    channelId = s.channelId,
+                    selfId = it.key,
+                    identity = platformActions.identity(channel.platform),
+                    text = text,
+                    reply = reply,
+                    messages = s.messages,
+                    nowMs = Clock.System.now().toEpochMilliseconds()
+                )
+            )
+        }
+        var shown = false
+        update { st ->
+            shown = false
+            val next = echo?.takeIf { st.channelLogin.equals(channel.key, ignoreCase = true) }
+                ?.let { ChatTimeline.append(st.messages, it, appendCap) }
+            shown = next != null
+            st.copy(
+                messages = next?.messages ?: st.messages,
+                messagesSeq = if (next != null) st.messagesSeq + 1 else st.messagesSeq,
+                messagesStartOrdinal = st.messagesStartOrdinal + (next?.evicted ?: 0),
+                messageInput = if (clearInput) "" else st.messageInput,
+                showEmoteCompletions = if (clearInput) false else st.showEmoteCompletions,
+                emoteCompletions = if (clearInput) emptyList() else st.emoteCompletions,
+                replyingTo = if (reply != null) null else st.replyingTo
+            )
+        }
+        if (!shown) return null
+        sendEffect(ChatEffect.ScrollToBottom)
+        return echo?.id
     }
 
     private fun moderatePlatform(channelLogin: String, action: ModerationAction, failure: StringResource) {
@@ -2203,7 +2277,6 @@ class ChatViewModel(
                 isPartner = fame.isPartner,
                 followers = fame.followers
             )
-            messageIdSet.add(pill.id)
             inserted = true
             state.copy(
                 messages = ArrayList(state.messages).apply { add(index, pill) },
@@ -2313,10 +2386,10 @@ class ChatViewModel(
     private val historyUnavailableChannels = mutableSetOf<String>()
     private val historyNoticeShown = mutableSetOf<String>()
 
-    private suspend fun loadRecentMessages(channelLogin: String) {
+    private suspend fun loadRecentMessages(channelLogin: String, fetchRemote: Boolean = true) {
         if (!ChannelRef.isTwitchKey(channelLogin)) return
         try {
-            loadRobottyHistory(channelLogin)
+            if (fetchRemote) loadRobottyHistory(channelLogin)
         } finally {
             markWarm(channelLogin) { it.copy(history = true) }
         }
@@ -2340,11 +2413,14 @@ class ChatViewModel(
             if (key in historyUnavailableChannels) return
 
             var recent: RecentMessagesResult.Success? = null
+            var joinedAtRequest = false
+            val startedAt = Clock.System.now().toEpochMilliseconds()
             val attempts = mutableListOf<RecentMessagesResult>()
             val retryDelays = listOf(0L, 800L, 2_000L, 5_000L, 12_000L)
             for (delayMs in retryDelays) {
                 if (delayMs > 0) delay(delayMs.milliseconds)
                 if (state.value.channelLogin != channelLogin) return
+                joinedAtRequest = chatFeed.isJoined(channelLogin)
                 val result = recentMessagesClient.getRecentMessages(channelLogin, limit = maxMessages)
                 attempts += result
                 when (result) {
@@ -2359,6 +2435,10 @@ class ChatViewModel(
                     RecentMessagesResult.Failed -> Unit
                 }
                 if (recent != null) break
+            }
+            if (!joinedAtRequest) {
+                val newest = recent?.messages?.maxOfOrNull { it.timestamp }
+                chatFeed.coverFrom(channelLogin, newest ?: (startedAt - HISTORY_CLOCK_SLACK_MS))
             }
             if (recent == null) {
                 if (!loadedAnything) noteHistoryUnavailable(channelLogin, attempts)
@@ -2392,12 +2472,15 @@ class ChatViewModel(
     }
 
     private suspend fun mergeHistoryResult(channelLogin: String, history: RecentMessagesResult.Success) {
-        if (history.messages.isEmpty() && history.events.isEmpty()) return
+        if (history.messages.isEmpty() && history.events.isEmpty() && history.deletedMessageIds.isEmpty()) return
         val currentLogin = state.value.currentUserLogin
         val currentUserId = state.value.currentUserId
+        val visible = history.messages.filter { msg ->
+            (msg.userId.isNotEmpty() && msg.userId == currentUserId) || !isPhraseMuted(msg.message)
+        }
         tokenizeLock.withLock {
             val merged = withContext(Dispatchers.Default) {
-                val displayMessages = history.messages.map { msg ->
+                val displayMessages = visible.map { msg ->
                     val dm = chatMessageToDisplay(msg)
                         .let { if (msg.id in history.deletedMessageIds) it.copy(isDeleted = true) else it }
                     if (msg.userId.isNotEmpty() && msg.userId == currentUserId) {
@@ -2415,7 +2498,7 @@ class ChatViewModel(
                 }
                 (displayMessages + eventMessages).sortedBy { it.timestamp }
             }
-            mergeHistoryMessages(channelLogin, merged)
+            mergeHistoryMessages(channelLogin, merged, ChatModeration.of(history))
         }
         (history.messages.map { it.userId } + history.events.mapNotNull { (it.event as? IrcEvent.UserNotice)?.tags?.get("user-id") })
             .distinct().filter { it.isNotBlank() }.take(300).forEach { userId ->
@@ -2448,38 +2531,33 @@ class ChatViewModel(
         mergeHistoryResult(channelLogin, older)
     }
 
-    private fun mergeHistoryMessages(channelLogin: String, incoming: List<DisplayMessage>) {
-        if (incoming.isEmpty()) return
+    private fun mergeHistoryMessages(
+        channelLogin: String,
+        incoming: List<DisplayMessage>,
+        moderation: ChatModeration = ChatModeration.None
+    ) {
+        if (incoming.isEmpty() && moderation.isEmpty) return
         val displayMessages = rewardTitlesByChannel[channelLogin.lowercase()]
             ?.let { ChatHistoryEvents.withRewardTitles(incoming, it) } ?: incoming
+        val historyDeletedIds = displayMessages.mapNotNullTo(HashSet()) { dm ->
+            (dm as? DisplayMessage.PrivMsg)?.takeIf { it.isDeleted }?.id
+        }
+        val marks = moderation.withDeleted(historyDeletedIds)
         update { state ->
             if (state.channelLogin != channelLogin) return@update state
-
             val prevDeletedIds = state.messages
                 .filterIsInstance<DisplayMessage.PrivMsg>()
                 .filter { it.isDeleted }
-                .map { it.id }
-                .toSet()
-            val history = ChatHistoryEvents.newMessages(displayMessages, state.messages)
-                .map { dm ->
-                    if (dm is DisplayMessage.PrivMsg && dm.id in prevDeletedIds)
-                        dm.copy(isDeleted = true)
-                    else dm
-                }
-            val historyDeletedIds = displayMessages.mapNotNullTo(HashSet()) { dm ->
-                (dm as? DisplayMessage.PrivMsg)?.takeIf { it.isDeleted }?.id
-            }
-            val existing = if (historyDeletedIds.isEmpty()) state.messages
-            else state.messages.map { dm ->
-                if (dm is DisplayMessage.PrivMsg && !dm.isDeleted && dm.id in historyDeletedIds)
-                    dm.copy(isDeleted = true)
-                else dm
-            }
+                .mapTo(HashSet()) { it.id }
+            val history = marks.applyTo(
+                ChatHistoryEvents.newMessages(displayMessages, state.messages)
+                    .map { dm ->
+                        if (dm is DisplayMessage.PrivMsg && dm.id in prevDeletedIds) dm.copy(isDeleted = true) else dm
+                    }
+            )
+            val existing = marks.applyTo(state.messages)
             if (history.isEmpty()) {
-                return@update if (existing == state.messages) state else state.copy(messages = existing)
-            }
-            history.forEach { dm ->
-                if (dm is DisplayMessage.PrivMsg) messageIdSet.add(dm.id)
+                return@update if (existing === state.messages) state else state.copy(messages = existing)
             }
             val mergedFull = ChatGiftBundles.fold(mergeChronologically(history, existing))
             val merged =
@@ -2704,217 +2782,223 @@ class ChatViewModel(
     private fun observeMessages() {
         viewModelScope.launch {
             merge(chatRepository.messages, platformMessages).collect { message ->
-                if (message.channelName.equals(state.value.channelLogin, ignoreCase = true)) {
-                    val twitch = message.platform == PlatformId.Twitch
-                    if (twitch && state.value.channelId.isEmpty() && message.channelId.isNotEmpty()) {
-                        update { it.copy(channelId = message.channelId) }
-                        channelIdCache[message.channelName.lowercase()] = message.channelId
-                        loadChannelEmotesAndBadges(message.channelId)
-                    }
-                    val msgId = message.id
-                    if (sevenTvCosmeticsClient.getCachedCosmetics(message.userId) == null) {
-                        launch {
-                            try {
-                                val cosmetics = sevenTvCosmeticsClient.getUserCosmetics(message.userId)
-                                if (cosmetics != null && (cosmetics.paint != null || cosmetics.badge != null)) {
-                                    update { state ->
-                                        val index = state.messages.indexOfLast { it.id == msgId }
-                                        if (index < 0) return@update state
-                                        val target = state.messages[index] as? DisplayMessage.PrivMsg
-                                            ?: return@update state
-                                        if (target.sevenTvPaint == cosmetics.paint &&
-                                            target.sevenTvBadge == cosmetics.badge
-                                        ) return@update state
+                val active = message.channelName.equals(state.value.channelLogin, ignoreCase = true)
+                when {
+                    !active -> deliverBackground(message)
+                    message.platform != PlatformId.Twitch -> deliverLive(message)
+                }
+            }
+        }
+    }
 
-                                        val patched = state.messages.toMutableList()
-                                        patched[index] = target.copy(
-                                            sevenTvPaint = cosmetics.paint,
-                                            sevenTvBadge = cosmetics.badge
-                                        )
-                                        state.copy(messages = patched)
-                                    }
-                                }
-                            } catch (_: Exception) {
-                            }
-                        }
-                    }
-                    val userId = message.userId
+    private suspend fun deliverLive(message: ChatMessage) {
+        val twitch = message.platform == PlatformId.Twitch
+        if (twitch && state.value.channelId.isEmpty() && message.channelId.isNotEmpty()) {
+            update { it.copy(channelId = message.channelId) }
+            channelIdCache[message.channelName.lowercase()] = message.channelId
+            loadChannelEmotesAndBadges(message.channelId)
+        }
+        val msgId = message.id
+        if (sevenTvCosmeticsClient.getCachedCosmetics(message.userId) == null) {
+            viewModelScope.launch {
+                try {
+                    val cosmetics = sevenTvCosmeticsClient.getUserCosmetics(message.userId)
+                    if (cosmetics != null && (cosmetics.paint != null || cosmetics.badge != null)) {
+                        update { state ->
+                            val index = state.messages.indexOfLast { it.id == msgId }
+                            if (index < 0) return@update state
+                            val target = state.messages[index] as? DisplayMessage.PrivMsg
+                                ?: return@update state
+                            if (target.sevenTvPaint == cosmetics.paint &&
+                                target.sevenTvBadge == cosmetics.badge
+                            ) return@update state
 
-                    if (twitch && userId.isNotEmpty()) {
-                        runCatching {
-                            GlobalDi.tryGet<EnrichedPersonalEmoteBackfiller>()
-                                ?.request(userId)
-                        }
-                    }
-                    val displayMsg = chatMessageToDisplay(message)
-                    val s = state.value
-                    val isOwnMessage = message.userId == s.currentUserId
-                    if (twitch && !isOwnMessage) observeNotableChatter(message)
-
-                    if (isOwnMessage && !message.id.startsWith("local_")) {
-                        val incomingText = message.message.trim()
-                        val incomingId = message.id
-
-                        val resolvedEchoBadges = if (message.badges.isNotEmpty()) {
-
-                            currentUserBadgeRaw =
-                                message.badges.joinToString(",") { "${it.id}/${it.version}" }
-                            badgeRepository.resolveBadges(
-                                message.badges,
-                                message.channelId.ifEmpty { null })
-                        } else null
-
-                        var patched = false
-                        var alreadyExists = false
-                        update { st ->
-
-                            val existingIdx = st.messages.indexOfLast { dm ->
-                                dm is DisplayMessage.PrivMsg && dm.id == incomingId
-                            }
-                            if (existingIdx != -1) {
-                                alreadyExists = true
-                                val existing = st.messages[existingIdx] as DisplayMessage.PrivMsg
-                                val updated = existing.withServerEcho(displayMsg, resolvedEchoBadges)
-                                if (updated == existing) return@update st
-                                val newList = st.messages.toMutableList()
-                                newList[existingIdx] = updated
-                                return@update st.copy(messages = newList)
-                            }
-
-                            val idx = st.messages.indexOfLast { dm ->
-                                dm is DisplayMessage.PrivMsg &&
-                                        dm.userId == message.userId &&
-                                        dm.id.startsWith("local_") &&
-                                        dm.rawMessage?.message?.trim() == incomingText
-                            }
-                            if (idx != -1) {
-                                patched = true
-                                val existing = st.messages[idx] as DisplayMessage.PrivMsg
-                                val updated = existing.withServerEcho(displayMsg, resolvedEchoBadges).copy(id = incomingId)
-                                val newList = st.messages.toMutableList()
-                                newList[idx] = updated
-                                st.copy(messages = newList)
-                            } else st
-                        }
-                        ownEmotes.onOwnEcho(message.emotes.map { it.id })
-                        if (alreadyExists) {
-                            Napier.d(
-                                "IRC echo for already-known $incomingId, skipping duplicate",
-                                tag = TAG
+                            val patched = state.messages.toMutableList()
+                            patched[index] = target.copy(
+                                sevenTvPaint = cosmetics.paint,
+                                sevenTvBadge = cosmetics.badge
                             )
-                            return@collect
+                            state.copy(messages = patched)
                         }
-                        if (patched) {
-                            Napier.d(
-                                "IRC echo patched → $incomingId with ${message.badges.size} badges",
-                                tag = TAG
-                            )
-                            return@collect
-                        }
-
                     }
+                } catch (_: Exception) {
+                }
+            }
+        }
+        val userId = message.userId
 
-                    if (!isOwnMessage && s.canModerate) {
-                        applyLocalAutomod(message, displayMsg.tokens)
-                    } else if (!isOwnMessage && !s.canModerate) {
-                        val persistedMod = readPersistedMod(s.channelLogin)
-                        val effectiveMod = s.isMod || persistedMod || s.isBroadcaster
-                        if (effectiveMod) applyLocalAutomod(message, displayMsg.tokens)
-                    }
+        if (twitch && userId.isNotEmpty()) {
+            runCatching {
+                GlobalDi.tryGet<EnrichedPersonalEmoteBackfiller>()
+                    ?.request(userId)
+            }
+        }
+        val displayMsg = chatMessageToDisplay(message)
+        val s = state.value
+        val isOwnMessage = message.userId == s.currentUserId
+        if (twitch && !isOwnMessage) observeNotableChatter(message)
 
-                    if (!isOwnMessage && isPhraseMuted(message.message)) return@collect
+        if (isOwnMessage && !message.id.startsWith("local_")) {
+            val incomingText = message.message.trim()
+            val incomingId = message.id
 
-                    val matchResult = if (!isOwnMessage) {
-                        checkHighlightRules(message, s.currentUserLogin)
-                    } else null
+            val resolvedEchoBadges = if (message.badges.isNotEmpty()) {
 
-                    val finalMsg = if (matchResult != null) displayMsg.copy(
+                currentUserBadgeRaw =
+                    message.badges.joinToString(",") { "${it.id}/${it.version}" }
+                badgeRepository.resolveBadges(
+                    message.badges,
+                    message.channelId.ifEmpty { null })
+            } else null
+
+            var patched = false
+            var alreadyExists = false
+            update { st ->
+
+                val existingIdx = st.messages.indexOfLast { dm ->
+                    dm is DisplayMessage.PrivMsg && dm.id == incomingId
+                }
+                if (existingIdx != -1) {
+                    alreadyExists = true
+                    val existing = st.messages[existingIdx] as DisplayMessage.PrivMsg
+                    val updated = existing.withServerEcho(displayMsg, resolvedEchoBadges)
+                    if (updated == existing) return@update st
+                    val newList = st.messages.toMutableList()
+                    newList[existingIdx] = updated
+                    return@update st.copy(messages = newList)
+                }
+
+                val idx = st.messages.indexOfLast { dm ->
+                    dm is DisplayMessage.PrivMsg &&
+                            dm.userId == message.userId &&
+                            dm.id.startsWith("local_") &&
+                            dm.rawMessage?.message?.trim() == incomingText
+                }
+                if (idx != -1) {
+                    patched = true
+                    val existing = st.messages[idx] as DisplayMessage.PrivMsg
+                    val updated = existing.withServerEcho(displayMsg, resolvedEchoBadges).copy(id = incomingId)
+                    val newList = st.messages.toMutableList()
+                    newList[idx] = updated
+                    st.copy(messages = newList)
+                } else st
+            }
+            ownEmotes.onOwnEcho(message.emotes.map { it.id })
+            if (alreadyExists) {
+                Napier.d(
+                    "IRC echo for already-known $incomingId, skipping duplicate",
+                    tag = TAG
+                )
+                return
+            }
+            if (patched) {
+                Napier.d(
+                    "IRC echo patched → $incomingId with ${message.badges.size} badges",
+                    tag = TAG
+                )
+                return
+            }
+
+        }
+
+        if (!isOwnMessage && s.canModerate) {
+            applyLocalAutomod(message, displayMsg.tokens)
+        } else if (!isOwnMessage && !s.canModerate) {
+            val persistedMod = readPersistedMod(s.channelLogin)
+            val effectiveMod = s.isMod || persistedMod || s.isBroadcaster
+            if (effectiveMod) applyLocalAutomod(message, displayMsg.tokens)
+        }
+
+        if (!isOwnMessage && isPhraseMuted(message.message)) return
+
+        val matchResult = if (!isOwnMessage) {
+            checkHighlightRules(message, s.currentUserLogin)
+        } else null
+
+        val finalMsg = if (matchResult != null) displayMsg.copy(
+            isMention = true,
+            highlightColor = matchResult.color
+        ) else displayMsg
+        automationController.onIncomingMessage(message, isOwnMessage)
+        roleController.onMessage(message.userId, UserRoles(moderator = message.isModerator, vip = message.isVip))
+        var appended = false
+        update { state ->
+            appended = false
+            if (!state.channelLogin.equals(message.channelName, ignoreCase = true)) return@update state
+            val echoIndex = if (twitch || message.userId != state.platformSelfId) -1
+            else PlatformLocalEcho.indexFor(state.messages, message, Clock.System.now().toEpochMilliseconds())
+            if (echoIndex >= 0) {
+                if (ChatTimeline.contains(state.messages, finalMsg.id)) return@update state
+                val replaced = state.messages.toMutableList()
+                replaced[echoIndex] = finalMsg
+                return@update state.copy(messages = replaced)
+            }
+            val next = ChatTimeline.append(state.messages, finalMsg, appendCap) ?: return@update state
+            appended = true
+            state.copy(
+                messages = next.messages,
+                messagesSeq = state.messagesSeq + 1,
+                messagesStartOrdinal = state.messagesStartOrdinal + next.evicted,
+                mentionCount = if (matchResult != null) state.mentionCount + 1 else state.mentionCount
+            )
+        }
+        messagePersistence.enqueue(message)
+        if (!appended) return
+        sendEffect(ChatEffect.ScrollToBottom)
+
+        if (!isOwnMessage && message.isFirstMessage) {
+            ChatRuleEventEngine.fireFirstMessage(
+                scope = viewModelScope,
+                channelLogin = s.channelLogin,
+                username = message.displayName.ifEmpty { message.username },
+                rules = automodRepository.chatRules.value,
+                send = { text -> sendBotMessage(text) }
+            )
+        }
+
+        if (matchResult != null) {
+            val muted = mentionMuteRepository.isMuted(
+                userLogin = message.username,
+                channelLogin = s.channelLogin
+            )
+            if (!muted) {
+                sendEffect(
+                    ChatEffect.MentionDetected(
+                        s.channelLogin,
+                        finalMsg as? DisplayMessage.PrivMsg,
+                        matchResult.playSound
+                    )
+                )
+                if (matchResult.playSound) mentionSounds?.playMention(s.channelLogin)
+                aura.trigger(InputAuraKind.MENTION, 0.5f)
+            }
+        }
+    }
+
+    private suspend fun deliverBackground(message: ChatMessage) {
+        val s = state.value
+        val isOwnMessage = message.userId == s.currentUserId
+        if (!isOwnMessage) {
+            applyBackgroundAutomod(message)
+            val matchResult = checkHighlightRules(message, s.currentUserLogin)
+            if (matchResult != null) {
+                val muted = mentionMuteRepository.isMuted(
+                    userLogin = message.username,
+                    channelLogin = message.channelName
+                )
+                if (!muted) {
+                    val otherDisplayMsg = chatMessageToDisplay(message)
+                    val otherFinalMsg = otherDisplayMsg.copy(
                         isMention = true,
                         highlightColor = matchResult.color
-                    ) else displayMsg
-                    automationController.onIncomingMessage(message, isOwnMessage)
-                    roleController.onMessage(message.userId, UserRoles(moderator = message.isModerator, vip = message.isVip))
-                    update { state ->
-                        if (!state.channelLogin.equals(
-                                message.channelName,
-                                ignoreCase = true
-                            )
-                        ) return@update state
-
-                        if (!messageIdSet.add(finalMsg.id)) {
-                            return@update state
-                        }
-
-                        val newMessages = (state.messages + finalMsg).takeLast(appendCap)
-                        val evicted = (state.messages.size + 1 - newMessages.size).coerceAtLeast(0)
-                        if (evicted > 0) {
-                            state.messages.take(evicted).forEach { messageIdSet.remove(it.id) }
-                        }
-                        state.copy(
-                            messages = newMessages,
-                            messagesSeq = state.messagesSeq + 1,
-                            messagesStartOrdinal = state.messagesStartOrdinal + evicted,
-                            mentionCount = if (matchResult != null) state.mentionCount + 1 else state.mentionCount
+                    )
+                    sendEffect(
+                        ChatEffect.MentionDetected(
+                            message.channelName,
+                            otherFinalMsg,
+                            matchResult.playSound
                         )
-                    }
-                    sendEffect(ChatEffect.ScrollToBottom)
-
-                    if (!isOwnMessage && message.isFirstMessage) {
-                        ChatRuleEventEngine.fireFirstMessage(
-                            scope = viewModelScope,
-                            channelLogin = s.channelLogin,
-                            username = message.displayName.ifEmpty { message.username },
-                            rules = automodRepository.chatRules.value,
-                            send = { text -> sendBotMessage(text) }
-                        )
-                    }
-
-                    if (matchResult != null) {
-                        val muted = mentionMuteRepository.isMuted(
-                            userLogin = message.username,
-                            channelLogin = s.channelLogin
-                        )
-                        if (!muted) {
-                            sendEffect(
-                                ChatEffect.MentionDetected(
-                                    s.channelLogin,
-                                    finalMsg as? DisplayMessage.PrivMsg,
-                                    matchResult.playSound
-                                )
-                            )
-                            if (matchResult.playSound) mentionSounds?.playMention(s.channelLogin)
-                            aura.trigger(InputAuraKind.MENTION, 0.5f)
-                        }
-                    }
-
-                    messagePersistence.enqueue(message)
-                } else {
-                    val s = state.value
-                    val isOwnMessage = message.userId == s.currentUserId
-                    if (!isOwnMessage) {
-                        applyBackgroundAutomod(message)
-                        val matchResult = checkHighlightRules(message, s.currentUserLogin)
-                        if (matchResult != null) {
-                            val muted = mentionMuteRepository.isMuted(
-                                userLogin = message.username,
-                                channelLogin = message.channelName
-                            )
-                            if (!muted) {
-                                val otherDisplayMsg = chatMessageToDisplay(message)
-                                val otherFinalMsg = otherDisplayMsg.copy(
-                                    isMention = true,
-                                    highlightColor = matchResult.color
-                                )
-                                sendEffect(
-                                    ChatEffect.MentionDetected(
-                                        message.channelName,
-                                        otherFinalMsg,
-                                        matchResult.playSound
-                                    )
-                                )
-                            }
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -2923,448 +3007,459 @@ class ChatViewModel(
     private fun observeIrcEvents() {
         viewModelScope.launch {
             merge(chatRepository.events, platformIrcEvents).collect { event ->
-                val channelLogin = state.value.channelLogin
-                try {
-                when (event) {
-                    is IrcEvent.Notice -> {
-                        if (event.channel.equals(channelLogin, ignoreCase = true)) {
-                            val isBanNotice = event.msgId in setOf(
-                                "msg_banned",
-                                "msg_channel_suspended",
-                                "msg_requires_verified_phone_number"
+                if (!ownedByFeed(event)) handleIrcEvent(event)
+            }
+        }
+    }
+
+    private fun ownedByFeed(event: IrcEvent): Boolean {
+        val channel = when (event) {
+            is IrcEvent.UserNotice -> event.channel
+            is IrcEvent.ClearChat -> event.channel
+            is IrcEvent.ClearMsg -> event.channel
+            else -> return false
+        }
+        val active = state.value.channelLogin
+        return ChannelRef.isTwitchKey(active) && channel.removePrefix("#").equals(active, ignoreCase = true)
+    }
+
+    private suspend fun handleIrcEvent(event: IrcEvent) {
+        val channelLogin = state.value.channelLogin
+        try {
+        when (event) {
+            is IrcEvent.Notice -> {
+                if (event.channel.equals(channelLogin, ignoreCase = true)) {
+                    when (event.msgId) {
+                        "msg_channel_suspended" -> update { it.copy(channelUnavailable = true) }
+                        "msg_banned", "msg_requires_verified_phone_number" ->
+                            update { it.copy(isBanned = true, banReason = event.message) }
+                        else -> addNoticeOnce(event.channel, event.message)
+                    }
+                }
+            }
+
+            is IrcEvent.UserNotice -> {
+                if (event.channel.equals(channelLogin, ignoreCase = true)) {
+                    val isAnnouncement =
+                        (event.msgId ?: "").equals("announcement", ignoreCase = true)
+                    val announceColor =
+                        event.tags["msg-param-color"]?.takeIf { it.isNotBlank() }
+                    val rawInner = event.message?.let { chatMessageToDisplay(it) }
+                    val inner = if (rawInner != null) {
+                        val baseId =
+                            if (rawInner.id.isNotEmpty()) "inner_${rawInner.id}" else uniqueId(
+                                "inner"
                             )
-                            if (isBanNotice) {
-                                update { it.copy(isBanned = true, banReason = event.message) }
-                            } else {
-                                addNoticeOnce(event.channel, event.message)
-                            }
-                        }
-                    }
-
-                    is IrcEvent.UserNotice -> {
-                        if (event.channel.equals(channelLogin, ignoreCase = true)) {
-                            val isAnnouncement =
-                                (event.msgId ?: "").equals("announcement", ignoreCase = true)
-                            val announceColor =
-                                event.tags["msg-param-color"]?.takeIf { it.isNotBlank() }
-                            val rawInner = event.message?.let { chatMessageToDisplay(it) }
-                            val inner = if (rawInner != null) {
-                                val baseId =
-                                    if (rawInner.id.isNotEmpty()) "inner_${rawInner.id}" else uniqueId(
-                                        "inner"
-                                    )
-                                if (isAnnouncement) {
-                                    rawInner.copy(
-                                        id = baseId,
-                                        isHighlighted = false,
-                                        isMention = false,
-                                        isFirstMessage = false,
-                                        highlightColor = null
-                                    )
-                                } else rawInner.copy(id = baseId)
-                            } else null
-                            val noticeTimestamp = event.tags["tmi-sent-ts"]?.toLongOrNull()
-                                ?: Clock.System.now().toEpochMilliseconds()
-                            addMessage(
-                                DisplayMessage.UserNoticeMsg(
-                                    id = uniqueId("usernotice"),
-                                    timestamp = noticeTimestamp,
-                                    channel = event.channel, systemText = event.systemMsg,
-                                    innerMessage = inner,
-                                    noticeType = event.msgId ?: "",
-                                    announceColor = announceColor,
-                                    details = ChatNoticeParser.parse(event, noticeTimestamp)
-                                )
+                        if (isAnnouncement) {
+                            rawInner.copy(
+                                id = baseId,
+                                isHighlighted = false,
+                                isMention = false,
+                                isFirstMessage = false,
+                                highlightColor = null
                             )
-                            val twitchNotice = ChannelRef.isTwitchKey(event.channel)
-                            if (twitchNotice) event.tags["user-id"]?.takeIf { it.isNotBlank() }?.let(sevenTvCosmeticsClient::requestCosmetics)
-                            val msgIdLower = (event.msgId ?: "").lowercase()
-                            val glowCount = when {
-                                msgIdLower == "submysterygift" || msgIdLower == "subgift" ->
-                                    event.tags["msg-param-mass-gift-count"]?.toIntOrNull()
-                                        ?: event.tags["msg-param-sender-count"]?.toIntOrNull()
-                                        ?: 1
+                        } else rawInner.copy(id = baseId)
+                    } else null
+                    val noticeTimestamp = event.tags["tmi-sent-ts"]?.toLongOrNull()
+                        ?: Clock.System.now().toEpochMilliseconds()
+                    addMessage(
+                        DisplayMessage.UserNoticeMsg(
+                            id = uniqueId("usernotice"),
+                            timestamp = noticeTimestamp,
+                            channel = event.channel, systemText = event.systemMsg,
+                            innerMessage = inner,
+                            noticeType = event.msgId ?: "",
+                            announceColor = announceColor,
+                            details = ChatNoticeParser.parse(event, noticeTimestamp)
+                        )
+                    )
+                    val twitchNotice = ChannelRef.isTwitchKey(event.channel)
+                    if (twitchNotice) event.tags["user-id"]?.takeIf { it.isNotBlank() }?.let(sevenTvCosmeticsClient::requestCosmetics)
+                    val msgIdLower = (event.msgId ?: "").lowercase()
+                    val glowCount = when {
+                        msgIdLower == "submysterygift" || msgIdLower == "subgift" ->
+                            event.tags["msg-param-mass-gift-count"]?.toIntOrNull()
+                                ?: event.tags["msg-param-sender-count"]?.toIntOrNull()
+                                ?: 1
 
-                                msgIdLower == "sub" || msgIdLower == "resub" -> 1
-                                msgIdLower == "raid" ->
-                                    event.tags["msg-param-viewerCount"]?.toIntOrNull() ?: 1
+                        msgIdLower == "sub" || msgIdLower == "resub" -> 1
+                        msgIdLower == "raid" ->
+                            event.tags["msg-param-viewerCount"]?.toIntOrNull() ?: 1
 
-                                else -> 0
-                            }
-                            if (glowCount > 0 && cachedSettings().chatInputEventGlow) {
-                                val intensity = when {
-                                    glowCount >= 1000 -> 1.0f
-                                    glowCount >= 100 -> 0.85f
-                                    glowCount >= 10 -> 0.6f
-                                    glowCount >= 5 -> 0.4f
-                                    else -> 0.25f
-                                }
-                                val ts = Clock.System.now().toEpochMilliseconds()
-                                update {
-                                    it.copy(
-                                        inputGlowIntensity = intensity,
-                                        inputGlowTriggerTs = ts
-                                    )
-                                }
-                                viewModelScope.launch {
-                                    delay(5000L)
-                                    if (state.value.inputGlowTriggerTs == ts) {
-                                        update { it.copy(inputGlowIntensity = 0f) }
-                                    }
-                                }
-                            }
-                            if (msgIdLower == "unraid") {
-                                raids.onRaidUpdate(state.value.channelId, RaidUpdate(RaidPhase.CANCELLED))
-                            }
-                            auraForNotice(msgIdLower, event.tags)
-                            val viewer = state.value
-                            if (twitchNotice && OwnEmotesController.grantsEmotes(msgIdLower, event.tags, viewer.currentUserId, viewer.currentUserLogin)) {
-                                ownEmotes.onEntitlementGranted()
-                            }
-                            if ((event.msgId ?: "").equals("raid", ignoreCase = true)) {
-                                val raider = event.tags["msg-param-displayName"]
-                                    ?: event.tags["login"] ?: ""
-                                val viewers =
-                                    event.tags["msg-param-viewerCount"]?.toIntOrNull() ?: 0
-                                ChatRuleEventEngine.fireRaid(
-                                    scope = viewModelScope,
-                                    channelLogin = state.value.channelLogin,
-                                    raiderLogin = raider,
-                                    viewers = viewers,
-                                    rules = automodRepository.chatRules.value,
-                                    send = { text -> sendBotMessage(text) }
-                                )
-                            }
-                        }
+                        else -> 0
                     }
-
-                    is IrcEvent.UserJoin -> {
-                        if (event.channel.equals(channelLogin, ignoreCase = true)
-                            && !event.username.equals(channelLogin, ignoreCase = true)
-                        ) {
-                            notableChatters?.observeJoin(event.channel, event.username)
+                    if (glowCount > 0 && cachedSettings().chatInputEventGlow) {
+                        val intensity = when {
+                            glowCount >= 1000 -> 1.0f
+                            glowCount >= 100 -> 0.85f
+                            glowCount >= 10 -> 0.6f
+                            glowCount >= 5 -> 0.4f
+                            else -> 0.25f
                         }
-                        if (cachedSettings().showViewerJoinLeave
-                            && event.channel.equals(channelLogin, ignoreCase = true)
-                        ) {
-                            addMessage(
-                                DisplayMessage.SystemMsg(
-                                    id = uniqueId("join"),
-                                    timestamp = Clock.System.now().toEpochMilliseconds(),
-                                    channel = event.channel,
-                                    text = getString(Res.string.chat_viewer_joined, event.username),
-                                    type = DisplayMessage.SystemMsg.SystemType.INFO
-                                )
-                            )
-                        }
-                    }
-
-                    is IrcEvent.UserPart -> {
-                        if (cachedSettings().showViewerJoinLeave
-                            && event.channel.equals(channelLogin, ignoreCase = true)
-                        ) {
-                            addMessage(
-                                DisplayMessage.SystemMsg(
-                                    id = uniqueId("part"),
-                                    timestamp = Clock.System.now().toEpochMilliseconds(),
-                                    channel = event.channel,
-                                    text = getString(Res.string.chat_viewer_left, event.username),
-                                    type = DisplayMessage.SystemMsg.SystemType.INFO
-                                )
-                            )
-                        }
-                    }
-
-                    is IrcEvent.ClearChat -> {
-                        val eventKey = event.channel.removePrefix("#").lowercase()
-                        val isActive = event.channel.equals(channelLogin, ignoreCase = true)
-                        if (event.targetUser != null) {
-                            if (isActive) {
-                                val action =
-                                    if (event.banDuration != null) DisplayMessage.ModerationMsg.ModerationAction.TIMEOUT else DisplayMessage.ModerationMsg.ModerationAction.BAN
-                                val targetUserId = event.tags["target-user-id"]
-                                markBanState(state.value.channelId, targetUserId, banned = event.banDuration == null)
-                                val pendingMod = consumePendingModerator(event.targetUser, targetUserId)
-                                val modLogin = event.tags["moderator-login"]
-                                    ?: event.tags["created-by"]
-                                    ?: pendingMod?.moderatorLogin
-                                val text = buildString {
-                                    if (event.banDuration != null)
-                                        append("${event.targetUser} was timed out for ${event.banDuration}s")
-                                    else
-                                        append("${event.targetUser} was banned")
-                                    if (!modLogin.isNullOrBlank()) append(" by $modLogin")
-                                }
-                                addMessage(
-                                    DisplayMessage.ModerationMsg(
-                                        id = uniqueId("mod"),
-                                        timestamp = event.tags["tmi-sent-ts"]?.toLongOrNull()
-                                            ?: Clock.System.now().toEpochMilliseconds(),
-                                        channel = event.channel, text = text, action = action,
-                                        targetUser = event.targetUser, targetUserId = targetUserId, duration = event.banDuration,
-                                        moderatorLogin = modLogin,
-                                        serverTimestamp = event.tags["tmi-sent-ts"]?.toLongOrNull()
-                                    )
-                                )
-                                update { state ->
-                                    state.copy(messages = state.messages.map { dm ->
-                                        if (dm is DisplayMessage.PrivMsg && dm.username.equals(
-                                                event.targetUser,
-                                                ignoreCase = true
-                                            )
-                                        ) dm.copy(isDeleted = true) else dm
-                                    })
-                                }
-                            }
-                            channelMessageCache[eventKey] =
-                                (channelMessageCache[eventKey] ?: emptyList()).map { dm ->
-                                    if (dm is DisplayMessage.PrivMsg && dm.username.equals(
-                                            event.targetUser,
-                                            ignoreCase = true
-                                        )
-                                    ) dm.copy(isDeleted = true) else dm
-                                }
-                        } else if (isActive) {
-                            addMessage(
-                                DisplayMessage.ModerationMsg(
-                                    id = uniqueId("clear"),
-                                    timestamp = event.tags["tmi-sent-ts"]?.toLongOrNull()
-                                        ?: Clock.System.now().toEpochMilliseconds(),
-                                    channel = event.channel,
-                                    text = getString(Res.string.chat_vm_chat_cleared),
-                                    action = DisplayMessage.ModerationMsg.ModerationAction.CLEAR,
-                                    serverTimestamp = event.tags["tmi-sent-ts"]?.toLongOrNull()
-                                )
-                            )
-                        }
-                    }
-
-                    is IrcEvent.ClearMsg -> {
-                        val eventKey = event.channel.removePrefix("#").lowercase()
-                        val isActive = event.channel.equals(channelLogin, ignoreCase = true)
-                        if (isActive) {
-                            update { state ->
-                                state.copy(messages = state.messages.map { dm ->
-                                    if (dm is DisplayMessage.PrivMsg && dm.id == event.targetMessageId) dm.copy(
-                                        isDeleted = true
-                                    ) else dm
-                                })
-                            }
-                        }
-                        channelMessageCache[eventKey] =
-                            (channelMessageCache[eventKey] ?: emptyList()).map { dm ->
-                                if (dm is DisplayMessage.PrivMsg && dm.id == event.targetMessageId) dm.copy(
-                                    isDeleted = true
-                                ) else dm
-                            }
-                        if (isActive) {
-                            val targetLogin = event.login.takeIf { it.isNotBlank() }
-                                ?: state.value.messages
-                                    .filterIsInstance<DisplayMessage.PrivMsg>()
-                                    .firstOrNull { it.id == event.targetMessageId }
-                                    ?.username
-                            val modLogin = consumePendingDeleteModerator(event.targetMessageId)
-                            val text = buildString {
-                                if (!targetLogin.isNullOrBlank()) {
-                                    append(getString(Res.string.chat_vm_message_deleted_from, targetLogin))
-                                } else {
-                                    append(getString(Res.string.chat_vm_message_deleted))
-                                }
-                                if (!modLogin.isNullOrBlank()) append(getString(Res.string.chat_vm_by_moderator, modLogin))
-                            }
-                            addMessage(
-                                DisplayMessage.ModerationMsg(
-                                    id = uniqueId("del"),
-                                    timestamp = Clock.System.now().toEpochMilliseconds(),
-                                    channel = event.channel,
-                                    text = text,
-                                    action = DisplayMessage.ModerationMsg.ModerationAction.DELETE,
-                                    targetUser = targetLogin,
-                                    moderatorLogin = modLogin,
-                                    targetMessageId = event.targetMessageId.takeIf { it.isNotBlank() }
-                                )
-                            )
-                        }
-                    }
-
-                    is IrcEvent.RoomState -> {
-                        if (event.channel.equals(channelLogin, ignoreCase = true)) {
-                            val roomId = event.roomId
-                            if (!roomId.isNullOrEmpty() && state.value.channelId.isEmpty()) {
-                                update { it.copy(channelId = roomId) }
-                                channelIdCache[channelLogin.lowercase()] = roomId
-                                loadChannelEmotesAndBadges(roomId)
-
-                                viewModelScope.launch { checkAndSetModStatus(roomId) }
-                            }
-                            update { state ->
-                                val newRoomState = RoomState(
-                                    emoteOnly = event.emoteOnly ?: state.roomState.emoteOnly,
-                                    followersOnly = event.followersOnly
-                                        ?: state.roomState.followersOnly,
-                                    slowMode = event.slowMode ?: state.roomState.slowMode,
-                                    subsOnly = event.subsOnly ?: state.roomState.subsOnly,
-                                    r9k = event.r9k ?: state.roomState.r9k
-                                )
-                                channelRoomStateCache[channelLogin.lowercase()] = newRoomState
-                                state.copy(roomState = newRoomState, roomStateReceived = true)
-                            }
-                            loadViewerRelationshipIfNeeded()
-                        }
-                    }
-
-                    is IrcEvent.UserState -> {
-                        if (event.channel.equals(channelLogin, ignoreCase = true)) {
-                            val key = channelLogin.lowercase()
-                            val prevIsMod = state.value.isMod
-
-                            val finalIsMod = event.isMod || prevIsMod
-                            channelModCache[key] = finalIsMod
-                            if (finalIsMod) writePersistedMod(key, true)
-                            currentUserBadgeRaw = event.badges
-                            val viewerBadges = IrcMessageParser.parseBadges(event.badges)
-                            val viewerKey = state.value.currentUserId to key
-                            viewerBadgeCache[viewerKey] = viewerBadges
-                            if (viewerBadgeCache.size > MAX_CACHED_CHANNELS) viewerBadgeCache.remove(viewerBadgeCache.keys.first())
-                            update { current ->
-                                current.copy(
-                                    viewerBadges = viewerBadges,
-                                    isGrandMod = viewerBadges.hasGrandModBadge(),
-                                    ownSubTier = viewerBadges.subscriptionTier()?.level ?: 0
-                                )
-                            }
-
-                            if (event.badges.isNotEmpty()) {
-                                val freshBadges = event.badges.split(",").mapNotNull { pair ->
-                                    val parts = pair.split("/", limit = 2)
-                                    if (parts.size == 2) {
-                                        val badgeId = parts[0].lowercase()
-                                        val badgeVersion = parts[1]
-
-                                        val months = when (badgeId) {
-                                            "subscriber", "founder", "sub-gifter" -> badgeVersion.toIntOrNull()
-                                            else -> null
-                                        }
-
-                                        Badge(
-                                            id = badgeId,
-                                            version = badgeVersion,
-                                            imageUrl = "",
-                                            months = months,
-                                            tooltip = "",
-                                            setId = "",
-                                            isGlobal = false
-                                        )
-                                    } else null
-                                }
-                                val detectedGrandMod = freshBadges.hasGrandModBadge()
-                                if (detectedGrandMod != state.value.isGrandMod) {
-                                    update { st ->
-                                        if (st.channelLogin == channelLogin) st.copy(
-                                            isGrandMod = detectedGrandMod
-                                        ) else st
-                                    }
-                                }
-                                val detectedSubTier = freshBadges.subscriptionTier()?.level ?: 0
-                                if (detectedSubTier != state.value.ownSubTier) {
-                                    update { st ->
-                                        if (st.channelLogin == channelLogin) st.copy(
-                                            ownSubTier = detectedSubTier
-                                        ) else st
-                                    }
-                                }
-                                val resolvedFreshBadges = badgeRepository.resolveBadges(
-                                    freshBadges,
-                                    state.value.channelId.ifEmpty { null }
-                                )
-                                val currentUserId = state.value.currentUserId
-                                update { st ->
-
-                                    val targetIndex = st.messages.indexOfLast { dm ->
-                                        dm is DisplayMessage.PrivMsg &&
-                                                dm.id.startsWith("local_") &&
-                                                dm.userId == currentUserId
-                                    }
-                                    if (targetIndex == -1) return@update st
-                                    val patched =
-                                        (st.messages[targetIndex] as DisplayMessage.PrivMsg)
-                                            .copy(
-                                                badges = resolvedFreshBadges,
-                                                isModerator = event.isMod
-                                            )
-                                    val newMessages = st.messages.toMutableList()
-                                    newMessages[targetIndex] = patched
-                                    st.copy(messages = newMessages)
-                                }
-                            }
-
-                            update {
-                                it.copy(
-                                    isMod = finalIsMod,
-                                    currentUserColor = event.color ?: it.currentUserColor,
-                                    currentDisplayName = if (event.displayName.isNotEmpty()) event.displayName else it.currentDisplayName
-                                )
-                            }
-                            loadViewerRelationshipIfNeeded()
-                            if (finalIsMod && !prevIsMod) {
-                                Napier.d(
-                                    "isMod changed: false -> true via USERSTATE on $channelLogin",
-                                    tag = TAG
-                                )
-                                retokenizeMessages()
-                                val s2 = state.value
-                                syncAutoMod(s2.channelId)
-                                if (s2.channelId.isNotEmpty() && s2.currentAccessToken.isNotEmpty() && s2.currentUserId.isNotEmpty()) {
-                                    pubSubClient.watch(
-                                        pubSubOwner,
-                                        accessToken = s2.currentAccessToken,
-                                        userId = s2.currentUserId,
-                                        channelId = s2.channelId,
-                                        isMod = true
-                                    )
-                                    eventSubClient.connect(
-                                        accessToken = s2.currentAccessToken,
-                                        userId = s2.currentUserId,
-                                        channelId = s2.channelId
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    is IrcEvent.GlobalUserState -> {
+                        val ts = Clock.System.now().toEpochMilliseconds()
                         update {
                             it.copy(
-                                currentUserId = event.userId,
-                                currentUserColor = event.color ?: it.currentUserColor,
-                                currentDisplayName = if (event.displayName.isNotEmpty()) event.displayName else it.currentDisplayName,
-                                currentUserLogin = if (event.displayName.isNotEmpty()) event.displayName.lowercase() else it.currentUserLogin
+                                inputGlowIntensity = intensity,
+                                inputGlowTriggerTs = ts
                             )
                         }
-                    }
-
-                    is IrcEvent.AutoModHeld -> {
-                        if (event.channel.equals(
-                                channelLogin,
-                                ignoreCase = true
-                            ) && state.value.canModerate
-                        ) {
-                            addAutoModCard(autoModCard(event, event.channel))
+                        viewModelScope.launch {
+                            delay(5000L)
+                            if (state.value.inputGlowTriggerTs == ts) {
+                                update { it.copy(inputGlowIntensity = 0f) }
+                            }
                         }
                     }
-
-                    else -> {}
+                    if (msgIdLower == "unraid") {
+                        raids.onRaidUpdate(state.value.channelId, RaidUpdate(RaidPhase.CANCELLED))
+                    }
+                    auraForNotice(msgIdLower, event.tags)
+                    val viewer = state.value
+                    if (twitchNotice && OwnEmotesController.grantsEmotes(msgIdLower, event.tags, viewer.currentUserId, viewer.currentUserLogin)) {
+                        ownEmotes.onEntitlementGranted()
+                    }
+                    if ((event.msgId ?: "").equals("raid", ignoreCase = true)) {
+                        val raider = event.tags["msg-param-displayName"]
+                            ?: event.tags["login"] ?: ""
+                        val viewers =
+                            event.tags["msg-param-viewerCount"]?.toIntOrNull() ?: 0
+                        ChatRuleEventEngine.fireRaid(
+                            scope = viewModelScope,
+                            channelLogin = state.value.channelLogin,
+                            raiderLogin = raider,
+                            viewers = viewers,
+                            rules = automodRepository.chatRules.value,
+                            send = { text -> sendBotMessage(text) }
+                        )
+                    }
                 }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Napier.e(
-                        "Failed to handle IRC event ${event::class.simpleName}: ${e.message}",
-                        e,
-                        tag = TAG
+            }
+
+            is IrcEvent.UserJoin -> {
+                if (event.channel.equals(channelLogin, ignoreCase = true)
+                    && !event.username.equals(channelLogin, ignoreCase = true)
+                ) {
+                    notableChatters?.observeJoin(event.channel, event.username)
+                }
+                if (cachedSettings().showViewerJoinLeave
+                    && event.channel.equals(channelLogin, ignoreCase = true)
+                ) {
+                    addMessage(
+                        DisplayMessage.SystemMsg(
+                            id = uniqueId("join"),
+                            timestamp = Clock.System.now().toEpochMilliseconds(),
+                            channel = event.channel,
+                            text = getString(Res.string.chat_viewer_joined, event.username),
+                            type = DisplayMessage.SystemMsg.SystemType.INFO
+                        )
                     )
                 }
             }
+
+            is IrcEvent.UserPart -> {
+                if (cachedSettings().showViewerJoinLeave
+                    && event.channel.equals(channelLogin, ignoreCase = true)
+                ) {
+                    addMessage(
+                        DisplayMessage.SystemMsg(
+                            id = uniqueId("part"),
+                            timestamp = Clock.System.now().toEpochMilliseconds(),
+                            channel = event.channel,
+                            text = getString(Res.string.chat_viewer_left, event.username),
+                            type = DisplayMessage.SystemMsg.SystemType.INFO
+                        )
+                    )
+                }
+            }
+
+            is IrcEvent.ClearChat -> {
+                val eventKey = event.channel.removePrefix("#").lowercase()
+                val isActive = event.channel.equals(channelLogin, ignoreCase = true)
+                if (event.targetUser != null) {
+                    if (isActive) {
+                        val action =
+                            if (event.banDuration != null) DisplayMessage.ModerationMsg.ModerationAction.TIMEOUT else DisplayMessage.ModerationMsg.ModerationAction.BAN
+                        val targetUserId = event.tags["target-user-id"]
+                        markBanState(state.value.channelId, targetUserId, banned = event.banDuration == null)
+                        val pendingMod = consumePendingModerator(event.targetUser, targetUserId)
+                        val modLogin = event.tags["moderator-login"]
+                            ?: event.tags["created-by"]
+                            ?: pendingMod?.moderatorLogin
+                        val text = buildString {
+                            if (event.banDuration != null)
+                                append("${event.targetUser} was timed out for ${event.banDuration}s")
+                            else
+                                append("${event.targetUser} was banned")
+                            if (!modLogin.isNullOrBlank()) append(" by $modLogin")
+                        }
+                        addMessage(
+                            DisplayMessage.ModerationMsg(
+                                id = uniqueId("mod"),
+                                timestamp = event.tags["tmi-sent-ts"]?.toLongOrNull()
+                                    ?: Clock.System.now().toEpochMilliseconds(),
+                                channel = event.channel, text = text, action = action,
+                                targetUser = event.targetUser, targetUserId = targetUserId, duration = event.banDuration,
+                                moderatorLogin = modLogin,
+                                serverTimestamp = event.tags["tmi-sent-ts"]?.toLongOrNull()
+                            )
+                        )
+                        update { state ->
+                            state.copy(messages = state.messages.map { dm ->
+                                if (dm is DisplayMessage.PrivMsg && dm.username.equals(
+                                        event.targetUser,
+                                        ignoreCase = true
+                                    )
+                                ) dm.copy(isDeleted = true) else dm
+                            })
+                        }
+                    }
+                    channelMessageCache[eventKey] =
+                        (channelMessageCache[eventKey] ?: emptyList()).map { dm ->
+                            if (dm is DisplayMessage.PrivMsg && dm.username.equals(
+                                    event.targetUser,
+                                    ignoreCase = true
+                                )
+                            ) dm.copy(isDeleted = true) else dm
+                        }
+                } else if (isActive) {
+                    addMessage(
+                        DisplayMessage.ModerationMsg(
+                            id = uniqueId("clear"),
+                            timestamp = event.tags["tmi-sent-ts"]?.toLongOrNull()
+                                ?: Clock.System.now().toEpochMilliseconds(),
+                            channel = event.channel,
+                            text = getString(Res.string.chat_vm_chat_cleared),
+                            action = DisplayMessage.ModerationMsg.ModerationAction.CLEAR,
+                            serverTimestamp = event.tags["tmi-sent-ts"]?.toLongOrNull()
+                        )
+                    )
+                }
+            }
+
+            is IrcEvent.ClearMsg -> {
+                val eventKey = event.channel.removePrefix("#").lowercase()
+                val isActive = event.channel.equals(channelLogin, ignoreCase = true)
+                if (isActive) {
+                    update { state ->
+                        state.copy(messages = state.messages.map { dm ->
+                            if (dm is DisplayMessage.PrivMsg && dm.id == event.targetMessageId) dm.copy(
+                                isDeleted = true
+                            ) else dm
+                        })
+                    }
+                }
+                channelMessageCache[eventKey] =
+                    (channelMessageCache[eventKey] ?: emptyList()).map { dm ->
+                        if (dm is DisplayMessage.PrivMsg && dm.id == event.targetMessageId) dm.copy(
+                            isDeleted = true
+                        ) else dm
+                    }
+                if (isActive) {
+                    val targetLogin = event.login.takeIf { it.isNotBlank() }
+                        ?: state.value.messages
+                            .filterIsInstance<DisplayMessage.PrivMsg>()
+                            .firstOrNull { it.id == event.targetMessageId }
+                            ?.username
+                    val modLogin = consumePendingDeleteModerator(event.targetMessageId)
+                    val text = buildString {
+                        if (!targetLogin.isNullOrBlank()) {
+                            append(getString(Res.string.chat_vm_message_deleted_from, targetLogin))
+                        } else {
+                            append(getString(Res.string.chat_vm_message_deleted))
+                        }
+                        if (!modLogin.isNullOrBlank()) append(getString(Res.string.chat_vm_by_moderator, modLogin))
+                    }
+                    addMessage(
+                        DisplayMessage.ModerationMsg(
+                            id = uniqueId("del"),
+                            timestamp = Clock.System.now().toEpochMilliseconds(),
+                            channel = event.channel,
+                            text = text,
+                            action = DisplayMessage.ModerationMsg.ModerationAction.DELETE,
+                            targetUser = targetLogin,
+                            moderatorLogin = modLogin,
+                            targetMessageId = event.targetMessageId.takeIf { it.isNotBlank() }
+                        )
+                    )
+                }
+            }
+
+            is IrcEvent.RoomState -> {
+                if (event.channel.equals(channelLogin, ignoreCase = true)) {
+                    val roomId = event.roomId
+                    if (!roomId.isNullOrEmpty() && state.value.channelId.isEmpty()) {
+                        update { it.copy(channelId = roomId) }
+                        channelIdCache[channelLogin.lowercase()] = roomId
+                        loadChannelEmotesAndBadges(roomId)
+
+                        viewModelScope.launch { checkAndSetModStatus(roomId) }
+                    }
+                    update { state ->
+                        val newRoomState = RoomState(
+                            emoteOnly = event.emoteOnly ?: state.roomState.emoteOnly,
+                            followersOnly = event.followersOnly
+                                ?: state.roomState.followersOnly,
+                            slowMode = event.slowMode ?: state.roomState.slowMode,
+                            subsOnly = event.subsOnly ?: state.roomState.subsOnly,
+                            r9k = event.r9k ?: state.roomState.r9k
+                        )
+                        channelRoomStateCache[channelLogin.lowercase()] = newRoomState
+                        state.copy(roomState = newRoomState, roomStateReceived = true, channelUnavailable = false)
+                    }
+                    loadViewerRelationshipIfNeeded()
+                }
+            }
+
+            is IrcEvent.UserState -> {
+                if (event.channel.equals(channelLogin, ignoreCase = true)) {
+                    val key = channelLogin.lowercase()
+                    val prevIsMod = state.value.isMod
+
+                    val finalIsMod = event.isMod || prevIsMod
+                    channelModCache[key] = finalIsMod
+                    if (finalIsMod) writePersistedMod(key, true)
+                    currentUserBadgeRaw = event.badges
+                    val viewerBadges = IrcMessageParser.parseBadges(event.badges)
+                    val viewerKey = state.value.currentUserId to key
+                    viewerBadgeCache[viewerKey] = viewerBadges
+                    if (viewerBadgeCache.size > MAX_CACHED_CHANNELS) viewerBadgeCache.remove(viewerBadgeCache.keys.first())
+                    update { current ->
+                        current.copy(
+                            viewerBadges = viewerBadges,
+                            isGrandMod = viewerBadges.hasGrandModBadge(),
+                            ownSubTier = viewerBadges.subscriptionTier()?.level ?: 0
+                        )
+                    }
+
+                    if (event.badges.isNotEmpty()) {
+                        val freshBadges = event.badges.split(",").mapNotNull { pair ->
+                            val parts = pair.split("/", limit = 2)
+                            if (parts.size == 2) {
+                                val badgeId = parts[0].lowercase()
+                                val badgeVersion = parts[1]
+
+                                val months = when (badgeId) {
+                                    "subscriber", "founder", "sub-gifter" -> badgeVersion.toIntOrNull()
+                                    else -> null
+                                }
+
+                                Badge(
+                                    id = badgeId,
+                                    version = badgeVersion,
+                                    imageUrl = "",
+                                    months = months,
+                                    tooltip = "",
+                                    setId = "",
+                                    isGlobal = false
+                                )
+                            } else null
+                        }
+                        val detectedGrandMod = freshBadges.hasGrandModBadge()
+                        if (detectedGrandMod != state.value.isGrandMod) {
+                            update { st ->
+                                if (st.channelLogin == channelLogin) st.copy(
+                                    isGrandMod = detectedGrandMod
+                                ) else st
+                            }
+                        }
+                        val detectedSubTier = freshBadges.subscriptionTier()?.level ?: 0
+                        if (detectedSubTier != state.value.ownSubTier) {
+                            update { st ->
+                                if (st.channelLogin == channelLogin) st.copy(
+                                    ownSubTier = detectedSubTier
+                                ) else st
+                            }
+                        }
+                        val resolvedFreshBadges = badgeRepository.resolveBadges(
+                            freshBadges,
+                            state.value.channelId.ifEmpty { null }
+                        )
+                        val currentUserId = state.value.currentUserId
+                        update { st ->
+
+                            val targetIndex = st.messages.indexOfLast { dm ->
+                                dm is DisplayMessage.PrivMsg &&
+                                        dm.id.startsWith("local_") &&
+                                        dm.userId == currentUserId
+                            }
+                            if (targetIndex == -1) return@update st
+                            val patched =
+                                (st.messages[targetIndex] as DisplayMessage.PrivMsg)
+                                    .copy(
+                                        badges = resolvedFreshBadges,
+                                        isModerator = event.isMod
+                                    )
+                            val newMessages = st.messages.toMutableList()
+                            newMessages[targetIndex] = patched
+                            st.copy(messages = newMessages)
+                        }
+                    }
+
+                    update {
+                        it.copy(
+                            isMod = finalIsMod,
+                            currentUserColor = event.color ?: it.currentUserColor,
+                            currentDisplayName = if (event.displayName.isNotEmpty()) event.displayName else it.currentDisplayName
+                        )
+                    }
+                    loadViewerRelationshipIfNeeded()
+                    if (finalIsMod && !prevIsMod) {
+                        Napier.d(
+                            "isMod changed: false -> true via USERSTATE on $channelLogin",
+                            tag = TAG
+                        )
+                        retokenizeMessages()
+                        val s2 = state.value
+                        syncAutoMod(s2.channelId)
+                        if (s2.channelId.isNotEmpty() && s2.currentAccessToken.isNotEmpty() && s2.currentUserId.isNotEmpty()) {
+                            pubSubClient.watch(
+                                pubSubOwner,
+                                accessToken = s2.currentAccessToken,
+                                userId = s2.currentUserId,
+                                channelId = s2.channelId,
+                                isMod = true
+                            )
+                            eventSubClient.connect(
+                                accessToken = s2.currentAccessToken,
+                                userId = s2.currentUserId,
+                                channelId = s2.channelId
+                            )
+                        }
+                    }
+                }
+            }
+
+            is IrcEvent.GlobalUserState -> {
+                update {
+                    it.copy(
+                        currentUserId = event.userId,
+                        currentUserColor = event.color ?: it.currentUserColor,
+                        currentDisplayName = if (event.displayName.isNotEmpty()) event.displayName else it.currentDisplayName,
+                        currentUserLogin = if (event.displayName.isNotEmpty()) event.displayName.lowercase() else it.currentUserLogin
+                    )
+                }
+            }
+
+            is IrcEvent.AutoModHeld -> {
+                if (event.channel.equals(
+                        channelLogin,
+                        ignoreCase = true
+                    ) && state.value.canModerate
+                ) {
+                    addAutoModCard(autoModCard(event, event.channel))
+                }
+            }
+
+            else -> {}
+        }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Napier.e(
+                "Failed to handle IRC event ${event::class.simpleName}: ${e.message}",
+                e,
+                tag = TAG
+            )
         }
     }
 
@@ -3680,8 +3775,6 @@ class ChatViewModel(
         }
     }
 
-    private val messageIdSet = LinkedHashSet<String>(512)
-
     private fun addMessage(msg: DisplayMessage) {
         if (msg is DisplayMessage.ModerationMsg) {
             val duplicate = state.value.messages.lastOrNull {
@@ -3697,41 +3790,29 @@ class ChatViewModel(
                 return
             }
         }
-        if (!messageIdSet.add(msg.id)) return
+        var added = false
         update { state ->
+            added = false
+            if (ChatTimeline.contains(state.messages, msg.id)) return@update state
             val appended = ChatGiftBundles.append(state.messages, msg)
-            if (appended.size == state.messages.size) messageIdSet.remove(msg.id)
             val newList = appended.takeLast(appendCap)
             val evicted = (appended.size - newList.size).coerceAtLeast(0)
-            if (evicted > 0) {
-                state.messages.take(evicted).forEach { messageIdSet.remove(it.id) }
-            }
+            added = true
             state.copy(
                 messages = newList,
                 messagesSeq = state.messagesSeq + 1,
                 messagesStartOrdinal = state.messagesStartOrdinal + evicted
             )
         }
-        sendEffect(ChatEffect.ScrollToBottom)
+        if (added) sendEffect(ChatEffect.ScrollToBottom)
     }
 
     private fun observeConnectionState() {
         viewModelScope.launch {
-            var needsCatchUp = true
             chatRepository.connectionState.collect { connection ->
                 val connected = connection is TwitchIrcClient.ConnectionState.Connected
-                val activeChannel = state.value.channelLogin
-                if (ChannelRef.isTwitchKey(activeChannel)) {
+                if (ChannelRef.isTwitchKey(state.value.channelLogin)) {
                     update { it.copy(isConnected = connected, connectionState = connection) }
-                }
-                if (connected) {
-                    if (needsCatchUp) {
-                        val channel = state.value.channelLogin
-                        if (channel.isNotBlank() && ChannelRef.isTwitchKey(channel)) launch { loadRecentMessages(channel) }
-                    }
-                    needsCatchUp = false
-                } else {
-                    needsCatchUp = true
                 }
             }
         }
@@ -5759,7 +5840,7 @@ class ChatViewModel(
         val parsed = SlashCommand.parse(text)
         if (parsed != null) {
             runSlashCommand(parsed, channelLogin, state.value)
-            return true
+            return false
         }
         if (!ChannelRef.isTwitchKey(channelLogin)) {
             if (sendPlatformText(channelLogin, text, reply = null, clearInput = false)) {
@@ -5781,21 +5862,22 @@ class ChatViewModel(
         sendMessageUseCase(channelLogin, payload)
         AutomationGate.shared.recordSent(channelLogin, text, Clock.System.now().toEpochMilliseconds())
         lastSentBaseText = text
-        return false
+        return true
     }
 
     private fun executeMacro(macro: ChatMacro) {
         val s = state.value
         if (s.channelLogin.isEmpty()) return
+        val twitch = ChannelRef.isTwitchKey(s.channelLogin)
         viewModelScope.launch {
-            macro.steps.forEach { step ->
+            macro.steps.filter { twitch || it.runsOffTwitch() }.forEach { step ->
                 when (step) {
                     is MacroStep.SendMessage -> {
                         val times = step.repeatCount.coerceAtLeast(1)
                         repeat(times) { iteration ->
                             try {
-                                val sentAsCommand = sendMacroText(s.channelLogin, step.text)
-                                if (sentAsCommand) {
+                                val needsLocalEcho = sendMacroText(s.channelLogin, step.text)
+                                if (!needsLocalEcho) {
                                     if (iteration < times - 1) delay(300L)
                                     return@repeat
                                 }
@@ -5886,6 +5968,9 @@ class ChatViewModel(
             }
         }
     }
+
+    private fun MacroStep.runsOffTwitch(): Boolean =
+        this is MacroStep.SendMessage || this is MacroStep.InsertText || this is MacroStep.Delay || this is MacroStep.PinMessage
 
     private fun automodTargetOf(message: ChatMessage) = AutomodTarget(
         userId = message.userId,

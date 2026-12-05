@@ -41,11 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
@@ -72,6 +69,10 @@ import io.rudione.chatone.presentation.components.expressive.ambientHaze
 import io.rudione.chatone.presentation.components.rows.LocalSettingsSearch
 import io.rudione.chatone.presentation.components.rows.SettingsTypographyScope
 import io.rudione.chatone.presentation.settings.components.SettingsPaneHeader
+import io.rudione.chatone.presentation.settings.components.SettingsPaneHeaderHeight
+import io.rudione.chatone.presentation.settings.components.settingsFrameBottomEdge
+import io.rudione.chatone.presentation.settings.components.settingsFrameEndEdge
+import io.rudione.chatone.presentation.settings.components.settingsFrameTint
 import io.rudione.chatone.presentation.screenchat.screenChatFloatsOverFullScreen
 import io.rudione.chatone.presentation.settings.search.SettingsCatalogContext
 import io.rudione.chatone.presentation.settings.search.SettingsSearchEmpty
@@ -314,15 +315,8 @@ private fun SettingsDialogContent(
                     modifier = Modifier
                         .width(SIDEBAR_WIDTH)
                         .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f))
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                color = extra.cardBorder,
-                                topLeft = Offset(size.width - 1.dp.toPx(), 0f),
-                                size = Size(1.dp.toPx(), size.height)
-                            )
-                        }
+                        .background(settingsFrameTint())
+                        .settingsFrameEndEdge(extra.cardBorder, startAt = if (isDetached) SettingsPaneHeaderHeight else 0.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -434,7 +428,12 @@ private fun SettingsDialogContent(
 
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     if (isDetached) {
-                        SettingsPaneHeader(isPinned = isPinned, onTogglePin = onTogglePin, onClose = onNavigateBack)
+                        SettingsPaneHeader(
+                            isPinned = isPinned,
+                            onTogglePin = onTogglePin,
+                            onClose = onNavigateBack,
+                            modifier = Modifier.background(settingsFrameTint()).settingsFrameBottomEdge(extra.cardBorder)
+                        )
                     }
                     CompositionLocalProvider(LocalSettingsSearch provides search.query) {
                         if (search.isSearching && search.showResults) {

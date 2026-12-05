@@ -1,15 +1,12 @@
 package io.rudione.chatone.presentation.chat
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -38,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.semantics.Role
@@ -103,8 +101,17 @@ internal fun ProfileModerationStrip(
     if (!canModerate || targetIsBroadcaster) return
     val tone = rememberModerationTone()
     val height = if (compact) CompactButtonHeight else ButtonHeight
-    val toggle: @Composable () -> Unit = {
-        BanToggle(banned = targetBanned, tone = tone, height = height, onBan = onBan, onUnban = onUnban)
+    val ban: @Composable () -> Unit = {
+        AnimatedVisibility(
+            visible = !targetBanned,
+            enter = fadeIn(tween(ICON_FADE_MS)) + expandHorizontally(tween(ICON_FADE_MS)),
+            exit = fadeOut(tween(ICON_FADE_MS)) + shrinkHorizontally(tween(ICON_FADE_MS))
+        ) {
+            StripIconButton(Lucide.Gavel, stringResource(Res.string.profile_ban), tone.ban, height, onBan)
+        }
+    }
+    val unban: @Composable () -> Unit = {
+        StripIconButton(Lucide.CircleCheck, stringResource(Res.string.profile_unban), tone.unban, height, onUnban)
     }
     BoxWithConstraints(
         modifier = modifier
@@ -113,18 +120,20 @@ internal fun ProfileModerationStrip(
     ) {
         if (!compact && maxWidth >= SingleRowMinWidth) {
             StripRow {
-                toggle()
+                ban()
                 TimeoutPills(PROFILE_TIMEOUT_PRESETS, tone, height, onTimeout)
+                unban()
             }
         } else {
             val half = (PROFILE_TIMEOUT_PRESETS.size + 1) / 2
             Column(verticalArrangement = Arrangement.spacedBy(ButtonGap)) {
                 StripRow {
-                    toggle()
+                    ban()
                     TimeoutPills(PROFILE_TIMEOUT_PRESETS.take(half), tone, height, onTimeout)
                 }
                 StripRow {
                     TimeoutPills(PROFILE_TIMEOUT_PRESETS.drop(half), tone, height, onTimeout)
+                    unban()
                 }
             }
         }
@@ -167,36 +176,20 @@ private fun RowScope.TimeoutPills(
 }
 
 @Composable
-private fun BanToggle(
-    banned: Boolean,
-    tone: ModerationTone,
+private fun StripIconButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color?,
     height: Dp,
-    onBan: () -> Unit,
-    onUnban: () -> Unit
+    onClick: () -> Unit
 ) {
-    val label = stringResource(if (banned) Res.string.profile_unban else Res.string.profile_ban)
     LiquidGlassTooltipBox(tooltip = label) {
         ModerationButton(
-            tint = if (banned) null else tone.ban,
-            onClick = if (banned) onUnban else onBan,
+            tint = tint,
+            onClick = onClick,
             modifier = Modifier.width(height * TOGGLE_WIDTH_RATIO).height(height)
         ) { color ->
-            AnimatedContent(
-                targetState = banned,
-                transitionSpec = {
-                    (scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), 0.5f) + fadeIn(tween(ICON_FADE_MS)))
-                        .togetherWith(scaleOut(tween(ICON_FADE_MS), 0.5f) + fadeOut(tween(ICON_FADE_MS)))
-                },
-                contentAlignment = Alignment.Center,
-                label = "banToggle"
-            ) { isBanned ->
-                Icon(
-                    if (isBanned) Lucide.CircleCheck else Lucide.Gavel,
-                    contentDescription = label,
-                    modifier = Modifier.size(height * ICON_RATIO),
-                    tint = if (isBanned) tone.unban else color
-                )
-            }
+            Icon(icon, contentDescription = label, modifier = Modifier.size(height * ICON_RATIO), tint = color)
         }
     }
 }
@@ -256,7 +249,7 @@ private val ButtonShape = RoundedCornerShape(6.dp)
 private val ButtonHeight = 22.dp
 private val CompactButtonHeight = 20.dp
 private val ButtonGap = 3.dp
-private val SingleRowMinWidth = 320.dp
+private val SingleRowMinWidth = 352.dp
 private const val TOGGLE_WIDTH_RATIO = 1.25f
 private const val ICON_RATIO = 0.6f
 private const val ICON_FADE_MS = 120

@@ -95,6 +95,8 @@ import io.rudione.chatone.presentation.components.FitText
 import io.rudione.chatone.presentation.components.rows.SwitchRow
 import io.rudione.chatone.presentation.profile.editor.ProfileEditorEmbedded
 import io.rudione.chatone.presentation.laboratory.badges.LabBadgesPage
+import io.rudione.chatone.presentation.laboratory.downloads.LabDownloadsPage
+import androidx.compose.foundation.pager.PagerState
 import io.rudione.chatone.presentation.settings.SettingsEvent
 import io.rudione.chatone.presentation.settings.SettingsState
 import io.rudione.chatone.presentation.settings.components.SettingsGroup
@@ -107,12 +109,17 @@ import org.koin.compose.koinInject
 private val LabPanelShape = RoundedCornerShape(topStart = 24.dp, topEnd = 8.dp, bottomEnd = 24.dp, bottomStart = 8.dp)
 
 @Composable
-internal fun LaboratoryContent(settings: SettingsState, onEvent: (SettingsEvent) -> Unit) {
+internal fun LaboratoryContent(
+    settings: SettingsState,
+    onEvent: (SettingsEvent) -> Unit,
+    tabs: List<LabTab>,
+    pager: PagerState
+) {
     val repository = koinInject<WatchHistoryRepository>()
     val records by repository.records.collectAsState()
     val enabled by repository.enabled.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
-    LaboratoryPager { selected ->
+    LaboratoryPager(tabs, pager) { selected ->
         when (selected) {
             LabTab.PROFILE -> {
                 ProfileEditorEmbedded(Modifier.fillMaxSize())
@@ -120,6 +127,10 @@ internal fun LaboratoryContent(settings: SettingsState, onEvent: (SettingsEvent)
             }
             LabTab.BADGES -> {
                 LabBadgesPage(Modifier.fillMaxSize())
+                return@LaboratoryPager
+            }
+            LabTab.DOWNLOADS -> {
+                LabDownloadsPage(Modifier.fillMaxSize())
                 return@LaboratoryPager
             }
             else -> Unit

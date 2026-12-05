@@ -36,7 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import io.rudione.chatone.domain.model.Macro
+import io.rudione.chatone.presentation.settings.components.MacroIcon
 import io.rudione.chatone.util.system.HotkeyBinding
 import io.rudione.chatone.util.system.HotkeyBindings
 import io.rudione.chatone.util.system.HotkeyOwner
@@ -120,13 +120,13 @@ private fun MacroHotkeysGroup(state: SettingsState, vm: SettingsViewModel, bindi
         state.macros.forEachIndexed { index, macro ->
             if (index > 0) RowDivider()
             key(macro.id) {
-                val label = macroLabel(macro)
                 HotkeyRow(
-                    title = label,
+                    title = macro.name,
                     subtitle = "",
                     currentHotkey = macro.hotkey,
                     requireModifier = true,
-                    warning = conflictWarning(bindings, HotkeyBinding(HotkeyOwner.MACRO, macro.id, macro.hotkey, label))
+                    warning = conflictWarning(bindings, HotkeyBinding(HotkeyOwner.MACRO, macro.id, macro.hotkey, macro.name)),
+                    leading = macro.icon.takeIf { it.isNotBlank() }?.let { icon -> { MacroIcon(icon, tint = MaterialTheme.colorScheme.onSurface) } }
                 ) { combo -> vm.sendEvent(SettingsEvent.OnUpdateMacro(macro.copy(hotkey = combo))) }
             }
         }
@@ -169,9 +169,6 @@ private fun EmptyHint(text: String) {
 private fun conflictWarning(bindings: List<HotkeyBinding>, binding: HotkeyBinding): String? =
     hotkeyConflictLabel(bindings, binding)?.let { stringResource(Res.string.hotkey_conflict, it) }
 
-private fun macroLabel(macro: Macro): String =
-    listOf(macro.icon, macro.name).filter { it.isNotBlank() }.joinToString(" ")
-
 private const val PAUSE_ID = "pause"
 
 @Composable
@@ -184,7 +181,7 @@ internal fun rememberHotkeyBindings(state: SettingsState): List<HotkeyBinding> {
                 add(HotkeyBinding(HotkeyOwner.ACTION, action.id, state.hotkeys.comboFor(action), actionLabels[i]))
             }
             add(HotkeyBinding(HotkeyOwner.PAUSE, PAUSE_ID, state.pauseHotkey, pauseLabel))
-            state.macros.forEach { add(HotkeyBinding(HotkeyOwner.MACRO, it.id, it.hotkey, macroLabel(it))) }
+            state.macros.forEach { add(HotkeyBinding(HotkeyOwner.MACRO, it.id, it.hotkey, it.name)) }
             state.chatCommands.filter { it.enabled }.forEach {
                 add(HotkeyBinding(HotkeyOwner.COMMAND, it.id, it.hotkey, it.trigger))
             }

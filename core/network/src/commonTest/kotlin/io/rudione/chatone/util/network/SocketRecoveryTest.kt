@@ -86,4 +86,80 @@ class SocketRecoveryTest {
         job.cancelAndJoin()
         assertEquals(0, active)
     }
+
+    @Test fun pingedSessionSurvivesPathChangeAndIsReplacedWhenSilent() = runTest {
+        val path = MutableStateFlow(NetworkStatus(true, "wifi"))
+        val monitor = NetworkMonitor(backgroundScope, path)
+        var attempts = 0
+        var pings = 0
+        var answering = true
+        val failures = mutableListOf<Exception>()
+        val job = backgroundScope.launch {
+            monitor.recoverSocket(onFailure = { failures += it }, clock = testScheduler.timeSource) { pulse ->
+                attempts++
+                pulse.pingWith {
+                    pings++
+                    if (answering) pulse.received()
+                }
+                awaitCancellation()
+            }
+        }
+        runCurrent()
+        path.value = NetworkStatus(true, "ethernet")
+        runCurrent()
+        assertEquals(1, attempts)
+        assertEquals(1, pings)
+        assertTrue(failures.isEmpty())
+        answering = false
+        path.value = NetworkStatus(true, "ethernet", 1)
+        runCurrent()
+        advanceTimeBy(4_999); runCurrent()
+        assertEquals(1, attempts)
+        advanceTimeBy(2); runCurrent()
+        assertEquals(2, attempts)
+        assertTrue(failures.single() is SocketUnresponsiveException)
+        path.value = NetworkStatus(false)
+        runCurrent()
+        advanceTimeBy(60_000); runCurrent()
+        assertEquals(2, attempts)
+        path.value = NetworkStatus(true, "wifi")
+        runCurrent()
+        assertEquals(3, attempts)
+        assertEquals(1, failures.size)
+        job.cancelAndJoin()
+    }
+
+    @Test fun passiveSessionWaitsForServerCadenceBeforeGivingUp() = runTest {
+        val path = MutableStateFlow(NetworkStatus(true, "wifi"))
+        val monitor = NetworkMonitor(backgroundScope, path)
+        var attempts = 0
+        var current: SocketPulse? = null
+        val failures = mutableListOf<Exception>()
+        val job = backgroundScope.launch {
+            monitor.recoverSocket(onFailure = { failures += it }, clock = testScheduler.timeSource) { pulse ->
+                attempts++
+                current = pulse
+                pulse.received()
+                pulse.expectFramesEvery(10_000)
+                awaitCancellation()
+            }
+        }
+        runCurrent()
+        advanceTimeBy(3_000); runCurrent()
+        path.value = NetworkStatus(true, "ethernet")
+        runCurrent()
+        advanceTimeBy(7_000); runCurrent()
+        current!!.received()
+        runCurrent()
+        assertEquals(1, attempts)
+        advanceTimeBy(3_000); runCurrent()
+        path.value = NetworkStatus(true, "ethernet", 1)
+        runCurrent()
+        advanceTimeBy(11_999); runCurrent()
+        assertEquals(1, attempts)
+        advanceTimeBy(2); runCurrent()
+        assertEquals(2, attempts)
+        assertEquals(1, failures.size)
+        job.cancelAndJoin()
+    }
 }

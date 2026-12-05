@@ -57,6 +57,7 @@ import chatone.composeapp.generated.resources.follow_picker_offline
 import chatone.composeapp.generated.resources.follow_picker_option_desc
 import chatone.composeapp.generated.resources.follow_picker_option_title
 import chatone.composeapp.generated.resources.follow_picker_signed_out
+import chatone.composeapp.generated.resources.follow_picker_unavailable
 import chatone.composeapp.generated.resources.main_add_channel
 import chatone.composeapp.generated.resources.tv_add_channel_already
 import chatone.composeapp.generated.resources.tv_add_channel_by_name
@@ -74,6 +75,8 @@ import io.rudione.chatone.icons.lucide.X
 import io.rudione.chatone.presentation.browse.BrowseFormatting
 import io.rudione.chatone.presentation.components.SystemBackHandler
 import io.rudione.chatone.presentation.main.MainEvent
+import io.rudione.chatone.domain.platform.PlatformRegistry
+import org.koin.compose.koinInject
 import io.rudione.chatone.presentation.main.follows.FollowedPickerState
 import io.rudione.chatone.presentation.main.follows.FollowedPickerStatus
 import io.rudione.chatone.presentation.main.follows.rememberFollowedPickerState
@@ -237,6 +240,10 @@ private fun TvFollowsPicker(
     when (picker.status) {
         FollowedPickerStatus.Loading -> TvLoading()
         FollowedPickerStatus.SignedOut -> TvMessage(stringResource(Res.string.follow_picker_signed_out), claimsFocus = false)
+        FollowedPickerStatus.Unavailable -> TvMessage(
+            stringResource(Res.string.follow_picker_unavailable, koinInject<PlatformRegistry>().descriptorOf(picker.platform)?.displayName ?: picker.platform.value),
+            claimsFocus = false
+        )
         FollowedPickerStatus.Failed -> TvMessage(
             stringResource(Res.string.follow_picker_failed),
             onRetry = { picker.load(force = true) },

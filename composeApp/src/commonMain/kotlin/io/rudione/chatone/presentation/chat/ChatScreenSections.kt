@@ -137,6 +137,7 @@ internal fun ChatDetachedProfileSection(
         accessToken = state.currentAccessToken,
         channelId = state.channelId,
         showModActions = state.canModerate,
+        canModerateTarget = state.canModerateUser(msg, roles),
         canManageRoles = state.canManageRoles && msg.userId != state.currentUserId,
         isBlocked = msg.userId in state.blockedUserIds,
         isBanned = msg.userId in state.bannedUserIds,
@@ -177,7 +178,7 @@ internal fun ChatProfilePopupSection(
             channel = platformChannel,
             channelMessages = state.messages,
             onDismiss = onDismiss,
-            moderation = if (state.canModerate && !msg.isBroadcaster) {
+            moderation = if (state.canModerateUser(msg)) {
                 PlatformUserModeration(
                     banned = msg.userId in state.bannedUserIds,
                     onTimeout = { seconds -> viewModel.sendEvent(ChatEvent.OnTimeoutUser(msg.userId, seconds)) },
@@ -207,6 +208,7 @@ internal fun ChatProfilePopupSection(
             badges = target.badges.matching(roles),
             sevenTvBadge = target.sevenTvBadge,
             showModActions = state.canModerate,
+            canModerateTarget = state.canModerateUser(target, roles),
             canManageRoles = state.canManageRoles && target.userId != state.currentUserId,
             isBlocked = target.userId in state.blockedUserIds,
             isBanned = target.userId in state.bannedUserIds,

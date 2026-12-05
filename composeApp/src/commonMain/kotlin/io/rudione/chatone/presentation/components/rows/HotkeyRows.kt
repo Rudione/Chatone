@@ -63,10 +63,15 @@ fun HotkeyRow(
     allowMouseButtons: Boolean = false,
     requireModifier: Boolean = false,
     warning: String? = null,
+    leading: (@Composable () -> Unit)? = null,
     onHotkeyChanged: (String) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         SettingsRowFrame(anchor = title) {
+            if (leading != null) {
+                leading()
+                Spacer(Modifier.width(10.dp))
+            }
             SettingsRowTitle(title, subtitle.takeIf { it.isNotBlank() })
             Spacer(Modifier.width(SettingsMetrics.controlGap))
             HotkeyCaptureField(

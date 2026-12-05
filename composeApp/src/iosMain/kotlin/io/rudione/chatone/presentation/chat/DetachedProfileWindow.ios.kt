@@ -11,6 +11,7 @@ actual fun DetachedProfileWindow(
     accessToken: String,
     channelId: String,
     showModActions: Boolean,
+    canModerateTarget: Boolean,
     canManageRoles: Boolean,
     isBlocked: Boolean,
     isBanned: Boolean,

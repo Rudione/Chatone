@@ -34,7 +34,7 @@ class AiChatScanner(
             ),
             temperature = 0.0,
             apiKey = config.apiKey,
-            interactiveConsent = false
+            background = true
         )
         if (result !is Result.Success) return null
         return parseIndices(result.data, lines.size)

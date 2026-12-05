@@ -7,12 +7,11 @@ import chatone.composeapp.generated.resources.media_clip
 import chatone.composeapp.generated.resources.media_clipped_by
 import chatone.composeapp.generated.resources.media_delete_clip
 import chatone.composeapp.generated.resources.media_link_copied
-import chatone.composeapp.generated.resources.media_loop
 import chatone.composeapp.generated.resources.media_moderation
+import chatone.composeapp.generated.resources.media_moderation_hint
+import chatone.composeapp.generated.resources.media_download
 import chatone.composeapp.generated.resources.media_open_twitch
-import chatone.composeapp.generated.resources.media_quality
 import chatone.composeapp.generated.resources.media_share
-import chatone.composeapp.generated.resources.media_speed
 import chatone.composeapp.generated.resources.media_views
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.animation.animateColorAsState
@@ -37,10 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,32 +56,29 @@ import io.rudione.chatone.domain.media.MediaKind
 import io.rudione.chatone.domain.media.MediaPerson
 import io.rudione.chatone.icons.lucide.Ban
 import io.rudione.chatone.icons.lucide.Clapperboard
+import io.rudione.chatone.icons.lucide.Download
+import io.rudione.chatone.icons.lucide.Shield
 import io.rudione.chatone.icons.lucide.ExternalLink
-import io.rudione.chatone.icons.lucide.Gauge
 import io.rudione.chatone.icons.lucide.Lucide
-import io.rudione.chatone.icons.lucide.Repeat
-import io.rudione.chatone.icons.lucide.Settings
 import io.rudione.chatone.icons.lucide.Share2
 import io.rudione.chatone.icons.lucide.Trash2
 import io.rudione.chatone.presentation.chat.compactCount
 import io.rudione.chatone.presentation.chat.relativeAge
-import io.rudione.chatone.presentation.components.ChatoneDropdownMenu
-import io.rudione.chatone.presentation.channelmenu.ChannelMenuItem
+import io.rudione.chatone.presentation.components.expressive.CollapsibleActionGroup
 import io.rudione.chatone.util.link.shareLink
 import io.rudione.chatone.util.platform.setText
 import kotlinx.coroutines.launch
 
-private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 private val AvatarSize = 40.dp
 
 @Composable
 internal fun MediaInfoHeader(
     state: MediaViewerState,
     details: MediaDetails,
-    onEvent: (MediaViewerEvent) -> Unit,
     onAsk: (PendingAction) -> Unit,
     onNotice: (String) -> Unit,
     onClip: (() -> Unit)?,
+    onDownload: () -> Unit,
     navigation: MediaViewerNavigation,
     modifier: Modifier = Modifier
 ) {
@@ -150,41 +143,8 @@ internal fun MediaInfoHeader(
                     onNotice(mediaLinkCopiedText)
                 }
             }
-            if (details.sources.size > 1) {
-                MenuChip(
-                    Lucide.Settings,
-                    "${stringResource(Res.string.media_quality)}: ${
-                        details.sources.getOrNull(state.sourceIndex)?.label.orEmpty()
-                    }"
-                ) { close ->
-                    details.sources.forEachIndexed { index, source ->
-                        ChannelMenuItem(
-                            source.label.ifBlank { stringResource(Res.string.media_quality) },
-                            null
-                        ) {
-                            close()
-                            onEvent(MediaViewerEvent.SelectSource(index))
-                        }
-                    }
-                }
-            }
-            MenuChip(
-                Lucide.Gauge,
-                "${stringResource(Res.string.media_speed)}: ${formatSpeed(state.speed)}"
-            ) { close ->
-                SPEEDS.forEach { speed ->
-                    ChannelMenuItem(formatSpeed(speed), null) {
-                        close()
-                        onEvent(MediaViewerEvent.SetSpeed(speed))
-                    }
-                }
-            }
-            if (details.kind == MediaKind.CLIP) {
-                ActionChip(
-                    Lucide.Repeat,
-                    stringResource(Res.string.media_loop),
-                    active = state.looping
-                ) { onEvent(MediaViewerEvent.ToggleLooping) }
+            if (state.canDownload) {
+                ActionChip(Lucide.Download, stringResource(Res.string.media_download), onClick = onDownload)
             }
             ActionChip(
                 Lucide.ExternalLink,
@@ -192,33 +152,25 @@ internal fun MediaInfoHeader(
             ) { navigation.onOpenUrl(details.pageUrl) }
         }
         if (state.canModerate && details.kind == MediaKind.CLIP && !state.deleted) {
-            Column(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            CollapsibleActionGroup(
+                title = stringResource(Res.string.media_moderation),
+                icon = Lucide.Shield,
+                summary = stringResource(Res.string.media_moderation_hint),
+                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()
             ) {
-                Text(
-                    stringResource(Res.string.media_moderation),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionChip(
+                    Lucide.Trash2,
+                    stringResource(Res.string.media_delete_clip),
+                    danger = true,
+                    enabled = !state.busy
+                ) { onAsk(PendingAction.DELETE) }
+                if (details.curator != null && details.curator.id != details.broadcaster.id) {
                     ActionChip(
-                        Lucide.Trash2,
-                        stringResource(Res.string.media_delete_clip),
+                        Lucide.Ban,
+                        stringResource(Res.string.media_ban_curator),
                         danger = true,
                         enabled = !state.busy
-                    ) { onAsk(PendingAction.DELETE) }
-                    if (details.curator != null && details.curator.id != details.broadcaster.id) {
-                        ActionChip(
-                            Lucide.Ban,
-                            stringResource(Res.string.media_ban_curator),
-                            danger = true,
-                            enabled = !state.busy
-                        ) { onAsk(PendingAction.BAN) }
-                    }
+                    ) { onAsk(PendingAction.BAN) }
                 }
             }
         }
@@ -286,24 +238,4 @@ private fun ActionChip(
         )
     }
 }
-
-@Composable
-private fun MenuChip(
-    icon: ImageVector,
-    label: String,
-    items: @Composable (close: () -> Unit) -> Unit
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        ActionChip(icon, label) { open = true }
-        ChatoneDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            items {
-                open = false
-            }
-        }
-    }
-}
-
-private fun formatSpeed(speed: Float): String =
-    if (speed == speed.toInt().toFloat()) "${speed.toInt()}×" else "${speed}×"
 

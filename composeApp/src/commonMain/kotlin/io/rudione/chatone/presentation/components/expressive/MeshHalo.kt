@@ -94,7 +94,7 @@ fun Modifier.meshHalo(
     }
 }
 
-private class RoundRectFalloff(
+internal class RoundRectFalloff(
     width: Float,
     height: Float,
     private val radius: Float,

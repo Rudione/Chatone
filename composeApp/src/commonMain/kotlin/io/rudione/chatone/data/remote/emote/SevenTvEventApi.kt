@@ -7,6 +7,7 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.readText
 import io.rudione.chatone.util.network.NetworkMonitor
+import io.rudione.chatone.util.network.SocketPulse
 import io.rudione.chatone.util.network.recoverSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -61,13 +62,13 @@ class SevenTvEventApi(
         connectionJob = scope.launch {
             networkMonitor.recoverSocket(onFailure = {
                 Napier.w("7TV connection interrupted: ${it.message ?: it::class.simpleName}", tag = TAG)
-            }) {
+            }) { pulse ->
                 val ws = initialSession
                     ?: withTimeout(CONNECT_TIMEOUT_MS.milliseconds) { httpClient.webSocketSession(EVENT_API_URL) }
                 initialSession = null
                 session = ws
                 try {
-                    runSession(ws)
+                    runSession(ws, pulse)
                 } finally {
                     subscriptions.endSession()
                     if (session === ws) session = null
@@ -77,17 +78,19 @@ class SevenTvEventApi(
         }.also { job -> job.invokeOnCompletion { initialSession?.cancel() } }
     }
 
-    private suspend fun runSession(ws: WebSocketSession) {
+    private suspend fun runSession(ws: WebSocketSession, pulse: SocketPulse) {
         var silenceLimitMs = HELLO_TIMEOUT_MS
         while (true) {
             currentCoroutineContext().ensureActive()
             val received = withTimeoutOrNull(silenceLimitMs.milliseconds) { ws.incoming.receiveCatching() }
                 ?: throw SevenTvSilenceTimeout(silenceLimitMs)
             val frame = received.getOrNull() ?: throw SevenTvSocketClosed()
+            pulse.received()
             if (frame !is Frame.Text) continue
             when (val parsed = parser.parse(frame.readText())) {
                 is SevenTvFrame.Hello -> {
                     silenceLimitMs = parsed.heartbeatIntervalMs * MISSED_HEARTBEATS
+                    pulse.expectFramesEvery(parsed.heartbeatIntervalMs)
                     val commands = subscriptions.startSession(parsed.subscriptionLimit)
                     Napier.d("7TV EventAPI hello, heartbeat ${parsed.heartbeatIntervalMs}ms, ${commands.size} subscriptions", tag = TAG)
                     commands.forEach { ws.send(Frame.Text(it)) }

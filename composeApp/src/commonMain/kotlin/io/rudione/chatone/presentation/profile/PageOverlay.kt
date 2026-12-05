@@ -27,6 +27,7 @@ import io.rudione.chatone.presentation.media.ClipEditorNavigation
 import io.rudione.chatone.presentation.media.ClipEditorScreen
 import io.rudione.chatone.presentation.media.MediaViewerNavigation
 import io.rudione.chatone.presentation.media.MediaViewerScreen
+import io.rudione.chatone.presentation.media.MediaViewerTarget
 import io.rudione.chatone.presentation.profile.editor.ProfileEditorScreen
 import io.rudione.chatone.presentation.settings.SettingsState
 import io.rudione.chatone.presentation.laboratory.LaboratoryScreen
@@ -129,8 +130,9 @@ fun PageOverlay(
                     ChannelProfileScreen(login = top.login, navigation = navigation)
                 }
                 is PageDestination.Editor -> ProfileEditorScreen(channelLogin = top.channelLogin, onClose = navigator::back)
-                is PageDestination.Clip -> MediaViewerScreen(MediaKind.CLIP, top.slug, 0, mediaNavigation)
-                is PageDestination.Video -> MediaViewerScreen(MediaKind.VIDEO, top.id, top.startSeconds, mediaNavigation)
+                is PageDestination.Clip -> MediaViewerScreen(MediaViewerTarget.Remote(MediaKind.CLIP, top.slug, 0), mediaNavigation)
+                is PageDestination.Video -> MediaViewerScreen(MediaViewerTarget.Remote(MediaKind.VIDEO, top.id, top.startSeconds), mediaNavigation)
+                is PageDestination.Download -> MediaViewerScreen(MediaViewerTarget.Offline(top.id), mediaNavigation)
                 is PageDestination.ClipCreate -> ClipEditorScreen(top.login, top.origin, clipNavigation)
             }
             if (top is PageDestination.Channel || top is PageDestination.Editor) {

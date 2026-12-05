@@ -85,12 +85,8 @@ internal val GridGutter = 12.dp
 
 internal fun LazyGridScope.span(key: String, content: @Composable () -> Unit) {
     item(key = key, span = { GridItemSpan(maxLineSpan) }, contentType = key) {
-        Box(Modifier.followsProfileTabSwipe(LocalProfileTabSwipe.current)) { content() }
+        content()
     }
-}
-
-internal fun LazyGridScope.headerSpan(key: String, content: @Composable () -> Unit) {
-    item(key = key, span = { GridItemSpan(maxLineSpan) }, contentType = key) { content() }
 }
 
 internal fun Modifier.bleed(horizontal: Dp): Modifier = layout { measurable, constraints ->

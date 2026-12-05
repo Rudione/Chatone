@@ -102,6 +102,7 @@ data class ChatState(
     val raidAccess: RaidAccess = RaidAccess.NONE,
     val isBanned: Boolean = false,
     val banReason: String? = null,
+    val channelUnavailable: Boolean = false,
     val inputGlowIntensity: Float = 0f,
     val inputGlowTriggerTs: Long = 0L,
     val inputAura: InputAura? = null,
@@ -139,10 +140,19 @@ data class ChatState(
     val selfUserId: String get() = if (channelLogin.isNotEmpty() && !ChannelRef.isTwitchKey(channelLogin)) platformSelfId else currentUserId
     val canManageRoles: Boolean get() = isBroadcaster || isGrandMod
     val canControlRaid: Boolean get() = isBroadcaster || raidAccess != RaidAccess.NONE
+    val sendBlocked: Boolean get() = isBanned || channelUnavailable
 
     fun rolesOf(message: DisplayMessage.PrivMsg): UserRoles =
         roleOverrides[message.userId] ?: UserRoles(moderator = message.isModerator, vip = message.isVip)
+
+    fun canModerateUser(target: DisplayMessage.PrivMsg, roles: UserRoles = rolesOf(target)): Boolean =
+        canModerate && target.userId != selfUserId && !target.isBroadcaster &&
+            target.badges.none { it.id in UNTOUCHABLE_BADGES } &&
+            (isBroadcaster || !roles.moderator && !target.isGrandMod && target.badges.none { it.id in LEAD_MODERATOR_BADGES })
 }
+
+private val UNTOUCHABLE_BADGES = setOf("broadcaster", "staff", "admin", "global_mod")
+private val LEAD_MODERATOR_BADGES = setOf("lead_moderator", "grand_moderator", "super_moderator")
 
 data class RoomState(
     val emoteOnly: Boolean = false,

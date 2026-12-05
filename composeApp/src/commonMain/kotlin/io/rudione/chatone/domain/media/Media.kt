@@ -7,7 +7,7 @@ import kotlin.math.abs
 data class MediaPerson(val id: String, val login: String, val displayName: String, val avatarUrl: String)
 
 @Immutable
-data class MediaSource(val label: String, val url: String, val isStream: Boolean)
+data class MediaSource(val label: String, val url: String, val isStream: Boolean, val audioOnly: Boolean = false)
 
 enum class MediaKind { CLIP, VIDEO }
 
@@ -91,6 +91,10 @@ enum class ClipFailure {
 sealed interface ClipOutcome<out T> {
     data class Done<T>(val value: T) : ClipOutcome<T>
     data class Failed(val reason: ClipFailure) : ClipOutcome<Nothing>
+}
+
+interface MediaSourceVariants {
+    suspend fun expand(details: MediaDetails): List<MediaSource>?
 }
 
 interface MediaCatalog {

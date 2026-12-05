@@ -35,6 +35,9 @@ import io.rudione.chatone.domain.platform.PlatformRegistry
 import io.rudione.chatone.domain.platform.channel.ChannelProfile
 import io.rudione.chatone.presentation.main.channels.AddChannelLookup
 import io.rudione.chatone.presentation.main.channels.PlatformChannelMonitor
+import io.rudione.chatone.presentation.main.whispers.WhisperSyncController
+import io.rudione.chatone.data.remote.WhisperThreadsApi
+import io.rudione.chatone.data.repository.ViewerSessionProvider
 import chatone.composeapp.generated.resources.main_vm_channel_not_recognized
 import io.rudione.chatone.data.repository.ChannelFolderRepository
 import io.rudione.chatone.presentation.main.components.sidebar.FolderColors
@@ -54,6 +57,7 @@ import io.rudione.chatone.data.repository.ThirdPartyBadgeRepository
 import io.rudione.chatone.domain.model.HighlightRule
 import io.rudione.chatone.domain.model.IrcEvent
 import io.rudione.chatone.util.system.dismissSystemNotifications
+import io.rudione.chatone.presentation.settings.SettingsSnapshot
 import io.rudione.chatone.presentation.settings.SettingsViewModel
 import io.rudione.chatone.util.system.AppRestarter
 import io.rudione.chatone.domain.mention.MentionMatcher
@@ -91,8 +95,28 @@ class MainViewModel(
     private val liveStatusClient: TwitchLiveStatusClient,
     private val liveStreamsBoard: LiveStreamsBoard,
     private val platformRegistry: PlatformRegistry,
-    private val platformAccounts: PlatformAccountRepository
+    private val platformAccounts: PlatformAccountRepository,
+    whisperThreadsApi: WhisperThreadsApi,
+    viewerSessions: ViewerSessionProvider
 ) : BaseViewModel<MainState, MainEvent, MainEffect>(MainState(platforms = platformRegistry.all.map { it.descriptor })) {
+
+    private val settingsSnapshot = SettingsSnapshot(viewModelScope)
+
+    private val whisperSync = WhisperSyncController(
+        api = whisperThreadsApi,
+        sessions = viewerSessions,
+        helix = apiClient,
+        scope = viewModelScope,
+        view = object : WhisperSyncController.View {
+            override val activeUserId: String? get() = state.value.activeWhisperUserId
+            override val panelOpen: Boolean get() = state.value.showWhisperPanel
+            override val conversations: List<WhisperConversation> get() = state.value.whisperConversations
+            override fun apply(transform: (List<WhisperConversation>) -> List<WhisperConversation>) = update { current ->
+                val next = transform(current.whisperConversations)
+                current.copy(whisperConversations = next, totalUnreadWhispers = next.sumOf { it.unreadCount })
+            }
+        }
+    )
 
     val mentionMuteRepository = MentionMuteRepository()
 
@@ -131,6 +155,7 @@ class MainViewModel(
         restoreActiveRecentChannel()
         restoreFolders()
         observeWhispers()
+        whisperSync.start()
         observeLiveMentions()
         observePlatformTabs()
         observeLiveAlertChannels()
@@ -369,11 +394,14 @@ class MainViewModel(
                 AppRestarter.restart(delayMs = 300L)
             }
 
-            MainEvent.ToggleWhisperPanel -> update {
-                it.copy(
-                    showWhisperPanel = !it.showWhisperPanel,
-                    showMentionsFeed = false
-                )
+            MainEvent.ToggleWhisperPanel -> {
+                update {
+                    it.copy(
+                        showWhisperPanel = !it.showWhisperPanel,
+                        showMentionsFeed = false
+                    )
+                }
+                if (state.value.showWhisperPanel) whisperSync.refreshSoon(0L)
             }
 
             MainEvent.HideWhisperPanel -> update { it.copy(showWhisperPanel = false) }
@@ -398,7 +426,8 @@ class MainViewModel(
                     } else {
                         state.whisperConversations.map {
                             if (it.userId == event.userId) it.copy(
-                                unreadCount = 0
+                                unreadCount = 0,
+                                avatarUrl = it.avatarUrl.ifBlank { event.avatarUrl }
                             ) else it
                         }
                     }
@@ -410,6 +439,7 @@ class MainViewModel(
                         totalUnreadWhispers = conversations.sumOf { it.unreadCount }
                     )
                 }
+                whisperSync.open(event.userId)
             }
 
             is MainEvent.SendWhisper -> sendWhisperMessage(
@@ -426,7 +456,10 @@ class MainViewModel(
                 event.text
             )
 
-            is MainEvent.MarkWhisperRead -> markWhisperRead(event.userId)
+            is MainEvent.MarkWhisperRead -> {
+                markWhisperRead(event.userId)
+                whisperSync.open(event.userId)
+            }
 
             MainEvent.ToggleMentionsFeed -> update {
                 it.copy(
@@ -608,10 +641,12 @@ class MainViewModel(
             val conversations = state.whisperConversations.toMutableList()
             val idx = conversations.indexOfFirst { it.userId == fromUserId }
             if (idx >= 0) {
-                val conv = conversations[idx]
-                conversations[idx] = conv.copy(
-                    messages = conv.messages + msg,
-                    unreadCount = if (isActiveConvo) 0 else conv.unreadCount + 1
+                val conv = conversations.removeAt(idx)
+                conversations.add(
+                    0, conv.copy(
+                        messages = conv.messages + msg,
+                        unreadCount = if (isActiveConvo) 0 else conv.unreadCount + 1
+                    )
                 )
             } else {
                 conversations.add(
@@ -630,6 +665,7 @@ class MainViewModel(
         if (!isActiveConvo) {
             viewModelScope.launch { sendEffect(MainEffect.IncomingWhisper(fromDisplayName, text)) }
         }
+        whisperSync.onIncoming(fromUserId)
     }
 
     private fun markWhisperRead(userId: String) {
@@ -1577,7 +1613,7 @@ class MainViewModel(
                 }
                 if (message.userId == self.userId) return@collect
 
-                val settings = SettingsViewModel.loadInitialState()
+                val settings = settingsSnapshot.current()
                 val matched = checkMention(message, self.login, self.displayName, settings.highlightRules)
                 if (!matched) return@collect
 
@@ -1641,7 +1677,7 @@ class MainViewModel(
     private fun scanAllChannelsForMentions(channelLogins: List<String>) {
         val account = state.value.selectedAccount ?: return
         val activeChannel = state.value.activeChannelLogin?.lowercase()
-        val settings = SettingsViewModel.loadInitialState()
+        val settings = settingsSnapshot.current()
         val userId = account.userId
 
         channelLogins.forEach { login ->

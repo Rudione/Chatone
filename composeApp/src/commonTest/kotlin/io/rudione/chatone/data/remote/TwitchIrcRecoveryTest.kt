@@ -140,18 +140,27 @@ class TwitchIrcRecoveryTest {
         assertTrue("JOIN #example" in f.latest.sent)
     }
 
-    @Test fun pathChangeAndWakeReplaceStaleSocketEvenWhenItLooksConnected() = runTest {
+    @Test fun pathChangeProbesAliveSocketAndWakeReplacesSilentOne() = runTest {
         val f = Fixture(this)
         f.start(); f.welcome()
         val first = f.latest
         f.path.value = NetworkStatus(true, "ethernet")
-        runCurrent(); f.welcome()
-        assertTrue(first.cancelled)
-        val second = f.latest
+        runCurrent()
+        val probe = first.sent.last { it.startsWith("PING :") }.substringAfter("PING :")
+        first.incoming.send(":tmi.twitch.tv PONG tmi.twitch.tv :$probe")
+        runCurrent()
+        advanceTimeBy(5_001); runCurrent()
+        assertFalse(first.cancelled)
+        assertEquals(1, f.opens)
+        assertIs<TwitchIrcClient.ConnectionState.Connected>(f.client.connectionState.value)
         f.path.value = NetworkStatus(true, "ethernet", wakeVersion = 1)
-        runCurrent(); f.welcome()
-        assertTrue(second.cancelled)
-        assertEquals(3, f.opens)
+        runCurrent()
+        assertEquals(2, first.sent.count { it.startsWith("PING :") })
+        advanceTimeBy(5_001); runCurrent()
+        assertTrue(first.cancelled)
+        assertIs<TwitchIrcClient.ConnectionState.Reconnecting>(f.client.connectionState.value)
+        advanceTimeBy(1_001); runCurrent()
+        assertEquals(2, f.opens)
     }
 
     @Test fun clockJumpAfterSleepInvalidatesSocketWithoutWaitingForPongTimeout() = runTest {

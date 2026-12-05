@@ -48,7 +48,8 @@ internal data class ProfileCardData(
     val isModerator: Boolean,
     val isVip: Boolean,
     val isSubscriber: Boolean,
-    val isBanned: Boolean = false
+    val isBanned: Boolean = false,
+    val moderatable: Boolean = false
 )
 
 internal data class ProfileCardCallbacks(
@@ -184,7 +185,7 @@ internal fun UserProfileDesktopCard(
                 }
             }
 
-            if (canModerate && !data.isBroadcaster) {
+            if (data.moderatable) {
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                 )

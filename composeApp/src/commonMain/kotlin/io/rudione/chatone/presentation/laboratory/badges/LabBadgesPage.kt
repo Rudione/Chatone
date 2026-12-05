@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,13 +38,11 @@ import io.rudione.chatone.icons.lucide.Lucide
 import io.rudione.chatone.presentation.components.ChatoneChip
 import io.rudione.chatone.presentation.components.rememberScopedViewModelStoreOwner
 import io.rudione.chatone.presentation.components.workspace.EmptyState
-import io.rudione.chatone.presentation.components.workspace.HeaderGlow
 import io.rudione.chatone.presentation.components.workspace.SkeletonRows
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
-private val PageAccents = listOf(LabTeal, LabGold, LabMint, LabSky)
 private val ContentMaxWidth = 760.dp
 
 @Composable
@@ -55,7 +52,6 @@ internal fun LabBadgesPage(modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsState()
     val send: (LabBadgesEvent) -> Unit = viewModel::sendEvent
     Box(modifier.fillMaxSize()) {
-        HeaderGlow(pulseKey = state.all.size, accents = PageAccents, modifier = Modifier.fillMaxWidth().height(140.dp))
         Column(
             Modifier.fillMaxSize().widthIn(max = ContentMaxWidth).align(Alignment.TopCenter)
         ) {

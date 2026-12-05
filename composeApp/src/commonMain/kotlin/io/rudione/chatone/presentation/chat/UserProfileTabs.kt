@@ -114,7 +114,8 @@ internal fun UsercardTab(
     isNoteLoaded: Boolean,
     noteRepository: UserNoteRepository,
     clipboard: Clipboard,
-    showModActions: Boolean,
+    canModerateTarget: Boolean,
+    targetBanned: Boolean,
     isBroadcaster: Boolean,
     isModerator: Boolean,
     isVip: Boolean,
@@ -377,7 +378,7 @@ internal fun UsercardTab(
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
         Spacer(Modifier.height(5.dp))
 
-        if (showModActions && !isBroadcaster) {
+        if (canModerateTarget) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -444,39 +445,41 @@ internal fun UsercardTab(
                     onClick = { showBlockConfirm = true }
                 )
             }
-            if (showModActions && !isBroadcaster) {
+            if (canModerateTarget && !targetBanned) {
                 ModIconChip(
                     icon = Lucide.Gavel,
                     tint = rememberModerationTone().ban,
                     contentDescription = stringResource(Res.string.profile_ban),
                     onClick = { actAndClose(HapticFeedbackType.Confirm, onBan) }
                 )
+            }
+            if (canManageRoles && !isBroadcaster) {
+                ModIconChip(
+                    icon = if (isModerator) Lucide.ShieldCheck else Lucide.Shield,
+                    tint = ChatoneTheme.extraColors.connected.takeIf { isModerator },
+                    contentDescription = if (isModerator) "Unmod" else "Mod",
+                    onClick = {
+                        feel(HapticFeedbackType.Confirm)
+                        if (isModerator) onUnmod() else onMod()
+                    }
+                )
+                ModIconChip(
+                    icon = Lucide.Gem,
+                    tint = VipPink.takeIf { isVip },
+                    contentDescription = if (isVip) "Un-VIP" else "VIP",
+                    onClick = {
+                        feel(HapticFeedbackType.Confirm)
+                        if (isVip) onUnvip() else onVip()
+                    }
+                )
+            }
+            if (canModerateTarget) {
                 ModIconChip(
                     icon = Lucide.CircleCheck,
                     tint = ChatoneTheme.extraColors.modUnban,
                     contentDescription = stringResource(Res.string.profile_unban),
                     onClick = { actAndClose(HapticFeedbackType.Confirm, onUnban) }
                 )
-                if (canManageRoles) {
-                    ModIconChip(
-                        icon = if (isModerator) Lucide.ShieldCheck else Lucide.Shield,
-                        tint = ChatoneTheme.extraColors.connected.takeIf { isModerator },
-                        contentDescription = if (isModerator) "Unmod" else "Mod",
-                        onClick = {
-                            feel(HapticFeedbackType.Confirm)
-                            if (isModerator) onUnmod() else onMod()
-                        }
-                    )
-                    ModIconChip(
-                        icon = Lucide.Gem,
-                        tint = VipPink.takeIf { isVip },
-                        contentDescription = if (isVip) "Un-VIP" else "VIP",
-                        onClick = {
-                            feel(HapticFeedbackType.Confirm)
-                            if (isVip) onUnvip() else onVip()
-                        }
-                    )
-                }
             }
         }
     }

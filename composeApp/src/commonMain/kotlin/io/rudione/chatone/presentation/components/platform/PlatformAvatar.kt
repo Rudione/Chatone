@@ -2,6 +2,7 @@ package io.rudione.chatone.presentation.components.platform
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.offset
@@ -33,7 +34,8 @@ internal fun PlatformAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
     ringColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    dimmed: Boolean = false
+    dimmed: Boolean = false,
+    onClick: (() -> Unit)? = null
 ) {
     val brand = platform?.let { platformColor(it) }
     Box(modifier.size(size)) {
@@ -42,6 +44,7 @@ internal fun PlatformAvatar(
             Modifier
                 .size(size)
                 .clip(CircleShape)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .background((brand ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center
         ) {

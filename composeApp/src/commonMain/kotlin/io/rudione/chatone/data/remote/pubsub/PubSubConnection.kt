@@ -7,6 +7,7 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.readText
 import io.rudione.chatone.util.network.NetworkMonitor
+import io.rudione.chatone.util.network.SocketPulse
 import io.rudione.chatone.util.network.recoverSocket
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CoroutineScope
@@ -51,7 +52,7 @@ internal class PubSubConnection(
 
     private fun startLocked() {
         job = scope.launch {
-            networkMonitor.recoverSocket(onFailure = { Napier.w("PubSub connection interrupted: ${it::class.simpleName}", tag = TAG) }) {
+            networkMonitor.recoverSocket(onFailure = { Napier.w("PubSub connection interrupted: ${it::class.simpleName}", tag = TAG) }) { pulse ->
                 httpClient.webSocket(URL) {
                     val socket = this
                     try {
@@ -61,7 +62,8 @@ internal class PubSubConnection(
                             nonces.clear()
                             syncLocked(socket)
                         }
-                        readLoop(socket)
+                        pulse.pingWith { socket.send(Frame.Text(PubSubFrames.PING)) }
+                        readLoop(socket, pulse)
                     } finally {
                         withContext(NonCancellable) {
                             lock.withLock {
@@ -102,7 +104,7 @@ internal class PubSubConnection(
         }
     }
 
-    private suspend fun readLoop(socket: WebSocketSession) = coroutineScope {
+    private suspend fun readLoop(socket: WebSocketSession, pulse: SocketPulse) = coroutineScope {
         val lastPong = atomic(now())
         val watchdog = launch {
             while (isActive) {
@@ -115,6 +117,7 @@ internal class PubSubConnection(
             while (isActive) {
                 val frame = withTimeoutOrNull(PONG_TIMEOUT_MS) { socket.incoming.receiveCatching().getOrNull() }
                     ?: throw PubSubHeartbeatTimeout()
+                pulse.received()
                 if (frame !is Frame.Text) continue
                 when (val parsed = PubSubFrames.parse(frame.readText())) {
                     PubSubFrame.Pong -> lastPong.value = now()

@@ -235,7 +235,7 @@ object AutoUpdater {
     }
 
     private fun currentInstallPath(): String? =
-        System.getProperty("jpackage.app-path") ?: System.getProperty("java.home")
+        System.getProperty(APP_PATH_PROPERTY) ?: System.getProperty("java.home")
 
     private fun selectAssetForCurrentOs(assets: List<GitHubRelease.Asset>): GitHubRelease.Asset? {
         val os = System.getProperty("os.name").lowercase()
@@ -255,6 +255,7 @@ object AutoUpdater {
         }
     }
 
+    private const val APP_PATH_PROPERTY = "jpackage.app-path"
     private const val SETUP_SUFFIX = "-setup.exe"
     private const val WINDOWS_PORTABLE_SUFFIX = "-windows-portable.zip"
     private const val MACOS_PORTABLE_SUFFIX = "-macos-portable.zip"
@@ -329,39 +330,25 @@ object AutoUpdater {
     }
 
     private fun launchInstallerAndExit(file: File, writeBlock: Closeable?) {
-        val os = System.getProperty("os.name").lowercase()
-        val extension = file.extension.lowercase()
-
-        val command = when {
-            os.contains("win") && extension == "exe" -> listOf(
-                file.absolutePath,
-                "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS",
-                "/RESTARTAPPLICATIONS"
-            )
-
-            os.contains("win") && extension == "msi" -> listOf(
-                windowsSystem32Path("msiexec.exe"), "/i", file.absolutePath, "/qn", "/norestart"
-            )
-
-            os.contains("win") -> listOf(
-                windowsSystem32Path("rundll32.exe"),
-                "url.dll,FileProtocolHandler",
-                file.absolutePath
-            )
-
-            os.contains("mac") -> listOf("open", file.absolutePath)
-            else -> listOf("xdg-open", file.absolutePath)
-        }
+        val command = UpdateLaunchPlan.command(
+            installer = file,
+            osName = System.getProperty("os.name"),
+            appPath = System.getProperty(APP_PATH_PROPERTY),
+            pid = ProcessHandle.current().pid()
+        )
 
         Napier.i("Launching installer: ${command.first()}", tag = "AutoUpdater")
-        runCatching { ProcessBuilder(command).start() }
+        runCatching {
+            ProcessBuilder(command)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start()
+        }
             .onFailure { e ->
                 Napier.e("Installer launch failed: ${e.message}", e, tag = "AutoUpdater")
                 runCatching { Desktop.getDesktop().open(file) }
             }
         runCatching { writeBlock?.close() }
-
-        Runtime.getRuntime().addShutdownHook(Thread { runCatching { file.parentFile?.deleteOnExit() } })
         exitProcess(0)
     }
 }

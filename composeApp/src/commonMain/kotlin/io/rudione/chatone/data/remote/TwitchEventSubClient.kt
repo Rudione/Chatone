@@ -75,7 +75,7 @@ class TwitchEventSubClient(
             networkMonitor.recoverSocket(onFailure = {
                 nextUrl = DEFAULT_URL
                 Napier.w("EventSub connection interrupted: ${it::class.simpleName}", tag = TAG)
-            }) {
+            }) { pulse ->
                 try {
                     val connectUrl = nextUrl
                     nextUrl = DEFAULT_URL
@@ -86,13 +86,16 @@ class TwitchEventSubClient(
                         while (isActive) {
                             val frame = withTimeoutOrNull(silenceLimitMs) { incoming.receiveCatching().getOrNull() }
                                 ?: throw EventSubHeartbeatTimeout()
+                            pulse.received()
                             if (frame is Frame.Text) {
                                 val raw = frame.readText()
                                 val sessionData = runCatching {
                                     json.parseToJsonElement(raw).jsonObject["payload"]?.jsonObject?.get("session")?.jsonObject
                                 }.getOrNull()
                                 sessionData?.get("keepalive_timeout_seconds")?.jsonPrimitive?.content?.toLongOrNull()?.let {
-                                    silenceLimitMs = (it.coerceIn(10, 600) + 10) * 1_000
+                                    val keepaliveMs = it.coerceIn(10, 600) * 1_000
+                                    silenceLimitMs = keepaliveMs + 10_000
+                                    pulse.expectFramesEvery(keepaliveMs)
                                 }
                                 val reconnectUrl = handleMessage(raw)
                                 if (reconnectUrl != null) {

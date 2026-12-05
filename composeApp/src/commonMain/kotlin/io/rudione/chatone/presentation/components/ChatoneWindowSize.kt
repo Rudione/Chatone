@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import kotlin.math.abs
 import androidx.compose.runtime.Composable
 
 enum class ChatoneWindowSize { Compact, Expanded, Large }
@@ -21,10 +23,19 @@ object ChatoneBreakpoints {
     val dockWidth: Dp = 380.dp
     val dockWidthWide: Dp = 440.dp
 
+    val hysteresis: Dp = 24.dp
+
     fun of(width: Dp): ChatoneWindowSize = when {
         width >= large -> ChatoneWindowSize.Large
         width >= expanded -> ChatoneWindowSize.Expanded
         else -> ChatoneWindowSize.Compact
+    }
+
+    fun of(width: Dp, previous: ChatoneWindowSize?, previousWidth: Dp): ChatoneWindowSize {
+        val raw = of(width)
+        val gradual = previousWidth.isSpecified && abs(width.value - previousWidth.value) <= hysteresis.value
+        if (previous == null || !gradual || raw >= previous) return raw
+        return minOf(of(width + hysteresis), previous)
     }
 }
 

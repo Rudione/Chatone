@@ -67,6 +67,7 @@ internal fun DesktopUserProfilePopup(
     isSubscriber: Boolean,
     sessionMessages: List<DisplayMessage.PrivMsg>,
     canModerate: Boolean,
+    canModerateTarget: Boolean,
     canManageRoles: Boolean,
     isBlocked: Boolean,
     isBanned: Boolean,
@@ -165,14 +166,14 @@ internal fun DesktopUserProfilePopup(
                 if (!event.isAltPressed) return@onPreviewKeyEvent false
                 if (!canModerate || isBroadcaster) return@onPreviewKeyEvent false
                 when (event.key) {
-                    Key.B -> {
+                    Key.B -> if (canModerateTarget) {
                         if (event.isShiftPressed) {
                             updatePinned(true)
                             banReasonPrompt = true
                         } else { onBan(); onDismiss() }
                         true
-                    }
-                    Key.U -> { onUnban(); onDismiss(); true }
+                    } else false
+                    Key.U -> if (canModerateTarget) { onUnban(); onDismiss(); true } else false
                     Key.W -> { onWhisper(); onDismiss(); true }
                     Key.K -> { if (isBlocked) onUnblock() else onBlock(); onDismiss(); true }
                     Key.M -> if (canManageRoles) {
@@ -198,7 +199,8 @@ internal fun DesktopUserProfilePopup(
                     isModerator = isModerator,
                     isVip = isVip,
                     isSubscriber = isSubscriber,
-                    isBanned = isBanned
+                    isBanned = isBanned,
+                    moderatable = canModerateTarget
                 ),
                 profileState = profileState,
                 sessionMessages = sessionMessages,

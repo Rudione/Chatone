@@ -58,6 +58,14 @@ import io.rudione.chatone.domain.media.MediaModeration
 import io.rudione.chatone.domain.media.ClipStudio
 import io.rudione.chatone.domain.media.MediaCatalog
 import io.rudione.chatone.data.remote.TwitchMediaClient
+import io.rudione.chatone.data.download.HlsSourceVariants
+import io.rudione.chatone.data.download.MediaDownloadRepository
+import io.rudione.chatone.data.download.VodVariantSource
+import io.rudione.chatone.data.repository.MediaResumeRepository
+import io.rudione.chatone.domain.download.MediaDownloads
+import io.rudione.chatone.domain.media.MediaResume
+import io.rudione.chatone.domain.media.MediaSourceVariants
+import io.rudione.chatone.presentation.laboratory.downloads.LabDownloadsViewModel
 import io.rudione.chatone.presentation.profile.PageNavigator
 import io.rudione.chatone.util.platform.currentFormFactor
 import io.rudione.chatone.presentation.profile.editor.ProfileEditorViewModel
@@ -70,6 +78,7 @@ import io.rudione.chatone.data.repository.ProfileVanityRepository
 import io.rudione.chatone.presentation.profile.ChannelProfileViewModel
 import io.rudione.chatone.data.remote.TwitchWatchClient
 import io.rudione.chatone.data.remote.ViewerGqlTransport
+import io.rudione.chatone.data.remote.WhisperThreadsApi
 import io.rudione.chatone.data.repository.MinuteWatchedReporter
 import io.rudione.chatone.data.repository.WatchStreakRepository
 import io.rudione.chatone.domain.points.WatchActivitySink
@@ -77,6 +86,8 @@ import io.rudione.chatone.domain.points.WatchStreakSource
 import io.rudione.chatone.data.repository.ViewerSessionProvider
 import io.rudione.chatone.data.remote.TwitchFollowsClient
 import io.rudione.chatone.domain.follow.FollowedChannelsSource
+import io.rudione.chatone.domain.follow.FollowedChannelsSources
+import io.rudione.chatone.domain.model.PlatformId
 import io.rudione.chatone.data.repository.FollowedChannelsRepository
 import io.rudione.chatone.util.concurrent.IoDispatcher
 import com.russhwolf.settings.Settings
@@ -100,6 +111,9 @@ import io.rudione.chatone.data.remote.IvrApiClient
 import io.rudione.chatone.data.remote.OllamaClient
 import io.rudione.chatone.data.remote.TwitchChatterFameClient
 import io.rudione.chatone.data.remote.RecentMessagesClient
+import io.rudione.chatone.data.chat.core.ChatCore
+import io.rudione.chatone.data.chat.core.ChatFeed
+import io.rudione.chatone.data.chat.core.HistoryGapFiller
 import io.rudione.chatone.data.remote.RolesTvClient
 import io.rudione.chatone.data.remote.TranslationClient
 import io.rudione.chatone.data.remote.TwitchApiClient
@@ -288,11 +302,16 @@ val networkModule = module {
     single { NetworkMonitor(get(IoScopeQualifier)) }
     single { ForbiddenWordsRepository(scope = get()) { Res.readBytes(ForbiddenWordsRepository.DICTIONARY_FILE) } }
 
+    single { HistoryGapFiller(history = get()) }
+    single { ChatCore(scope = get(IoScopeQualifier), filler = get<HistoryGapFiller>()) }
+    single<ChatFeed> { get<ChatCore>() }
+
     single {
         TwitchIrcClient(
             httpClient = get(),
             scope = get(IoScopeQualifier),
-            networkMonitor = get()
+            networkMonitor = get(),
+            inbound = get<ChatCore>()
         )
     }
 
@@ -416,15 +435,23 @@ val networkModule = module {
         )
     }
     single { ViewerGqlTransport(httpClient = get()) }
+    single { WhisperThreadsApi(gql = get()) }
     single { ViewerSessionProvider(accountManager = get(), authRepository = get(), moderationAuth = get()) }
     single {
         TwitchFollowsClient(httpClient = get(), transport = get(), helixClientId = AppConfig.TWITCH_CLIENT_ID)
     }
     single<FollowedChannelsSource> { FollowedChannelsRepository(client = get(), sessions = get()) }
+    single { FollowedChannelsSources(mapOf(PlatformId.Twitch to get<FollowedChannelsSource>())) }
     single<ChannelProfileSource> { TwitchChannelProfileClient(transport = get()) }
     single { PageNavigator(isSupported = currentFormFactor().isHandheld) }
     single { ProfileEditorLauncher() }
     single { TwitchMediaClient(transport = get()) } bind MediaCatalog::class
+    single { VodVariantSource(httpClient = get()) }
+    single<MediaSourceVariants> { HlsSourceVariants(variants = get()) }
+    single<MediaResume> { MediaResumeRepository(settings = get()) }
+    single<MediaDownloads> {
+        MediaDownloadRepository(httpClient = get(), variants = get(), catalog = get(), platform = get(), scope = get(IoScopeQualifier))
+    }
     single<ReplayChatRenderer> {
         ReplayChatRepository(emoteRepository = get(), badgeRepository = get(), cosmetics = get(), sessions = get())
     }
@@ -771,6 +798,7 @@ val viewModelModule = module {
             emoteRepository = get(),
             badgeRepository = get(),
             recentMessagesClient = get(),
+            chatFeed = get(),
             sendMessageUseCase = get(),
             joinChannelUseCase = get(),
             apiClient = get(),
@@ -811,17 +839,19 @@ val viewModelModule = module {
     viewModel { params -> ProfileEditorViewModel(channelLogin = params.getOrNull(), gateway = get()) }
     viewModel { params ->
         MediaViewerViewModel(
-            kind = params.get(),
-            id = params.get(),
-            startSeconds = params.get(),
+            target = params.get(),
             catalog = get(),
             studio = get(),
             moderation = get(),
+            variants = get(),
+            downloads = get(),
+            resume = get(),
+            playerPreferences = get(),
             replayChat = get(),
-            factory = get(),
-            playerPreferences = get()
+            factory = get()
         )
     }
+    viewModel { LabDownloadsViewModel(downloads = get()) }
     viewModel { DeviceLoginViewModel(controller = get()) }
     viewModel { LabBadgesViewModel(gateway = get()) }
     viewModel { (channelId: String, channelLogin: String) ->

@@ -36,8 +36,6 @@ import chatone.composeapp.generated.resources.main_no_channels_to_add
 import chatone.composeapp.generated.resources.open_channel_special_header
 import chatone.composeapp.generated.resources.panel_mentions_title
 import chatone.composeapp.generated.resources.settings_title
-import chatone.composeapp.generated.resources.sidebar_add_channel_button
-import chatone.composeapp.generated.resources.sidebar_add_folder_button
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import chatone.composeapp.generated.resources.Res
@@ -78,7 +76,8 @@ import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import io.rudione.chatone.presentation.components.RailAction
 import io.rudione.chatone.presentation.components.ChatoneIconRail
-import io.rudione.chatone.presentation.components.TonalButton
+import io.rudione.chatone.presentation.main.components.sidebar.add.SidebarAddMenu
+import io.rudione.chatone.presentation.main.components.sidebar.add.SidebarAddMenuDefaults
 import io.rudione.chatone.presentation.theme.ChatoneColors
 import io.rudione.chatone.presentation.theme.ChatoneTheme
 import io.rudione.chatone.presentation.theme.LocalWallpaperController
@@ -422,10 +421,11 @@ internal fun ChannelSidebar(
             BrowseEntryItem(onClick = onOpenBrowse, compact = compactBrowse)
         }
 
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(
             state = listState,
             modifier = Modifier
-                .weight(1f)
+                .fillMaxSize()
                 .sidebarDragTracking(dragState, listState) { dropped, point ->
                     applySidebarDrop(
                         target = dropIndex.resolve(point),
@@ -569,34 +569,16 @@ internal fun ChannelSidebar(
             }
 
             item(key = "bottom_spacer", contentType = "spacer") {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(SidebarAddMenuDefaults.reservedHeight))
             }
+        }
+        SidebarAddMenu(
+            onAddChannel = { onEvent(MainEvent.ShowAddChannelDialog) },
+            onAddFolder = { onEvent(MainEvent.ShowCreateFolderDialog()) }
+        )
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-
-            TonalButton(
-                text = stringResource(Res.string.sidebar_add_channel_button),
-                onClick = { onEvent(MainEvent.ShowAddChannelDialog) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-
-            TonalButton(
-                text = stringResource(Res.string.sidebar_add_folder_button),
-                onClick = { onEvent(MainEvent.ShowCreateFolderDialog()) },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.weight(1f)
-            )
-        }
 
         ChatoneIconRail(
             actions = listOfNotNull(

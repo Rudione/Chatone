@@ -159,6 +159,8 @@ object WindowsTitleBar {
     private const val WS_MAXIMIZE = 0x01000000
     private const val WS_EX_APPWINDOW = 0x00040000
 
+    private const val WM_STYLECHANGING = 0x007C
+    private const val STYLE_NEW_OFFSET = 4L
     private const val WM_NCCALCSIZE = 0x0083
     private const val WM_NCHITTEST = 0x0084
     private const val WM_NCDESTROY = 0x0082
@@ -219,6 +221,21 @@ object WindowsTitleBar {
         }
         pendingLayouts.remove(window)
         captionLayouts[hwnd] = layout
+        forwardChildHits(hwnd)
+    }
+
+    private fun forwardChildHits(hwndValue: Long) {
+        val proc = subclassed[hwndValue] ?: return
+        val hwnd = WinDef.HWND(Pointer(hwndValue))
+        WindowsChildHitTest.forwardChildren(hwndValue, { proc.hitTest(hwnd, it) }, proc::clearMaxHover)
+    }
+
+    fun clearCaptionLayout(window: Window) {
+        pendingLayouts.remove(window)
+        val hwnd = getHwnd(window) ?: return
+        captionLayouts.computeIfPresent(hwnd) { _, _ ->
+            CaptionLayout(captionHeightPx = 0, maximizeButtonPx = null, interactivePx = emptyList())
+        }
     }
 
     fun setCaptionCallbacks(
@@ -246,6 +263,7 @@ object WindowsTitleBar {
 
     private class BorderlessWindowProc(
         private val hwndValue: Long,
+        private val requiredStyle: Int,
         @Volatile var originalProc: Pointer?
     ) : WinUser.WindowProc {
 
@@ -258,7 +276,7 @@ object WindowsTitleBar {
                     User32.INSTANCE.GetSystemMetrics(SM_CYSIZEFRAME) + pad
         }
 
-        private fun hitTest(hwnd: WinDef.HWND, lParam: WinDef.LPARAM): Int {
+        fun hitTest(hwnd: WinDef.HWND, lParam: WinDef.LPARAM): Int {
             val screenX = (lParam.toLong() and 0xFFFF).toShort().toInt()
             val screenY = ((lParam.toLong() shr 16) and 0xFFFF).toShort().toInt()
 
@@ -295,6 +313,7 @@ object WindowsTitleBar {
             val cy = y - offY
 
             if (layout.draggablePx.isNotEmpty()) {
+                if (layout.maximizeButtonPx?.contains(cx, cy) == true) return HTMAXBUTTON
                 if (layout.interactivePx.any { it.contains(cx, cy) }) return HTCLIENT
                 if (layout.draggablePx.any { it.contains(cx, cy) }) return HTCAPTION
                 return HTCLIENT
@@ -312,6 +331,8 @@ object WindowsTitleBar {
             if (hoverStates.put(hwndValue, hovered) == hovered) return
             maxButtonHoverListeners[hwndValue]?.invoke(hovered)
         }
+
+        fun clearMaxHover() = notifyMaxHover(false)
 
         override fun callback(
             hwnd: WinDef.HWND,
@@ -338,6 +359,14 @@ object WindowsTitleBar {
                     } else {
                         User32.INSTANCE.CallWindowProc(original, hwnd, uMsg, wParam, lParam)
                     }
+                }
+
+                WM_STYLECHANGING -> {
+                    if (wParam.toLong().toInt() == GWL_STYLE && lParam.toLong() != 0L) {
+                        val styles = Pointer(lParam.toLong())
+                        styles.setInt(STYLE_NEW_OFFSET, styles.getInt(STYLE_NEW_OFFSET) or requiredStyle)
+                    }
+                    User32.INSTANCE.CallWindowProc(original, hwnd, uMsg, wParam, lParam)
                 }
 
                 WM_NCHITTEST -> {
@@ -469,19 +498,20 @@ object WindowsTitleBar {
     private fun applySubclass(window: Window, hwndValue: Long, appWindowStyles: Boolean) {
         if (!isWindows()) return
         flushPending(window, hwndValue)
-        if (subclassed.containsKey(hwndValue)) return
+        if (subclassed.containsKey(hwndValue)) {
+            forwardChildHits(hwndValue)
+            return
+        }
         runCatching {
             val user32 = User32.INSTANCE
             val hwnd = WinDef.HWND(Pointer(hwndValue))
 
-            val curStyle = user32.GetWindowLong(hwnd, GWL_STYLE)
-            val newStyle = if (appWindowStyles) {
-                curStyle or WS_CAPTION or WS_THICKFRAME or WS_SYSMENU or
-                        WS_MAXIMIZEBOX or WS_MINIMIZEBOX
+            val requiredStyle = if (appWindowStyles) {
+                WS_CAPTION or WS_THICKFRAME or WS_SYSMENU or WS_MAXIMIZEBOX or WS_MINIMIZEBOX
             } else {
-                curStyle or WS_THICKFRAME or WS_SYSMENU
+                WS_THICKFRAME or WS_SYSMENU
             }
-            user32.SetWindowLong(hwnd, GWL_STYLE, newStyle)
+            user32.SetWindowLong(hwnd, GWL_STYLE, user32.GetWindowLong(hwnd, GWL_STYLE) or requiredStyle)
 
             if (appWindowStyles) {
                 val curEx = user32.GetWindowLong(hwnd, GWL_EXSTYLE)
@@ -489,9 +519,10 @@ object WindowsTitleBar {
             }
 
             val originalProc = Pointer(user32.GetWindowLongPtr(hwnd, GWL_WNDPROC).toLong())
-            val proc = BorderlessWindowProc(hwndValue, originalProc)
+            val proc = BorderlessWindowProc(hwndValue, requiredStyle, originalProc)
             subclassed[hwndValue] = proc
             user32.SetWindowLongPtr(hwnd, GWL_WNDPROC, CallbackReference.getFunctionPointer(proc))
+            forwardChildHits(hwndValue)
 
             user32.SetWindowPos(
                 hwnd, null, 0, 0, 0, 0,

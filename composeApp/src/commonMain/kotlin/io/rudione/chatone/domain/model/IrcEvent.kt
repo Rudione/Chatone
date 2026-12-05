@@ -7,8 +7,6 @@ import io.rudione.chatone.domain.points.RewardRedemption
 import io.rudione.chatone.domain.raid.RaidUpdate
 
 sealed class IrcEvent {
-    data class PrivMsg(val message: ChatMessage) : IrcEvent()
-
     data class Notice(
         val channel: String,
         val message: String,

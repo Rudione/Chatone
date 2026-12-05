@@ -9,8 +9,10 @@ import io.rudione.chatone.presentation.stream.lowlatency.LowLatencyPlayerProvide
 import io.rudione.chatone.presentation.stream.lowlatency.StreamPlaylistGateway
 import org.koin.core.module.Module
 import org.koin.dsl.module
+import io.rudione.chatone.data.download.DownloadPlatform
 
 actual val platformStreamModule: Module = module {
+    single { DownloadPlatform.Unsupported }
     single { IosPlaybackAudioSession() }
     single { StreamPlaylistGateway() }
     single<StreamPlaybackEngineFactory> {

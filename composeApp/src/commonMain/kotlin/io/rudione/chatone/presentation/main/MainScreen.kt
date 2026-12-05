@@ -5,7 +5,6 @@ import io.rudione.chatone.presentation.components.LocalSidebarExpanded
 import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
 import io.rudione.chatone.presentation.text.resolve
 import chatone.composeapp.generated.resources.Res
-import chatone.composeapp.generated.resources.main_expand_mini_rail
 import org.jetbrains.compose.resources.stringResource
 import io.rudione.chatone.presentation.profile.editor.ProfileEditorHost
 import io.rudione.chatone.presentation.profile.PageOverlay
@@ -14,7 +13,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,13 +21,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.rudione.chatone.presentation.chat.ChatScreen
+import io.rudione.chatone.presentation.chat.LocalChatSurfaceStyle
 import io.rudione.chatone.presentation.chat.ChatScreenCallbacks
 import io.rudione.chatone.presentation.chat.ChatScreenOptions
 import io.rudione.chatone.presentation.chat.ChatSessionIdentity
 import io.rudione.chatone.presentation.components.layoutWidth
+import io.rudione.chatone.presentation.components.layout.BreakpointBox
 import io.rudione.chatone.presentation.components.DockHost
 import io.rudione.chatone.presentation.components.DockPanel
 import io.rudione.chatone.presentation.components.LocalDockHost
@@ -52,7 +53,6 @@ import io.rudione.chatone.presentation.components.ChatoneTileDefaults
 import io.rudione.chatone.presentation.components.GlowSurface
 import io.rudione.chatone.presentation.components.TileTone
 import io.rudione.chatone.presentation.components.chatoneTile
-import io.rudione.chatone.presentation.components.LiquidGlassSurface
 import io.rudione.chatone.presentation.chat.pauseHotkeyMatches
 import io.rudione.chatone.presentation.settings.SettingsEvent
 import io.rudione.chatone.presentation.settings.SettingsNavigator
@@ -81,7 +81,7 @@ import io.rudione.chatone.presentation.main.components.MentionToastData
 import io.rudione.chatone.presentation.main.components.EmptyState
 import io.rudione.chatone.presentation.main.components.CreateFolderDialog
 import io.rudione.chatone.presentation.main.components.EditFolderDialog
-import io.rudione.chatone.presentation.main.components.sidebar.MiniRail
+import io.rudione.chatone.presentation.main.components.sidebar.minirail.MiniRail
 import io.rudione.chatone.presentation.main.components.sidebar.CompactSidebar
 import io.rudione.chatone.presentation.main.components.sidebar.ChannelSidebar
 import io.rudione.chatone.presentation.main.components.sidebar.ChannelTabBar
@@ -111,7 +111,6 @@ import io.rudione.chatone.util.platform.rememberInputCapabilities
 import androidx.compose.ui.platform.LocalWindowInfo
 import io.rudione.chatone.data.repository.AiAssistantController
 import io.rudione.chatone.presentation.components.DockState
-import io.rudione.chatone.icons.lucide.ChevronRight
 import io.rudione.chatone.icons.lucide.Lucide
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -154,7 +153,11 @@ private fun MainScreenContent(
         null
     }
     val streamHost = rememberStreamPlayerHost()
-    val windowContainer = LocalWindowInfo.current.containerSize
+    val windowInfo = LocalWindowInfo.current
+    val chatSurfaceStyle = LocalChatSurfaceStyle.current
+    val landscapeWindow by remember(windowInfo) {
+        derivedStateOf { windowInfo.containerSize.let { it.width > it.height } }
+    }
     val streamChannel = state.activeChannelLogin
         ?.takeUnless { state.mentionsChannelActive || isMonitorLogin(it) }
     val returnToBrowse: (() -> Unit)? = if (state.returnToBrowse && isHandheld) {
@@ -165,7 +168,7 @@ private fun MainScreenContent(
     val streamUi = rememberMobileStreamUi(
         host = streamHost,
         channelLogin = streamChannel,
-        landscapeWindow = windowContainer.width > windowContainer.height,
+        landscapeWindow = landscapeWindow,
         onNavigateBack = returnToBrowse,
         artworkForChannel = { login -> state.openChannels.firstOrNull { it.login.equals(login, true) }?.profileImageUrl }
     )
@@ -372,14 +375,14 @@ private fun MainScreenContent(
                 )
             }
 
-            BoxWithConstraints(
+            BreakpointBox<ChatoneWindowSize>(
+                bucketOf = ChatoneBreakpoints::of,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(scaffoldPadding)
                     .consumeWindowInsets(scaffoldPadding)
                     .background(MaterialTheme.colorScheme.background)
-            ) {
-                val availableWidth = maxWidth
+            ) { widthBucket, availableWidth ->
                 val dockHost = remember { DockHost() }
                 var dockWidth by remember { mutableStateOf(ChatoneBreakpoints.dockWidth) }
                 var tornSettings by remember { mutableStateOf(false) }
@@ -423,7 +426,7 @@ private fun MainScreenContent(
                     }
                 }
                 val windowSize = if ((isDesktopPlatform || isPhone) && settingsState.hideSidebar) ChatoneWindowSize.Compact
-                else ChatoneBreakpoints.of(availableWidth)
+                else widthBucket
                 val isLarge = windowSize == ChatoneWindowSize.Large
                 val isWideScreen = windowSize != ChatoneWindowSize.Compact
                 SideEffect(isWideScreen, isLarge) {
@@ -432,15 +435,13 @@ private fun MainScreenContent(
                 SideEffect { DockState.large = isLarge }
 
                 val sidebarRailMode = state.sidebarCollapsed
-                val paneChrome = ChatoneTileDefaults.outerPadding * 2 + ChatoneTileDefaults.gap
-                val maxSidebarWidth = (
-                        availableWidth - paneChrome - if (isLarge) ChatoneBreakpoints.minPane * 2
-                        else ChatoneBreakpoints.minChatPane
-                        ).coerceAtLeast(ChatoneBreakpoints.minPane)
                 val sidebarTarget = if (sidebarRailMode) ChatoneBreakpoints.railWidth
-                else state.sidebarWidthDp.dp.coerceIn(ChatoneBreakpoints.minPane, maxSidebarWidth)
+                else state.sidebarWidthDp.dp.coerceAtLeast(ChatoneBreakpoints.minPane)
                 val sidebarWidth = remember { SidebarWidthAnimation(sidebarTarget) }
                 LaunchedEffect(sidebarWidth, sidebarTarget) { sidebarWidth.settle(sidebarTarget) }
+                val shownSidebarWidth: () -> Dp = {
+                    sidebarWidth.current().coerceAtMost(sidebarWidthLimit(availableWidth.value, isLarge))
+                }
 
                 val chatIdentity by rememberUpdatedState(
                     ChatSessionIdentity(
@@ -590,7 +591,7 @@ private fun MainScreenContent(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .layoutWidth(sidebarWidth::current)
+                                    .layoutWidth(shownSidebarWidth)
                                     .then(
                                         if (sidebarRailMode) Modifier
                                         else Modifier.chatoneTile(TileTone.Base)
@@ -682,7 +683,11 @@ private fun MainScreenContent(
                             } else {
                                 ChatoneSplitHandle(
                                     onDelta = { d ->
-                                        val width = sidebarWidth.drag(d, ChatoneBreakpoints.minPane, maxSidebarWidth)
+                                        val width = sidebarWidth.drag(
+                                            d,
+                                            ChatoneBreakpoints.minPane,
+                                            sidebarWidthLimit(availableWidth.value, isLarge)
+                                        )
                                         scope.launch { sidebarWidth.snapTo(width) }
                                     },
                                     onDragEnd = {
@@ -806,7 +811,7 @@ private fun MainScreenContent(
                                 ChatoneSplitHandle(
                                     onDelta = { d ->
                                         val maxDock =
-                                            availableWidth - sidebarWidth.current() - ChatoneBreakpoints.minPane
+                                            availableWidth.value - shownSidebarWidth() - ChatoneBreakpoints.minPane
                                         dockWidth = (dockWidth - d)
                                             .coerceIn(
                                                 ChatoneBreakpoints.minPane,
@@ -1051,77 +1056,28 @@ private fun MainScreenContent(
                         if (miniRailAllowed) {
                             val railVisible =
                                 !settingsState.navigationHidden && !state.sidebarExpanded
+                            val chatHasMenu = activeChannel != null && !state.mentionsChannelActive &&
+                                    (isMonitorLogin(activeChannel) || (settingsState.showChatHeader && chatSurfaceStyle.showHeader))
                             AnimatedVisibility(
-                                visible = railVisible && !state.miniRailCollapsed,
+                                visible = railVisible,
                                 enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(200)),
                                 exit = slideOutVertically(tween(220)) { -it } + fadeOut(tween(160)),
-                                modifier = Modifier.align(Alignment.TopStart)
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(end = 6.dp, top = settingsState.chatTopBarHeight.dp + 3.dp)
                             ) {
                                 Box {
                                     MiniRail(
                                         state = state,
-                                        onEvent = { event: MainEvent -> viewModel.sendEvent(event) },
-                                        onCollapseRail = {
-                                            viewModel.sendEvent(
-                                                MainEvent.SetMiniRailCollapsed(
-                                                    true
-                                                )
-                                            )
-                                        }
+                                        showMenu = !chatHasMenu,
+                                        onEvent = { event: MainEvent -> viewModel.sendEvent(event) }
                                     )
-                                    if (wallpaper.isActive) {
+                                    if (wallpaper.isActive && !state.miniRailCollapsed) {
                                         WallpaperGlowEdge(
                                             dominantColor = wallpaper.dominantColor,
                                             fromRight = true,
                                             glowWidth = 80.dp,
-                                            modifier = Modifier.align(Alignment.TopStart)
-                                        )
-                                    }
-                                }
-                            }
-
-                            AnimatedVisibility(
-                                visible = railVisible && state.miniRailCollapsed,
-                                enter = fadeIn(tween(200)) + scaleIn(
-                                    tween(200),
-                                    initialScale = 0.7f
-                                ),
-                                exit = fadeOut(tween(150)) + scaleOut(
-                                    tween(150),
-                                    targetScale = 0.7f
-                                ),
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(start = 14.dp, top = 28.dp)
-                            ) {
-                                LiquidGlassSurface(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = {
-                                                viewModel.sendEvent(
-                                                    MainEvent.SetMiniRailCollapsed(
-                                                        false
-                                                    )
-                                                )
-                                            }
-                                        ),
-                                    shape = CircleShape,
-                                    contentPadding = PaddingValues(0.dp),
-                                    forceGlass = true,
-                                    shimmer = true
-                                ) {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Lucide.ChevronRight,
-                                            contentDescription = stringResource(Res.string.main_expand_mini_rail),
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.align(Alignment.TopEnd)
                                         )
                                     }
                                 }

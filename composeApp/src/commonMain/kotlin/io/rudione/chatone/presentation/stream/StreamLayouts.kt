@@ -180,7 +180,7 @@ private val SideHandleReachOverPlayer = 10.dp
 private val SideChatStyle = ChatSurfaceStyle(showWatchButton = false, scrollableHeader = true)
 
 @Composable
-private fun SideChatHandle(onDrag: (Float) -> Unit, onDragFinished: () -> Unit) {
+internal fun SideChatHandle(onDrag: (Float) -> Unit, onDragFinished: () -> Unit) {
     val drag by rememberUpdatedState(onDrag)
     val finish by rememberUpdatedState(onDragFinished)
     Box(
@@ -221,7 +221,7 @@ private fun SideChatHandle(onDrag: (Float) -> Unit, onDragFinished: () -> Unit) 
 }
 
 @Composable
-private fun SideChatPane(fraction: () -> Float, chat: @Composable (Modifier) -> Unit) {
+internal fun SideChatPane(fraction: () -> Float, chat: @Composable (Modifier) -> Unit) {
     val spill = remember { ChatSpill() }
     val reach = animateFloatAsState(
         targetValue = if (spill.active) 1f else 0f,

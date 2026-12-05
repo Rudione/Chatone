@@ -80,7 +80,7 @@ internal fun SettingsPaneHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(SettingsPaneHeaderHeight)
             .windowDragArea()
             .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.End,

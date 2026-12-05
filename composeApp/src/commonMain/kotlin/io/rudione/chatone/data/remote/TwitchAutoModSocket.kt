@@ -4,6 +4,7 @@ import io.github.aakira.napier.Napier
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.webSocket
 import io.rudione.chatone.util.network.NetworkMonitor
+import io.rudione.chatone.util.network.SocketPulse
 import io.rudione.chatone.util.network.recoverSocket
 import kotlinx.atomicfu.atomic
 import kotlin.time.Clock
@@ -88,11 +89,11 @@ class TwitchAutoModSocket(
             previous?.join()
             forgetSubscriptions()
             var url = DEFAULT_URL
-            networkMonitor.recoverSocket(onFailure = { Napier.w("AutoMod connection interrupted: ${it::class.simpleName}", tag = TAG) }) {
+            networkMonitor.recoverSocket(onFailure = { Napier.w("AutoMod connection interrupted: ${it::class.simpleName}", tag = TAG) }) { pulse ->
                 if (url == DEFAULT_URL) wanted.first { it.isNotEmpty() }
                 val connectingUrl = url
                 url = DEFAULT_URL
-                val next = runSession(connectingUrl, connectingUrl != DEFAULT_URL)
+                val next = runSession(connectingUrl, connectingUrl != DEFAULT_URL, pulse)
                 if (next != null) url = next else forgetSubscriptions()
             }
         }
@@ -103,7 +104,7 @@ class TwitchAutoModSocket(
         unbanSubscribed.clear()
     }
 
-    private suspend fun runSession(url: String, resumed: Boolean): String? {
+    private suspend fun runSession(url: String, resumed: Boolean, pulse: SocketPulse): String? {
         var reconnectUrl: String? = null
         try {
             httpClient.webSocket(url) {
@@ -121,6 +122,7 @@ class TwitchAutoModSocket(
                 var subscriber: Job? = null
                 var unbanSubscriber: Job? = null
                 for (frame in incoming) {
+                    pulse.received()
                     if (frame !is Frame.Text) continue
                     lastFrame.value = Clock.System.now().toEpochMilliseconds()
                     val root = runCatching { json.parseToJsonElement(frame.readText()).jsonObject }.getOrNull() ?: continue
@@ -131,6 +133,7 @@ class TwitchAutoModSocket(
                             val session = payload?.get("session") as? JsonObject
                             keepaliveSeconds.value = (session?.get("keepalive_timeout_seconds") as? JsonPrimitive)
                                 ?.contentOrNull?.toLongOrNull() ?: DEFAULT_KEEPALIVE_SECONDS
+                            pulse.expectFramesEvery(keepaliveSeconds.value * 1_000)
                             val sessionId = session?.text("id") ?: continue
                             if (!resumed) forgetSubscriptions()
                             subscriber?.cancel()

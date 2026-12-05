@@ -1,7 +1,7 @@
 import math
 import os
 import sys
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 import logo_geometry as geo
 
@@ -25,16 +25,19 @@ def sample(stops, t):
     return stops[-1][1]
 
 
-def corner_light(size, stops, reach):
-    cells = max(2, size // 4)
-    small = Image.new("RGB", (cells, cells))
+def corner_light(size, stops, reach, height=None):
+    height = height or size
+    span = max(size, height)
+    cols = max(2, size // 4)
+    rows = max(2, height // 4)
+    small = Image.new("RGB", (cols, rows))
     px = small.load()
-    for y in range(cells):
-        fy = y / (cells - 1)
-        for x in range(cells):
-            fx = x / (cells - 1)
+    for y in range(rows):
+        fy = y / (rows - 1) * height / span
+        for x in range(cols):
+            fx = x / (cols - 1) * size / span
             px[x, y] = sample(stops, math.hypot(fx, fy) / reach)
-    return small.resize((size, size), Image.BICUBIC)
+    return small.resize((size, height), Image.BICUBIC)
 
 
 def corner_rim(big, scale, plate_radius):
@@ -145,6 +148,34 @@ def icon(size):
     return build(size, detailed=size >= 64)
 
 
+BANNER_FONT = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "..", "..", "composeApp", "src", "commonMain", "composeResources", "font", "inter_bold.ttf",
+)
+BANNER_TITLE = "Chatone"
+BANNER_TITLE_COLOR = (242, 242, 246)
+
+
+def banner(width=320, height=180):
+    big_w, big_h = width * SS, height * SS
+    canvas = corner_light(big_w, geo.PLATE_LIGHT, geo.PLATE_LIGHT_REACH * 0.7, height=big_h).convert("RGBA")
+
+    mark_size = round(big_h * 0.48)
+    mark = paint_mark(Image.new("RGBA", (mark_size, mark_size), (0, 0, 0, 0)), mark_size, _frame(mark_size, 0.96))
+
+    font = ImageFont.truetype(BANNER_FONT, round(big_h * 0.2))
+    left, top, right, bottom = font.getbbox(BANNER_TITLE)
+    gap = round(big_h * 0.06)
+    group = mark_size + gap + (right - left)
+    x0 = (big_w - group) // 2
+    canvas.alpha_composite(mark, (x0, (big_h - mark_size) // 2))
+    ImageDraw.Draw(canvas).text(
+        (x0 + mark_size + gap - left, (big_h - (bottom - top)) // 2 - top),
+        BANNER_TITLE, font=font, fill=BANNER_TITLE_COLOR + (255,),
+    )
+    return canvas.convert("RGB").resize((width, height), Image.LANCZOS)
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     os.makedirs(out, exist_ok=True)
@@ -154,4 +185,6 @@ if __name__ == "__main__":
         build_mark(s).save(os.path.join(out, f"mark-{s}.png"))
     for s in (512, 1024):
         build(s, rounded=False).convert("RGB").save(os.path.join(out, f"store-{s}.png"))
+    banner().save(os.path.join(out, "tv-banner-320x180.png"), optimize=True)
+    banner(1280, 720).save(os.path.join(out, "tv-banner-1280x720.png"), optimize=True)
     print("rendered to", out)

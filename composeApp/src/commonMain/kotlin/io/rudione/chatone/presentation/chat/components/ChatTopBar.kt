@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -49,6 +48,7 @@ import io.rudione.chatone.presentation.chat.multichat.ChatTopBarAddPanelButton
 import io.rudione.chatone.presentation.chat.multichat.horizontalMouseWheelScrollModifier
 import io.rudione.chatone.presentation.chat.points.PointsClaim
 import io.rudione.chatone.presentation.chat.points.PointsGain
+import io.rudione.chatone.presentation.components.layout.BreakpointBox
 import io.rudione.chatone.presentation.components.AnimatedMenuIcon
 import io.rudione.chatone.presentation.components.ChatoneCountBadge
 import io.rudione.chatone.presentation.components.LocalSidebarExpanded
@@ -60,6 +60,7 @@ import io.rudione.chatone.presentation.theme.LocalWallpaperController
 import io.rudione.chatone.presentation.theme.panelBlur
 import io.rudione.chatone.presentation.theme.topBarBackgroundColor
 import org.jetbrains.compose.resources.stringResource
+import io.rudione.chatone.presentation.chat.components.tools.ChatToolDock
 
 @Composable
 internal fun ChatTopBar(
@@ -86,7 +87,8 @@ internal fun ChatTopBar(
     showMenuButton: Boolean = false,
     menuBadgeCount: Int = 0,
     barHeight: Dp = ChatTopBarSizing.defaultHeight.dp,
-    onOpenStreamDashboard: (() -> Unit)? = null
+    onOpenStreamDashboard: (() -> Unit)? = null,
+    dock: ChatToolDock = ChatToolDock.None
 ) {
     val topBarWallpaper = LocalWallpaperController.current.state
     val topBarBlur =
@@ -94,8 +96,8 @@ internal fun ChatTopBar(
     val topBarColor = topBarBackgroundColor(topBarWallpaper, MaterialTheme.colorScheme.surfaceContainer)
     val surfaceStyle = LocalChatSurfaceStyle.current
     val metrics = remember(barHeight) { TopBarMetrics.forHeight(barHeight) }
-    val actions = remember(onRefresh, onOpenPointsBits, onToggleModMode, onOpenModPanel, onExecuteMacro, onEditMacro, points.onWanted) {
-        TopBarActionCallbacks(onRefresh, onOpenPointsBits, onToggleModMode, onOpenModPanel, onExecuteMacro, onEditMacro, points.onWanted)
+    val actions = remember(onRefresh, onOpenPointsBits, onToggleModMode, onOpenModPanel, onExecuteMacro, onEditMacro) {
+        TopBarActionCallbacks(onRefresh, onOpenPointsBits, onToggleModMode, onOpenModPanel, onExecuteMacro, onEditMacro)
     }
     val channelMenu = remember(channelLogin, isMod, onOpenStreamDashboard) {
         busChannelMenu(channelLogin, canSeeViewers = isMod && ChannelRef.isTwitchKey(channelLogin), onOpenDashboard = onOpenStreamDashboard)
@@ -109,11 +111,14 @@ internal fun ChatTopBar(
         modPanelOpen = modPanelOpen,
         showRewardQueue = showRewardQueue,
         pinnedMacros = pinnedMacros,
-        points = points
+        points = points,
+        dock = dock
     )
 
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val narrowBar = maxWidth < NarrowBarWidth
+    BreakpointBox<Boolean>(
+        bucketOf = { width, _, _ -> width < NarrowBarWidth },
+        modifier = Modifier.fillMaxWidth()
+    ) { narrowBar, _ ->
         Box(
             modifier = Modifier
                 .matchParentSize()

@@ -2,8 +2,44 @@
   "schema": 1,
   "releases": [
     {
+      "version": "1.5.0",
+      "date": "2026-12-05",
+      "items": [
+        { "type": "new", "ru": "Kick: чат, плеер, вход, отправка сообщений, модерация и награды", "en": "Kick: chat, player, sign-in, sending messages, moderation and rewards" },
+        { "type": "new", "ru": "Аккаунты Twitch и Kick в одном списке, на каждой платформе свой активный", "en": "Twitch and Kick accounts in one list, with an active one per platform" },
+        { "type": "new", "ru": "Дропсы: прогресс, получение наград и все кампании аккаунта в одном окне", "en": "Drops: progress, claiming rewards and all your campaigns in one window" },
+        { "type": "new", "ru": "Заявки на разбан в отдельном окне: история зрителя, заметки и быстрые ответы", "en": "Unban requests get their own window with the viewer's history, notes and quick replies" },
+        { "type": "new", "ru": "Очередь наград за баллы для модераторов: фильтры, выполнить или вернуть сразу несколько", "en": "Channel points queue for mods: filters, complete or refund several at once" },
+        { "type": "new", "ru": "На ПК дашборд стрима: название, категория, теги, метки и маркер", "en": "Stream dashboard on desktop: title, category, tags, labels and markers" },
+        { "type": "new", "ru": "В чате видно, когда стример меняет название, категорию или теги", "en": "Chat shows when the streamer changes the title, category or tags" },
+        { "type": "new", "ru": "На Android записи и клипы скачиваются целиком или частью, видео или только звук", "en": "On Android, download VODs and clips, whole or in part, as video or audio only" },
+        { "type": "new", "ru": "Режим стримера включается сам, когда открыт OBS или начался эфир", "en": "Streamer mode turns on by itself when OBS is open or you go live" },
+        { "type": "new", "ru": "Личные сообщения можно показывать прямо в открытом чате", "en": "Whispers can show up right in the open chat" },
+        { "type": "new", "ru": "Лаборатория: бейджи Twitch, которые можно получить сейчас", "en": "Laboratory: Twitch badges you can still get right now" },
+        { "type": "new", "ru": "Свой шрифт из файла и начертание текста в чате", "en": "Use your own font file and pick a text style for chat" },
+        { "type": "new", "ru": "Поле ввода подсвечивается при упоминании, рейде или подарке", "en": "The message box glows on a mention, raid or gift" },
+        { "type": "improved", "ru": "Режим стримера в своём разделе настроек, что прятать, выбирается по пунктам", "en": "Streamer mode has its own settings section where you pick what to hide" },
+        { "type": "improved", "ru": "На ПК настройки, шапка чата и поле ввода стали компактнее", "en": "On desktop, settings, the chat header and the input take less space" },
+        { "type": "improved", "ru": "Мультичат: несколько каналов открываются сразу из одного окна", "en": "Multichat: open several channels at once from one dialog" },
+        { "type": "improved", "ru": "Баннер рейда: один таймер, без старых рейдов, кнопки только у стримера и редактора", "en": "Raid banner: one timer, no stale raids, buttons only for the streamer and editors" },
+        { "type": "improved", "ru": "Записи и клипы: ×2 удержанием, перемотка на 10 секунд, просмотр с того же места", "en": "VODs and clips: hold for 2×, skip 10 seconds, pick up where you left off" },
+        { "type": "improved", "ru": "Кнопки модерации в мини-профиле как на Twitch, бан снимается той же кнопкой", "en": "Mod buttons in the mini profile look like Twitch's, and the same button lifts a ban" },
+        { "type": "improved", "ru": "Профиль канала: шапка сворачивается, календарь эфиров по месяцам", "en": "Channel profile: the header collapses, and the stream calendar goes by month" },
+        { "type": "improved", "ru": "На Android звук стрима выключается прямо из уведомления", "en": "On Android, mute the stream right from the notification" },
+        { "type": "improved", "ru": "На ПК после обновления приложение открывается само", "en": "On desktop the app reopens by itself after an update" },
+        { "type": "improved", "ru": "На Windows окно прилипает к краям экрана, как обычные окна", "en": "On Windows the window snaps to screen edges like any other" },
+        { "type": "fixed", "ru": "Чат больше не теряет сообщения после смены сети или выхода из сна", "en": "Chat no longer loses messages after a network change or waking from sleep" },
+        { "type": "fixed", "ru": "Режим стримера больше не прячет макросы и кнопки модерации", "en": "Streamer mode no longer hides macros and mod buttons" },
+        { "type": "fixed", "ru": "В мультичате награды, опросы и прогнозы снова приходят во все панели", "en": "In multichat, rewards, polls and predictions reach every panel again" },
+        { "type": "fixed", "ru": "Награды без текста остаются в чате после перезапуска", "en": "Rewards without text stay in chat after a restart" },
+        { "type": "fixed", "ru": "Свои сабовые смайлики больше не превращаются в текст после отправки", "en": "Your sub emotes no longer turn into plain text after you send them" },
+        { "type": "fixed", "ru": "На ПК окно не тормозит при изменении размера, а превью ссылок не копятся", "en": "On desktop the window no longer lags while resizing, and link previews don't pile up" },
+        { "type": "fixed", "ru": "Вкладки профиля канала больше не пропускают нажатия", "en": "Channel profile tabs no longer miss taps" }
+      ]
+    },
+    {
       "version": "1.4.1",
-      "upcoming": true,
+      "date": "2026-11-17",
       "items": [
         { "type": "new", "ru": "Новый плеер на iPhone: задержка теперь как на твиче", "en": "New player on iPhone: streams latency like on twitch" },
         { "type": "new", "ru": "iPhone: прогнозы и опросы на экране блокировки, стрим в «Сейчас играет» и AirPlay", "en": "iPhone: predictions and polls on the Lock Screen, Now Playing controls and AirPlay" },
@@ -37,7 +73,7 @@
     },
     {
       "version": "1.4.0",
-      "upcoming": true,
+      "date": "2026-11-07",
       "items": [
         { "type": "new", "ru": "Приложение для Android TV и Google TV: вход по QR-коду, плеер с чатом, управление пультом", "en": "Android TV and Google TV app: QR sign-in, player with chat, remote-friendly controls" },
         { "type": "new", "ru": "iPhone и iPad: плеер стримов с низкой задержкой, клипы и записи, картинка в картинке и звук в фоне", "en": "iPhone and iPad: low-latency stream player, clips and VODs, picture-in-picture and background audio" },

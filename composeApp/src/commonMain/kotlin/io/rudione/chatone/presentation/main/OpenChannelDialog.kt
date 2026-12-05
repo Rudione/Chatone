@@ -215,7 +215,16 @@ fun OpenChannelDialog(
                                 }
 
                                 opt.tab == OpenChannelTab.FOLLOWING -> {
-                                    { FollowedChannelsPicker(followed) }
+                                    {
+                                        FollowedChannelsPicker(
+                                            state = followed,
+                                            platforms = platforms,
+                                            onOpenByName = { platform ->
+                                                onPlatformSelected(platform)
+                                                selected = OpenChannelTab.CHANNEL
+                                            }
+                                        )
+                                    }
                                 }
 
                                 else -> null

@@ -3,13 +3,16 @@ package io.rudione.chatone.data.remote
 import io.github.aakira.napier.Napier
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.webSocketSession
+import io.rudione.chatone.data.chat.core.IrcInbound
 import io.rudione.chatone.domain.model.ChatMessage
 import io.rudione.chatone.domain.model.IrcEvent
 import io.rudione.chatone.util.chat.IrcMessage
 import io.rudione.chatone.util.chat.IrcMessageParser
 import io.rudione.chatone.util.log.HotPathLog
 import io.rudione.chatone.util.network.NetworkMonitor
+import io.rudione.chatone.util.network.NetworkSignal
 import io.rudione.chatone.util.network.isNetworkFailure
+import io.rudione.chatone.util.network.signals
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
@@ -24,7 +27,6 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -52,10 +54,21 @@ class TwitchIrcClient internal constructor(
     private val openSocket: suspend () -> IrcSocket,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val jitter: () -> Long = { Random.nextLong(0, 500) },
-    private val joinRateLimiter: IrcJoinRateLimiter = IrcJoinRateLimiter(now)
+    private val joinRateLimiter: IrcJoinRateLimiter = IrcJoinRateLimiter(now),
+    private val inbound: IrcInbound = IrcInbound.None
 ) {
-    constructor(httpClient: HttpClient, scope: CoroutineScope, networkMonitor: NetworkMonitor = NetworkMonitor(scope)) :
-        this(scope, networkMonitor, { KtorIrcSocket(httpClient.webSocketSession("wss://irc-ws.chat.twitch.tv:443")) }, joinRateLimiter = sharedJoinRateLimiter)
+    constructor(
+        httpClient: HttpClient,
+        scope: CoroutineScope,
+        networkMonitor: NetworkMonitor = NetworkMonitor(scope),
+        inbound: IrcInbound = IrcInbound.None
+    ) : this(
+        scope,
+        networkMonitor,
+        { KtorIrcSocket(httpClient.webSocketSession("wss://irc-ws.chat.twitch.tv:443")) },
+        joinRateLimiter = sharedJoinRateLimiter,
+        inbound = inbound
+    )
 
     private data class PendingPing(val token: String, val response: CompletableDeferred<Unit>)
 
@@ -68,8 +81,10 @@ class TwitchIrcClient internal constructor(
     private val channelLock = SynchronizedObject()
     private val joinedChannels = mutableSetOf<String>()
     private val reconnectRequests = Channel<Unit>(Channel.CONFLATED)
+    private val probeRequests = Channel<Unit>(Channel.CONFLATED)
     private val activeSocket = MutableStateFlow<IrcSocket?>(null)
     private val confirmedChannels = mutableSetOf<String>()
+    private val unavailableChannels = mutableSetOf<String>()
     private var priorityChannel: String? = null
     private val joinRequests = Channel<Unit>(Channel.CONFLATED)
     private var connectionJob: Job? = null
@@ -111,12 +126,11 @@ class TwitchIrcClient internal constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun connectionLoop(account: Credentials) = coroutineScope {
         val networkObserver = launch {
-            var previous = networkMonitor.status.value
-            networkMonitor.status.collect { current ->
-                if (current != previous && (previous.available != null || current.available == false || current.wakeVersion != previous.wakeVersion)) {
-                    reconnectRequests.trySend(Unit)
+            networkMonitor.signals().collect { signal ->
+                when (signal) {
+                    NetworkSignal.Lost -> reconnectRequests.trySend(Unit)
+                    NetworkSignal.Shifted -> probeRequests.trySend(Unit)
                 }
-                previous = current
             }
         }
         var attempt = 0
@@ -177,9 +191,13 @@ class TwitchIrcClient internal constructor(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun runSession(account: Credentials, onConnected: () -> Unit) {
         val socket = withTimeout(15_000) { openSocket() }
-        synchronized(channelLock) { confirmedChannels.clear() }
+        synchronized(channelLock) {
+            confirmedChannels.clear()
+            unavailableChannels.clear()
+        }
         try {
             coroutineScope {
                 val authenticated = CompletableDeferred<Unit>()
@@ -202,18 +220,23 @@ class TwitchIrcClient internal constructor(
                 socket.send("NICK $username")
                 withTimeout(15_000) { authenticated.await() }
                 verifiedAt.value = now()
+                while (probeRequests.tryReceive().isSuccess) { }
                 activeSocket.value = socket
                 _connectionState.value = ConnectionState.Connected
                 onConnected()
                 launch { rejoinChannels(socket, account.username) }
                 launch {
                     while (isActive) {
-                        delay(30_000)
-                        if (now() - verifiedAt.value > 60_000) throw IrcResponseTimeoutException()
+                        val probing = select<Boolean> {
+                            probeRequests.onReceive { true }
+                            onTimeout(PING_INTERVAL_MS) { false }
+                        }
+                        if (!probing && now() - verifiedAt.value > STALE_AFTER_MS) throw IrcResponseTimeoutException()
                         val ping = PendingPing("chatone-${now()}", CompletableDeferred())
                         pendingPing.value = ping
                         socket.send("PING :${ping.token}")
-                        withTimeoutOrNull(10_000) { ping.response.await(); true } ?: throw IrcResponseTimeoutException()
+                        val timeout = if (probing) PROBE_TIMEOUT_MS else PONG_TIMEOUT_MS
+                        withTimeoutOrNull(timeout) { ping.response.await(); true } ?: throw IrcResponseTimeoutException()
                         pendingPing.value = null
                     }
                 }
@@ -223,6 +246,7 @@ class TwitchIrcClient internal constructor(
             activeSocket.compareAndSet(socket, null)
             synchronized(channelLock) { confirmedChannels.clear() }
             socket.cancel()
+            inbound.onSessionLost()
         }
     }
 
@@ -246,8 +270,8 @@ class TwitchIrcClient internal constructor(
                 "PRIVMSG" -> {
                     try {
                         val message = IrcMessageParser.parsePrivMsg(ircMsg)
+                        inbound.onMessage(message)
                         _messages.emit(message)
-                        _events.emit(IrcEvent.PrivMsg(message))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -262,6 +286,7 @@ class TwitchIrcClient internal constructor(
                     if (msg.contains("authentication failed", ignoreCase = true) ||
                         msg.contains("improperly formatted auth", ignoreCase = true) ||
                         msg.contains("login unsuccessful", ignoreCase = true)) throw IrcAuthenticationException()
+                    if (msgId == MSG_CHANNEL_SUSPENDED) synchronized(channelLock) { unavailableChannels.add(channel) }
                     _events.emit(IrcEvent.Notice(channel, msg, msgId))
                     Napier.d("NOTICE #$channel: $msg", tag = TAG)
                 }
@@ -276,16 +301,9 @@ class TwitchIrcClient internal constructor(
                             null
                         }
                     } else null
-                    val msgId = ircMsg.tags["msg-id"]
-                    _events.emit(
-                        IrcEvent.UserNotice(
-                            channel,
-                            systemMsg,
-                            userMsg,
-                            msgId,
-                            ircMsg.tags
-                        )
-                    )
+                    val notice = IrcEvent.UserNotice(channel, systemMsg, userMsg, ircMsg.tags["msg-id"], ircMsg.tags)
+                    inbound.onEvent(channel, sentAt(ircMsg), notice)
+                    _events.emit(notice)
                     Napier.d("USERNOTICE #$channel: $systemMsg", tag = TAG)
                 }
 
@@ -293,7 +311,9 @@ class TwitchIrcClient internal constructor(
                     val channel = ircMsg.channel
                     val targetUser = if (ircMsg.params.size > 1) ircMsg.trailing else null
                     val banDuration = ircMsg.tags["ban-duration"]?.toIntOrNull()
-                    _events.emit(IrcEvent.ClearChat(channel, targetUser, banDuration, ircMsg.tags))
+                    val clear = IrcEvent.ClearChat(channel, targetUser, banDuration, ircMsg.tags)
+                    inbound.onEvent(channel, sentAt(ircMsg), clear)
+                    _events.emit(clear)
                     Napier.d("CLEARCHAT #$channel: ${targetUser ?: "all"}", tag = TAG)
                 }
 
@@ -301,8 +321,9 @@ class TwitchIrcClient internal constructor(
                     val channel = ircMsg.channel
                     val targetMsgId = ircMsg.tags["target-msg-id"] ?: ""
                     val login = ircMsg.tags["login"] ?: ""
-                    val msg = ircMsg.trailing
-                    _events.emit(IrcEvent.ClearMsg(channel, targetMsgId, msg, login))
+                    val deletion = IrcEvent.ClearMsg(channel, targetMsgId, ircMsg.trailing, login)
+                    inbound.onEvent(channel, sentAt(ircMsg), deletion)
+                    _events.emit(deletion)
                     Napier.d("CLEARMSG #$channel: $targetMsgId", tag = TAG)
                 }
 
@@ -382,6 +403,7 @@ class TwitchIrcClient internal constructor(
                         _events.emit(IrcEvent.UserJoin(channel, who))
                     } else {
                         synchronized(channelLock) { confirmedChannels.add(channel) }
+                        inbound.onJoined(channel)
                         _events.emit(IrcEvent.Connected(channel))
                         Napier.d("Joined #$channel", tag = TAG)
                     }
@@ -413,9 +435,10 @@ class TwitchIrcClient internal constructor(
         val attempts = mutableMapOf<String, Long>()
         fun nextChannel(): String? = synchronized(channelLock) {
             fun pending(channel: String) = channel in joinedChannels && channel !in confirmedChannels &&
+                channel !in unavailableChannels &&
                 (attempts[channel]?.let { now() - it >= 15_000L } != false)
             priorityChannel?.takeIf(::pending)
-                ?: joinedChannels.firstOrNull { it !in confirmedChannels && it !in attempts }
+                ?: joinedChannels.firstOrNull { it !in confirmedChannels && it !in unavailableChannels && it !in attempts }
                 ?: joinedChannels.firstOrNull(::pending)
         }
         while (currentCoroutineContext().isActive) {
@@ -445,7 +468,13 @@ class TwitchIrcClient internal constructor(
 
     suspend fun partChannel(channelName: String) {
         val channel = channelName.lowercase().removePrefix("#")
-        if (!synchronized(channelLock) { confirmedChannels.remove(channel); joinedChannels.remove(channel) }) return
+        val removed = synchronized(channelLock) {
+            confirmedChannels.remove(channel)
+            unavailableChannels.remove(channel)
+            joinedChannels.remove(channel)
+        }
+        if (!removed) return
+        inbound.onParted(channel)
         activeSocket.value?.let { send(it, "PART #$channel") }
     }
 
@@ -478,6 +507,8 @@ class TwitchIrcClient internal constructor(
         }
     }
 
+    private fun sentAt(message: IrcMessage): Long = message.tags["tmi-sent-ts"]?.toLongOrNull() ?: now()
+
     private fun stripIrcFraming(value: String): String = value.filterNot { it == '\r' || it == '\n' || it == '\u0000' }
 
     fun reconnect() {
@@ -495,13 +526,26 @@ class TwitchIrcClient internal constructor(
             credentials.value = null
             connectionJob?.cancelAndJoin()
             connectionJob = null
-            synchronized(channelLock) { joinedChannels.clear(); confirmedChannels.clear(); priorityChannel = null }
+            val left = synchronized(channelLock) {
+                val snapshot = joinedChannels.toList()
+                joinedChannels.clear()
+                confirmedChannels.clear()
+                unavailableChannels.clear()
+                priorityChannel = null
+                snapshot
+            }
+            left.forEach(inbound::onParted)
             _connectionState.value = ConnectionState.Disconnected
         }
     }
 
     private companion object {
         const val TAG = "TwitchIrcClient"
+        const val MSG_CHANNEL_SUSPENDED = "msg_channel_suspended"
+        const val PING_INTERVAL_MS = 30_000L
+        const val PONG_TIMEOUT_MS = 10_000L
+        const val PROBE_TIMEOUT_MS = 5_000L
+        const val STALE_AFTER_MS = 60_000L
         val CHANNEL_PATTERN = Regex("^[a-z0-9_]{1,25}$")
         val sharedJoinRateLimiter = IrcJoinRateLimiter()
     }

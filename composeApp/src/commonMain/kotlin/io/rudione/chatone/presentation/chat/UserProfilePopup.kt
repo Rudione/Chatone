@@ -93,7 +93,7 @@ fun UserProfilePopup(
     sevenTvBadge: SevenTvCosmetics.Badge? = null,
     channelMessages: List<DisplayMessage> = emptyList(),
     showModActions: Boolean = false,
-
+    canModerateTarget: Boolean = showModActions && !isBroadcaster,
     canManageRoles: Boolean = false,
     isBlocked: Boolean = false,
     isBanned: Boolean = false,
@@ -139,6 +139,7 @@ fun UserProfilePopup(
                     .takeLast(1000)
             },
             canModerate = showModActions,
+            canModerateTarget = canModerateTarget,
             canManageRoles = canManageRoles,
             isBlocked = isBlocked,
             isBanned = isBanned,
@@ -341,18 +342,18 @@ fun UserProfilePopup(
                     if (event.type != KeyEventType.KeyDown || !event.isAltPressed) return@onPreviewKeyEvent false
                     if (!showModActions || isBroadcaster) return@onPreviewKeyEvent false
                     when (event.key) {
-                        Key.B -> {
+                        Key.B -> if (canModerateTarget) {
                             if (event.isShiftPressed) {
                                 banReasonPrompt = true
                             } else {
                                 onBan(); onDismiss()
                             }
                             true
-                        }
+                        } else false
 
-                        Key.U -> {
+                        Key.U -> if (canModerateTarget) {
                             onUnban(); onDismiss(); true
-                        }
+                        } else false
 
                         Key.W -> {
                             onWhisper(); onDismiss(); true
@@ -449,7 +450,8 @@ fun UserProfilePopup(
                         isNoteLoaded = isNoteLoaded,
                         noteRepository = noteRepository,
                         clipboard = clipboard,
-                        showModActions = showModActions,
+                        canModerateTarget = canModerateTarget,
+                        targetBanned = isBanned,
                         isBroadcaster = isBroadcaster,
                         isModerator = isModerator,
                         isVip = isVip,

@@ -11,7 +11,6 @@ import chatone.composeapp.generated.resources.chat_banned_word_message
 import chatone.composeapp.generated.resources.chat_banned_word_send_anyway
 import chatone.composeapp.generated.resources.chat_banned_word_title
 import chatone.composeapp.generated.resources.chat_placeholder
-import chatone.composeapp.generated.resources.chat_you_are_banned
 import chatone.composeapp.generated.resources.copy
 import chatone.composeapp.generated.resources.cut
 import chatone.composeapp.generated.resources.input_auto_translate
@@ -33,9 +32,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuDropdownProvider
-import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
-import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
+import io.rudione.chatone.presentation.components.text.OwnTextContextMenu
+import io.rudione.chatone.presentation.chat.components.tools.DockedTool
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
@@ -102,14 +100,6 @@ import io.rudione.chatone.presentation.components.LiquidGlassSurface
 import io.rudione.chatone.presentation.components.PortalPopup
 import androidx.compose.ui.graphics.lerp
 
-private object NoOpTextContextMenuProvider :
-    TextContextMenuProvider {
-    override suspend fun showTextContextMenu(
-        dataProvider: TextContextMenuDataProvider
-    ) {
-    }
-}
-
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun MessageInput(
@@ -125,10 +115,11 @@ internal fun MessageInput(
     upload: MessageInputUploadState = MessageInputUploadState(),
     translation: MessageInputTranslation = MessageInputTranslation(),
     glass: ChatInputGlass? = null,
-    metrics: MessageInputMetrics = MessageInputMetrics.current()
+    metrics: MessageInputMetrics = MessageInputMetrics.current(),
+    tools: List<DockedTool> = emptyList()
 ) {
-    val isBanned = chrome.isBanned
-    val banReason = chrome.banReason
+    val block = chrome.block
+    val isBlocked = block != null
     val hidePlaceholder = chrome.hidePlaceholder
     val hideEmojiButton = chrome.hideEmojiButton
     val placeholderText = chrome.placeholderText
@@ -180,7 +171,7 @@ internal fun MessageInput(
 
     val canSend =
         enabled &&
-                !isBanned &&
+                !isBlocked &&
                 value.isNotBlank() &&
                 !isOverLimit
 
@@ -225,7 +216,7 @@ internal fun MessageInput(
 
     val borderColor by animateColorAsState(
         when {
-            isBanned || bannedWordHit != null || isOverLimit -> errorRed
+            isBlocked || bannedWordHit != null || isOverLimit -> errorRed
             isNearLimit -> warnAmber
             isFocused -> MaterialTheme.colorScheme.outline
             else -> MaterialTheme.colorScheme.outlineVariant
@@ -234,13 +225,13 @@ internal fun MessageInput(
     )
 
     val borderWidth by animateDpAsState(
-        if (isBanned || isOverLimit || bannedWordHit != null) 1.5.dp else 1.dp,
+        if (isBlocked || isOverLimit || bannedWordHit != null) 1.5.dp else 1.dp,
         tween(220)
     )
 
     val containerColor by animateColorAsState(
         when {
-            isBanned -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.14f)
+            isBlocked -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.14f)
             isFocused -> MaterialTheme.colorScheme.surfaceContainerHighest
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
@@ -444,7 +435,8 @@ internal fun MessageInput(
                 metrics = metrics,
                 surface = surface,
                 upload = upload,
-                emoji = if (hideEmojiButton || isBanned) null else {
+                tools = tools,
+                emoji = if (hideEmojiButton || isBlocked) null else {
                     {
                         MessageInputEmojiButton(
                             enabled = enabled,
@@ -473,8 +465,8 @@ internal fun MessageInput(
                 halo = { shapes -> Spacer(Modifier.matchParentSize().inputAura(auraState, AuraSpread) { shapes() }) }
             ) { split ->
                 slowmodeRing()
-                if (isBanned) {
-                    MessageInputBannedBanner(banReason = banReason, errorRed = errorRed)
+                if (block != null) {
+                    MessageInputBlockBanner(block = block, errorRed = errorRed)
                 } else {
                     Row(
                         modifier = Modifier
@@ -510,11 +502,11 @@ internal fun MessageInput(
                 surface = surface,
                 bottomBarColor = bottomBarColor,
                 bottomBarBlur = bottomBarBlur,
-                showSend = !isBanned && value.isNotBlank(),
+                showSend = !isBlocked && value.isNotBlank(),
                 pill = {
                     slowmodeRing()
-                    if (isBanned) {
-                        MessageInputBannedBanner(banReason = banReason, errorRed = errorRed)
+                    if (block != null) {
+                        MessageInputBlockBanner(block = block, errorRed = errorRed)
                     } else {
                         Row(
                             modifier = Modifier
@@ -610,8 +602,7 @@ private val AuraSpread = 8.dp
 
 internal data class MessageInputChrome(
     val channelKey: String = "",
-    val isBanned: Boolean = false,
-    val banReason: String? = null,
+    val block: InputBlock? = null,
     val hidePlaceholder: Boolean = false,
     val hideEmojiButton: Boolean = false,
     val placeholderText: String? = null,
@@ -624,6 +615,8 @@ internal data class MessageInputChrome(
     val lastMessageSentAtMs: Long = 0L,
     val aura: InputAura? = null
 )
+
+internal data class InputBlock(val title: String, val detail: String? = null)
 
 internal data class MessageInputActions(
     val onSend: () -> Unit,
@@ -715,9 +708,7 @@ private fun RowScope.MessageInputTextField(
     onTogglePause: () -> Unit,
     onContextMenu: (IntOffset) -> Unit
 ) {
-    CompositionLocalProvider(
-        LocalTextContextMenuDropdownProvider provides NoOpTextContextMenuProvider
-    ) {
+    OwnTextContextMenu {
         BasicTextField(
             value = tfv,
             onValueChange = onTfvChange,
@@ -880,7 +871,7 @@ private fun BoxScope.MessageInputSlowmodeRing(fraction: () -> Float, color: Colo
 }
 
 @Composable
-private fun MessageInputBannedBanner(banReason: String?, errorRed: Color) {
+private fun MessageInputBlockBanner(block: InputBlock, errorRed: Color) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -896,14 +887,14 @@ private fun MessageInputBannedBanner(banReason: String?, errorRed: Color) {
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                stringResource(Res.string.chat_you_are_banned),
+                block.title,
                 style = MaterialTheme.typography.labelMedium,
                 color = errorRed,
                 fontWeight = FontWeight.SemiBold
             )
-            if (!banReason.isNullOrBlank()) {
+            if (!block.detail.isNullOrBlank()) {
                 Text(
-                    banReason,
+                    block.detail,
                     style = MaterialTheme.typography.labelSmall,
                     color = errorRed.copy(alpha = 0.7f),
                     maxLines = 1,

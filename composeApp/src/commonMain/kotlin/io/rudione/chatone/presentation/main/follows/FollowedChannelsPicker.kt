@@ -11,6 +11,11 @@ import chatone.composeapp.generated.resources.follow_picker_pick_live
 import chatone.composeapp.generated.resources.follow_picker_retry
 import chatone.composeapp.generated.resources.follow_picker_search_placeholder
 import chatone.composeapp.generated.resources.follow_picker_signed_out
+import chatone.composeapp.generated.resources.follow_picker_unavailable
+import chatone.composeapp.generated.resources.follow_picker_open_by_name
+import io.rudione.chatone.domain.model.PlatformId
+import io.rudione.chatone.domain.platform.PlatformDescriptor
+import io.rudione.chatone.presentation.main.channels.PlatformSelector
 import chatone.composeapp.generated.resources.follow_picker_viewers
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.animation.AnimatedContent
@@ -69,8 +74,17 @@ import io.rudione.chatone.presentation.components.expressive.pressSquish
 import io.rudione.chatone.presentation.theme.ChatoneTheme
 
 @Composable
-fun FollowedChannelsPicker(state: FollowedPickerState, modifier: Modifier = Modifier) {
+fun FollowedChannelsPicker(
+    state: FollowedPickerState,
+    modifier: Modifier = Modifier,
+    platforms: List<PlatformDescriptor> = emptyList(),
+    onOpenByName: (PlatformId) -> Unit = {}
+) {
     Column(modifier.padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 8.dp)) {
+        if (platforms.size > 1) {
+            PlatformSelector(platforms, state.platform, state::selectPlatform)
+            Spacer(Modifier.height(8.dp))
+        }
         ChatoneTextField(
             value = state.query,
             onValueChange = state::updateQuery,
@@ -108,6 +122,13 @@ fun FollowedChannelsPicker(state: FollowedPickerState, modifier: Modifier = Modi
                 ) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
 
                 FollowedPickerStatus.SignedOut -> PickerMessage(stringResource(Res.string.follow_picker_signed_out), null, null)
+                FollowedPickerStatus.Unavailable -> PickerMessage(
+                    stringResource(
+                        Res.string.follow_picker_unavailable,
+                        platforms.firstOrNull { it.id == state.platform }?.displayName ?: state.platform.value
+                    ),
+                    stringResource(Res.string.follow_picker_open_by_name)
+                ) { onOpenByName(state.platform) }
                 FollowedPickerStatus.Failed -> PickerMessage(stringResource(Res.string.follow_picker_failed), stringResource(Res.string.follow_picker_retry)) { state.load(force = true) }
                 FollowedPickerStatus.Ready -> FollowedList(state)
             }

@@ -109,7 +109,7 @@ private fun <T> LazyGridScope.feedItems(
         feed.loaded && feed.items.isEmpty() -> span("${keyPrefix}_empty") { EmptyNote(emptyText()) }
         else -> {
             items(feed.items, key = { "${keyPrefix}_${key(it)}" }, contentType = { keyPrefix }) { item ->
-                Box(Modifier.animateItem().followsProfileTabSwipe(LocalProfileTabSwipe.current)) { card(item) }
+                Box(Modifier.animateItem()) { card(item) }
             }
             if (feed.cursor != null || feed.loading || feed.failed) {
                 span("${keyPrefix}_more") {

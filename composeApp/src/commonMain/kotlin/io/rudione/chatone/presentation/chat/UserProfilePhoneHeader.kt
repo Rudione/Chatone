@@ -275,7 +275,7 @@ private fun ProfileAvatar(source: String, displayName: String, size: Dp, onClick
             platform = platform,
             size = size,
             ringColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = if (onClick != null) Modifier.clip(CircleShape).clickable(onClick = onClick) else Modifier
+            onClick = onClick
         )
         return
     }

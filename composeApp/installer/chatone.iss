@@ -75,7 +75,20 @@ Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppName}}"; F
 Filename: "{app}\{#AppExeName}"; Flags: nowait runasoriginaluser; Check: WantsSilentRelaunch
 
 [Code]
+function HasSwitch(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/' + Name) = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 function WantsSilentRelaunch(): Boolean;
 begin
-  Result := WizardSilent() and (ExpandConstant('{param:RESTARTAPPLICATIONS|0}') <> '0');
+  Result := WizardSilent() and (HasSwitch('RELAUNCH=1') or HasSwitch('RESTARTAPPLICATIONS'));
 end;

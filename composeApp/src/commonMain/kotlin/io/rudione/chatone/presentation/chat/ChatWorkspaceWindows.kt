@@ -38,12 +38,11 @@ internal fun rememberChatWorkspaces(): ChatWorkspaces = remember { ChatWorkspace
 @Composable
 internal fun rememberStreamDashboardOpener(
     workspaces: ChatWorkspaces,
-    streamerMode: Boolean,
     isBroadcaster: Boolean,
     channelId: String,
     channelLogin: String
-): (() -> Unit)? = remember(workspaces, streamerMode, isBroadcaster, channelId, channelLogin) {
-    val allowed = isDesktopPlatform && streamerMode && isBroadcaster &&
+): (() -> Unit)? = remember(workspaces, isBroadcaster, channelId, channelLogin) {
+    val allowed = isDesktopPlatform && isBroadcaster &&
         channelId.isNotEmpty() && ChannelRef.isTwitchKey(channelLogin)
     if (allowed) {
         { workspaces.open(ChatWorkspace.STREAM_DASHBOARD, channelId, channelLogin) }

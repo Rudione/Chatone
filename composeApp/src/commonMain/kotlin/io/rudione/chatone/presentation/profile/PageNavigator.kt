@@ -31,6 +31,10 @@ sealed interface PageDestination {
         override val key: String get() = "video:$id"
     }
 
+    data class Download(val id: String) : PageDestination {
+        override val key: String get() = "download:$id"
+    }
+
     data class ClipCreate(val login: String, val origin: ClipOrigin) : PageDestination {
         override val key: String get() = "clip-create:$login"
     }
@@ -55,6 +59,10 @@ class PageNavigator(val isSupported: Boolean) {
 
     fun openVideo(id: String, startSeconds: Int = 0) {
         if (VIDEO_ID.matches(id)) push(PageDestination.Video(id, startSeconds.coerceAtLeast(0)))
+    }
+
+    fun openDownload(id: String) {
+        if (DOWNLOAD_ID.matches(id)) push(PageDestination.Download(id))
     }
 
     fun createClip(login: String, delaySeconds: Float? = null) {
@@ -87,5 +95,6 @@ class PageNavigator(val isSupported: Boolean) {
         val LOGIN = Regex("^[a-z0-9_]{1,25}$")
         val SLUG = Regex("^[A-Za-z0-9_-]{3,100}$")
         val VIDEO_ID = Regex("^[0-9]{1,20}$")
+        val DOWNLOAD_ID = Regex("^[A-Za-z0-9_-]{1,120}$")
     }
 }

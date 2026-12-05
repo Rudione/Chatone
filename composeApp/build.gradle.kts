@@ -269,7 +269,8 @@ compose.desktop {
             "-XX:+UseStringDeduplication",
             "-XX:G1PeriodicGCInterval=60000",
             "-XX:MinHeapFreeRatio=10",
-            "-XX:MaxHeapFreeRatio=30"
+            "-XX:MaxHeapFreeRatio=30",
+            "-XX:-DontCompileHugeMethods"
         )
 
         buildTypes.release.proguard {

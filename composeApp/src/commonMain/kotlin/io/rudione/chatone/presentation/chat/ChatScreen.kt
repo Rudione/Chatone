@@ -15,7 +15,9 @@ import io.rudione.chatone.presentation.chat.threads.LocalReplyThreadOpener
 import io.rudione.chatone.presentation.text.asString
 import io.rudione.chatone.presentation.text.resolve
 import chatone.composeapp.generated.resources.Res
+import chatone.composeapp.generated.resources.chat_channel_unavailable
 import chatone.composeapp.generated.resources.chat_send_message_in
+import chatone.composeapp.generated.resources.chat_you_are_banned
 import chatone.composeapp.generated.resources.uploader_confirm_no
 import chatone.composeapp.generated.resources.uploader_confirm_text
 import chatone.composeapp.generated.resources.uploader_confirm_title
@@ -127,6 +129,9 @@ import io.rudione.chatone.presentation.chat.components.NotableChatterItem
 import io.rudione.chatone.presentation.chat.components.RewardRedemptionItem
 import io.rudione.chatone.domain.mention.MentionInsertion
 import io.rudione.chatone.presentation.chat.components.ChatTopBar
+import io.rudione.chatone.presentation.chat.components.tools.ChatToolActions
+import io.rudione.chatone.presentation.chat.components.tools.dockedChatTools
+import io.rudione.chatone.presentation.chat.components.tools.rememberChatToolDockMeter
 import io.rudione.chatone.presentation.chat.components.ChatJumpButtons
 import io.rudione.chatone.presentation.chat.components.TopBarPoints
 import io.rudione.chatone.presentation.chat.mentions.MentionTrackingEffects
@@ -153,6 +158,7 @@ import io.rudione.chatone.presentation.chat.components.InputCompletionState
 import io.rudione.chatone.presentation.chat.components.MentionAutocompleteRow
 import io.rudione.chatone.presentation.chat.components.MessageInput
 import io.rudione.chatone.presentation.chat.components.MessageInputActions
+import io.rudione.chatone.presentation.chat.components.InputBlock
 import io.rudione.chatone.presentation.chat.components.MessageInputChrome
 import io.rudione.chatone.presentation.chat.components.MessageInputTranslation
 import io.rudione.chatone.presentation.chat.components.SwipeReplyStyle
@@ -340,7 +346,6 @@ fun ChatScreen(
     val workspaces = rememberChatWorkspaces()
     val openStreamDashboard = rememberStreamDashboardOpener(
         workspaces = workspaces,
-        streamerMode = streamerPrivacy.enabled,
         isBroadcaster = state.isBroadcaster && state.channelLogin.equals(channelLogin, ignoreCase = true),
         channelId = state.channelId,
         channelLogin = channelLogin
@@ -827,6 +832,31 @@ fun ChatScreen(
     val pointsWanted = remember(viewModel) { { viewModel.sendEvent(ChatEvent.OnPointsBalanceWanted) } }
     val claimPoints = remember(viewModel) { { viewModel.sendEvent(ChatEvent.OnClaimPoints) } }
     val dropGiftTapped = remember(viewModel) { { viewModel.sendEvent(ChatEvent.OnDropGiftTapped) } }
+    val refreshChannel = remember(viewModel, streamHost, channelLogin) {
+        {
+            viewModel.sendEvent(ChatEvent.OnRefreshChannel)
+            streamHost?.reloadIfWatching(channelLogin)
+            Unit
+        }
+    }
+    val openPointsPanel = remember(viewModel) { { viewModel.sendEvent(ChatEvent.OnOpenPointsBitsPanel) } }
+    val toolDockMeter = rememberChatToolDockMeter(chatInputGlass.style.horizontalMargin, surfaceStyle.showInput)
+    val toolDock = toolDockMeter.dock
+    val toolActions = ChatToolActions(
+        points = TopBarPoints(
+            balance = state.pointsBalance.takeIf { state.pointsBalanceAtMs > 0L },
+            iconUrl = state.pointsIconUrl,
+            claim = state.pointsClaim,
+            claiming = state.pointsClaiming,
+            gain = state.pointsGain,
+            drop = state.dropNotice,
+            onWanted = pointsWanted,
+            onClaim = claimPoints,
+            onDropTap = dropGiftTapped
+        ),
+        onRefresh = refreshChannel,
+        onOpenPoints = openPointsPanel
+    )
     val showHiddenPrediction = remember(viewModel) { { viewModel.sendEvent(ChatEvent.OnShowEventBanner("prediction")) } }
     val changeAutoClaim = remember(settingsViewModel) { { on: Boolean -> settingsViewModel.sendEvent(SettingsEvent.OnAutoClaimPointsChanged(on)) } }
     val rewardQueueShortcut = remember(state.twitchModTools, state.channelId, channelLogin) {
@@ -955,22 +985,10 @@ fun ChatScreen(
                         onEditMacro = { macro ->
                             settingsNavigator.open(SettingsDestination.EditMacro(macro.id))
                         },
-                        onRefresh = {
-                            viewModel.sendEvent(ChatEvent.OnRefreshChannel)
-                            streamHost?.reloadIfWatching(channelLogin)
-                        },
-                        onOpenPointsBits = { viewModel.sendEvent(ChatEvent.OnOpenPointsBitsPanel) },
-                        points = TopBarPoints(
-                            balance = state.pointsBalance.takeIf { state.pointsBalanceAtMs > 0L },
-                            iconUrl = state.pointsIconUrl,
-                            claim = state.pointsClaim,
-                            claiming = state.pointsClaiming,
-                            gain = state.pointsGain,
-                            drop = state.dropNotice,
-                            onWanted = pointsWanted,
-                            onClaim = claimPoints,
-                            onDropTap = dropGiftTapped
-                        ),
+                        onRefresh = toolActions.onRefresh,
+                        onOpenPointsBits = toolActions.onOpenPoints,
+                        points = toolActions.points,
+                        dock = toolDock,
                         isCompact = !options.isWideScreen,
                         showMenuButton = !options.isWideScreen && !options.isMultiChat,
                         menuBadgeCount = options.menuBadgeCount,
@@ -1613,7 +1631,10 @@ fun ChatScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .onSizeChanged { bottomStackHeightPx = it.height }
+                    .onSizeChanged {
+                        bottomStackHeightPx = it.height
+                        toolDockMeter.onStackWidth(it.width)
+                    }
                     .chatInputBackdrop(
                         glass = chatInputGlass,
                         restingBar = if (surfaceStyle.transparentBackground) Color.Transparent else restingBarColor,
@@ -1674,7 +1695,7 @@ fun ChatScreen(
                         mentionTabIndex = -1
                         viewModel.sendEvent(ChatEvent.OnMessageInputChanged(it))
                     },
-                    enabled = state.isConnected && !state.isBanned,
+                    enabled = state.isConnected && !state.sendBlocked,
                     focusRequester = inputFocusRequester,
                     actions = MessageInputActions(
                         onSend = {
@@ -1693,14 +1714,14 @@ fun ChatScreen(
                     ),
                     chrome = MessageInputChrome(
                         channelKey = "${state.currentUserId}:${state.channelLogin}",
-                        isBanned = state.isBanned,
-                        banReason = state.banReason,
+                        block = when {
+                            state.channelUnavailable -> InputBlock(stringResource(Res.string.chat_channel_unavailable))
+                            state.isBanned -> InputBlock(stringResource(Res.string.chat_you_are_banned), state.banReason)
+                            else -> null
+                        },
                         hidePlaceholder = settingsState.hideChatInputPlaceholder,
                         hideEmojiButton = settingsState.hideEmojiButton,
                         placeholderText = when {
-                            state.isBanned -> "You are banned" + (state.banReason?.let { " — $it" }
-                                ?: "") + " in #${state.channelLogin}"
-
                             state.platformSendBlock != null && !ChannelRef.isTwitchKey(state.channelLogin) ->
                                 stringResource(
                                     if (state.platformSendBlock == PlatformSendBlock.READ_ONLY) Res.string.chat_platform_read_only
@@ -1715,7 +1736,7 @@ fun ChatScreen(
                             else -> null
                         },
                         roomModes = inputRoomModeLabels(state),
-                        showRoomModesHint = !splashVisible && state.isConnected && !state.isLoading && !state.isBanned,
+                        showRoomModesHint = !splashVisible && state.isConnected && !state.isLoading && !state.sendBlocked,
                         pauseHotkey = "",
                         glowIntensity = if (settingsState.chatInputEventGlow) state.inputGlowIntensity else 0f,
                         glowTriggerTs = state.inputGlowTriggerTs,
@@ -1764,7 +1785,8 @@ fun ChatScreen(
                         onToggleAuto = { settingsViewModel.sendEvent(SettingsEvent.OnAutoTranslateInputChanged(it)) },
                         onTargetLangChange = { settingsViewModel.sendEvent(SettingsEvent.OnOutgoingTranslationLangChanged(it)) }
                     ),
-                    glass = chatInputGlass
+                    glass = chatInputGlass,
+                    tools = remember(toolDock, toolActions) { dockedChatTools(toolDock, toolActions) }
                 )
             }
         }
@@ -1963,6 +1985,7 @@ expect fun DetachedProfileWindow(
     accessToken: String,
     channelId: String,
     showModActions: Boolean,
+    canModerateTarget: Boolean,
     canManageRoles: Boolean,
     isBlocked: Boolean = false,
     isBanned: Boolean = false,
