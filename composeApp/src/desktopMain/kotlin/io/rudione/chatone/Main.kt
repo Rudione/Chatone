@@ -19,7 +19,11 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.update_available_title
-import com.russhwolf.settings.Settings
+import io.rudione.chatone.util.settings.appSettings
+import io.rudione.chatone.util.system.DesktopReset
+import java.nio.file.Path
+import java.util.prefs.Preferences
+import javax.swing.JOptionPane
 import io.rudione.chatone.di.appModules
 import io.rudione.chatone.presentation.settings.SettingsViewModel
 import io.rudione.chatone.presentation.theme.ChatoneTheme
@@ -38,6 +42,7 @@ import io.rudione.chatone.presentation.window.TitleBarState
 import io.rudione.chatone.presentation.window.resolveTitleBar
 import io.rudione.chatone.presentation.window.useCustomTitleBar
 import io.rudione.chatone.data.repository.AccountManager
+import io.rudione.chatone.data.repository.MessagePersistenceQueue
 import io.rudione.chatone.util.emote.AnimatedEmoteProxy
 import io.rudione.chatone.util.media.AppImageLoaderInstaller
 import io.rudione.chatone.util.system.AutoUpdater
@@ -52,6 +57,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import io.rudione.chatone.presentation.notifications.startNotificationServices
@@ -79,6 +85,18 @@ fun main() {
     System.setProperty("http.maxConnections", "64")
     System.setProperty("jdk.httpclient.connectionPoolSize", "64")
 
+    try {
+        DesktopReset.complete(Preferences.userRoot(), Path.of(System.getProperty("user.home")))
+    } catch (_: Exception) {
+        val message = if (java.util.Locale.getDefault().language == "ru") {
+            "Не удалось завершить сброс данных. Закройте остальные окна Chatone и запустите приложение снова."
+        } else {
+            "Could not finish resetting data. Close other Chatone windows and start the app again."
+        }
+        JOptionPane.showMessageDialog(null, message, "Chatone", JOptionPane.ERROR_MESSAGE)
+        return
+    }
+
     val koin = startKoin {
         modules(appModules())
     }.koin
@@ -95,7 +113,21 @@ fun main() {
     }
 
     application {
-        val settings = remember { Settings() }
+        val settings = remember { appSettings() }
+        val closeScope = rememberCoroutineScope()
+        var closing by remember { mutableStateOf(false) }
+        val requestAppExit: () -> Unit = {
+            if (!closing) {
+                closing = true
+                closeScope.launch {
+                    try {
+                        withTimeoutOrNull(2_000L) { koin.get<MessagePersistenceQueue>().closeAndDrain() }
+                    } finally {
+                        exitApplication()
+                    }
+                }
+            }
+        }
 
         val savedX = settings.getFloatOrNull(WIN_X)
         val savedY = settings.getFloatOrNull(WIN_Y)
@@ -171,13 +203,13 @@ fun main() {
                         AutoUpdater.showAvailable()
                     }
                 }
-                Item("Выход") { exitApplication() }
+                Item("Выход") { requestAppExit() }
             }
         )
 
         CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides ChatoneWindowExceptionHandlerFactory) {
             Window(
-                onCloseRequest = { exitApplication() },
+                onCloseRequest = requestAppExit,
                 title = "Chatone",
                 state = windowState,
                 alwaysOnTop = AppWindowLayer.alwaysOnTop,
@@ -265,7 +297,7 @@ fun main() {
                                                 else
                                                     WindowPlacement.Maximized
                                         },
-                                        onClose = { exitApplication() },
+                                        onClose = requestAppExit,
                                         trailingContent = {
                                             DesktopTitleBarActions(currentSettings, onSettingsEvent, captionColor)
                                         }

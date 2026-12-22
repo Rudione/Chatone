@@ -1,6 +1,7 @@
 package io.rudione.chatone.presentation.chat.multichat
 
 import io.github.aakira.napier.Napier
+import io.rudione.chatone.domain.model.ChannelRef
 import io.rudione.chatone.domain.model.ChatPanel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,10 +18,16 @@ class ChatPanelManager {
     private val _activePanelId = MutableStateFlow<String?>(null)
     val activePanelId: StateFlow<String?> = _activePanelId.asStateFlow()
 
+    internal fun restore(logins: List<String>) {
+        val restored = logins.map { ChatPanel(ChatPanel.newId(it), it) }
+        _panels.value = restored
+        _activePanelId.value = restored.firstOrNull()?.panelId
+    }
+
     fun openPanel(channelLogin: String): String? {
         val current = _panels.value
-        val normalized = channelLogin.lowercase().removePrefix("#")
-        if (normalized.isBlank()) return null
+        val normalized = ChannelRef.fromKey(channelLogin.trim().lowercase().removePrefix("#"))?.key
+            ?.takeUnless { ',' in it } ?: return null
         if (current.size >= ChatPanel.MAX_PANELS) {
             Napier.w("Max panels (${ChatPanel.MAX_PANELS}) reached", tag = TAG)
             return null

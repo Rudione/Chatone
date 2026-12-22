@@ -54,7 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.russhwolf.settings.Settings
+import io.rudione.chatone.util.settings.appSettings
 import io.rudione.chatone.domain.model.ChannelEmotes
 import io.rudione.chatone.domain.model.EmoteProvider
 import io.rudione.chatone.domain.model.GenericEmote
@@ -970,7 +970,7 @@ fun EmotePickerSheet(
     val scope = rememberCoroutineScope()
     var dismissJob by remember { mutableStateOf<Job?>(null) }
 
-    val settings = remember { Settings() }
+    val settings = remember { appSettings() }
     var favoriteIds by remember {
         mutableStateOf(
             settings.getStringOrNull("favorite_emotes")

@@ -2,11 +2,8 @@ package io.rudione.chatone.data.local
 
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
-import io.github.aakira.napier.Napier
 
 internal object SchemaHealer {
-
-    private const val TAG = "SchemaHealer"
 
     private val TABLES: List<String> = listOf(
         "CREATE TABLE IF NOT EXISTS WatchDayEntity (date TEXT NOT NULL, channel TEXT NOT NULL, durationMs INTEGER NOT NULL, sessions INTEGER NOT NULL, lastWatchedAtMs INTEGER NOT NULL, PRIMARY KEY (date, channel))",
@@ -129,7 +126,7 @@ internal object SchemaHealer {
             "emoteMaxCount" to "INTEGER NOT NULL DEFAULT 8",
             "newAccountAgeDays" to "INTEGER NOT NULL DEFAULT 7",
             "duplicateMinLength" to "INTEGER NOT NULL DEFAULT 8",
-            "consecutiveNumbersThreshold" to "INTEGER NOT NULL DEFAULT 0",
+            "consecutiveNumbersThreshold" to "INTEGER NOT NULL DEFAULT 8",
             "timeoutSeconds" to "INTEGER NOT NULL DEFAULT 60",
             "eventMessage" to "TEXT NOT NULL DEFAULT ''",
             "eventRepeat" to "INTEGER NOT NULL DEFAULT 1",
@@ -144,50 +141,32 @@ internal object SchemaHealer {
         )
     )
 
-    private val INDEXES: List<String> = listOf(
-        "CREATE INDEX IF NOT EXISTS idx_automod_scope ON AutomodRuleEntity(scope)",
-        "CREATE INDEX IF NOT EXISTS idx_automod_channel ON AutomodRuleEntity(channelLogin)",
-        "CREATE INDEX IF NOT EXISTS idx_automod_enabled ON AutomodRuleEntity(enabled)",
-        "CREATE INDEX IF NOT EXISTS idx_automod_kind ON AutomodRuleEntity(ruleKind)",
-        "CREATE INDEX IF NOT EXISTS idx_moderation_event_target ON ModerationEventEntity(channelId, targetUserId)",
-        "CREATE INDEX IF NOT EXISTS idx_message_channel_user ON MessageEntity(channelId, userId)",
-        "CREATE INDEX IF NOT EXISTS idx_message_channel_time ON MessageEntity(channelId, timestamp)"
-    )
-
     fun heal(driver: SqlDriver) {
-        TABLES.forEach { ddl ->
-            runCatching { driver.execute(null, ddl.trimIndent(), 0) }
-                .onFailure { Napier.w("Table DDL failed: ${it.message}", tag = TAG) }
-        }
+        // Runs inside the upgrade transaction. Never advance the version after a failed DDL.
+        TABLES.forEach { ddl -> driver.execute(null, ddl.trimIndent(), 0) }
 
         COLUMNS.forEach { (table, columns) ->
             val existing = readColumns(driver, table)
             if (existing.isEmpty()) return@forEach
             columns.forEach { (name, definition) ->
                 if (name.lowercase() !in existing) {
-                    runCatching {
-                        driver.execute(null, "ALTER TABLE $table ADD COLUMN $name $definition", 0)
-                    }.onFailure { Napier.w("Add column $table.$name failed: ${it.message}", tag = TAG) }
+                    driver.execute(null, "ALTER TABLE $table ADD COLUMN $name $definition", 0)
                 }
             }
         }
 
-        INDEXES.forEach { ddl ->
-            runCatching { driver.execute(null, ddl, 0) }
-                .onFailure { Napier.w("Index DDL failed: ${it.message}", tag = TAG) }
-        }
+        // 1.sqm recreates message and rule indexes after copying the data.
+        driver.execute(null, "CREATE INDEX IF NOT EXISTS idx_moderation_event_target ON ModerationEventEntity(channelId, targetUserId)", 0)
     }
 
     private fun readColumns(driver: SqlDriver, table: String): Set<String> {
         val columns = mutableSetOf<String>()
-        runCatching {
-            driver.executeQuery(null, "PRAGMA table_info($table);", { cursor ->
-                while (cursor.next().value) {
-                    cursor.getString(1)?.let { columns += it.lowercase() }
-                }
-                QueryResult.Unit
-            }, 0)
-        }
+        driver.executeQuery(null, "PRAGMA table_info($table);", { cursor ->
+            while (cursor.next().value) {
+                cursor.getString(1)?.let { columns += it.lowercase() }
+            }
+            QueryResult.Unit
+        }, 0)
         return columns
     }
 }

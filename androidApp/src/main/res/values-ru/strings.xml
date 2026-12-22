@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="database_error_title">Не удалось открыть локальную базу данных</string>
+    <string name="database_error_body">Проверьте свободное место и повторите попытку. Если ошибка повторится, закройте Chatone и обратитесь в поддержку перед восстановлением из копии. Не очищайте данные и не удаляйте приложение.</string>
+    <string name="database_retry">Повторить</string>
+    <string name="database_exit">Закрыть</string>
+</resources>

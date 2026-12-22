@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
+import io.rudione.chatone.util.settings.appSettings
 import com.russhwolf.settings.Settings
 import io.rudione.chatone.presentation.window.AppWindowLayer
 import io.rudione.chatone.presentation.window.LocalDraggableWindow
@@ -91,7 +92,7 @@ actual fun UserProfileContainer(
     onDismiss: () -> Unit,
     content: @Composable () -> Unit
 ) {
-    val settings = remember { Settings() }
+    val settings = remember { appSettings() }
     val isPrimary = remember { openProfileWindows.get() == 0 }
     val initialPosition = remember {
         if (isPrimary) restoredPosition(settings, width, height) ?: spawnPosition(width, height)

@@ -19,6 +19,98 @@ import kotlin.time.Clock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+internal fun ChatoneDatabase.persistMessages(messages: List<ChatMessage>, onlyMissing: Boolean = false) {
+    if (messages.isEmpty()) return
+    messageQueries.transaction {
+        // Walk recovered packets backwards so the last copy of a key wins just
+        // as in normal INSERT OR REPLACE, without touching pre-existing rows.
+        val toWrite = if (onlyMissing) messages.asReversed() else messages
+        toWrite.forEach { persistMessage(it, onlyMissing) }
+        // Most batches have only provider IDs. Probe the indexed prefix once
+        // after writing, so both delivery orders see the same transaction.
+        if (messageQueries.hasTemporaryRooms().executeAsOne()) {
+            val unresolved = mutableListOf<String>()
+            for (message in messages) {
+                if (!message.hasStorageKey()) continue
+                if (message.channelId.trim(' ').isEmpty()) {
+                    unresolved.add(message.id)
+                } else {
+                    messageQueries.deleteTemporaryMessage(message.channelName, message.id)
+                }
+            }
+            // Seek once per room, then use both columns of the existing primary key.
+            // A lookup by id alone would scan the entire cache for every late batch.
+            if (unresolved.isNotEmpty()) {
+                val rooms = generateSequence("") { previous ->
+                    messageQueries.nextStoredRoom(previous).executeAsOneOrNull()
+                }.drop(1).filterNot { it.startsWith(TAB_PREFIX) }
+                for (keys in rooms.chunked(400)) {
+                    for (ids in unresolved.chunked(500)) {
+                        for (row in messageQueries.resolvedMessages(keys, ids).executeAsList()) {
+                            messageQueries.deleteTemporaryMessage(row.login, row.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Tab keys are already namespaced by platform. Never treat them as provider room IDs.
+private const val TAB_PREFIX = "tab:"
+
+internal fun ChatMessage.hasStorageKey(): Boolean =
+    id.isNotBlank() && (channelId.trim(' ').isNotEmpty() || channelName.trim(' ').isNotEmpty())
+
+private fun ChatoneDatabase.persistMessage(message: ChatMessage, onlyMissing: Boolean) {
+    // Match SQLite trim()/lower() in 1.sqm, including their space/ASCII semantics.
+    // No suitable channel key means we cannot place this message in a local history.
+    // Keep the live delivery independent of this cache write.
+    if (!message.hasStorageKey()) return
+    val room = if (message.channelId.trim(' ').isEmpty()) {
+        TAB_PREFIX + message.channelName.map { if (it in 'A'..'Z') it.lowercaseChar() else it }.joinToString("")
+    } else message.channelId
+    if (onlyMissing && messageQueries.hasStoredMessage(room, message.id).executeAsOne()) return
+    messageQueries.insertMessage(
+        id = message.id,
+        channelId = room,
+        channelName = message.channelName,
+        userId = message.userId,
+        username = message.username,
+        displayName = message.displayName,
+        message = message.message,
+        timestamp = message.timestamp,
+        color = message.color,
+        badges = if (message.badges.isEmpty()) "[]" else Json.encodeToString(message.badges),
+        emotes = if (message.emotes.isEmpty()) "[]" else Json.encodeToString(message.emotes),
+        isModerator = if (message.isModerator) 1 else 0,
+        isSubscriber = if (message.isSubscriber) 1 else 0,
+        isVip = if (message.isVip) 1 else 0,
+        isBroadcaster = if (message.isBroadcaster) 1 else 0,
+        isMention = if (message.isMention) 1 else 0,
+        isAction = if (message.isAction) 1 else 0,
+        gifs = if (message.gifs.isEmpty()) "[]" else Json.encodeToString(message.gifs)
+    )
+}
+
+internal fun ChatoneDatabase.persistChannel(channel: Channel, joinedAt: Long) = transaction {
+    val live = if (channel.isLive) 1L else 0L
+    with(channelQueries) {
+        if (getChannelById(channel.id).executeAsOneOrNull() == null) {
+            insertOrUpdateChannel(
+                channel.id, channel.login, channel.displayName, channel.profileImageUrl,
+                channel.description, channel.viewerCount.toLong(), live, channel.gameName,
+                channel.title, 0L, joinedAt
+            )
+        } else {
+            updateChannelMetadata(
+                channel.login, channel.displayName, channel.profileImageUrl, channel.description,
+                channel.viewerCount.toLong(), live, channel.gameName, channel.title, joinedAt, channel.id
+            )
+        }
+    }
+}
+
 interface ChatRepository {
     val messages: SharedFlow<ChatMessage>
     val events: SharedFlow<IrcEvent>
@@ -60,7 +152,7 @@ class ChatRepositoryImpl(
     override val connectionState: StateFlow<TwitchIrcClient.ConnectionState> = ircClient.connectionState
 
     override suspend fun connect(account: TwitchAccount) {
-        Napier.d("Connecting IRC for user: ${account.login}", tag = TAG)
+        Napier.d("Connecting authenticated IRC", tag = TAG)
         ircClient.connect(account.login, account.accessToken)
     }
 
@@ -82,21 +174,15 @@ class ChatRepositoryImpl(
 
     override suspend fun joinChannel(channelName: String) {
         if (!ChannelRef.isTwitchKey(channelName)) return
-        Napier.d("Joining channel: $channelName", tag = TAG)
+        Napier.d("Joining channel", tag = TAG)
         ircClient.joinChannel(channelName)
 
-        val channel = database.channelQueries.getChannelById(channelName).executeAsOneOrNull()
-        if (channel != null) {
-            database.channelQueries.updateLastJoined(
-                lastJoinedAt = Clock.System.now().toEpochMilliseconds(),
-                id = channelName
-            )
-        }
+        database.channelQueries.updateLastJoinedByLogin(Clock.System.now().toEpochMilliseconds(), channelName)
     }
 
     override suspend fun partChannel(channelName: String) {
         if (!ChannelRef.isTwitchKey(channelName)) return
-        Napier.d("Leaving channel: $channelName", tag = TAG)
+        Napier.d("Leaving channel", tag = TAG)
         ircClient.partChannel(channelName)
     }
 
@@ -127,7 +213,7 @@ class ChatRepositoryImpl(
                 Result.Error(Exception("Failed to search channels"))
             }
         } catch (e: Exception) {
-            Napier.e("Failed to search channels: ${e.message}", e, tag = TAG)
+            Napier.e("Failed to search channels (${e::class.simpleName})", tag = TAG)
             Result.Error(e)
         }
     }
@@ -160,26 +246,14 @@ class ChatRepositoryImpl(
 
             Result.Success(channel)
         } catch (e: Exception) {
-            Napier.e("Failed to get channel info: ${e.message}", e, tag = TAG)
+            Napier.e("Failed to get channel info (${e::class.simpleName})", tag = TAG)
             Result.Error(e)
         }
     }
 
     override suspend fun saveChannel(channel: Channel) {
-        database.channelQueries.insertOrUpdateChannel(
-            id = channel.id,
-            login = channel.login,
-            displayName = channel.displayName,
-            profileImageUrl = channel.profileImageUrl,
-            description = channel.description,
-            viewerCount = channel.viewerCount.toLong(),
-            isLive = if (channel.isLive) 1 else 0,
-            gameName = channel.gameName,
-            title = channel.title,
-            isFavorite = 0,
-            lastJoinedAt = Clock.System.now().toEpochMilliseconds()
-        )
-        Napier.d("Channel saved: ${channel.login}", tag = TAG)
+        database.persistChannel(channel, Clock.System.now().toEpochMilliseconds())
+        Napier.d("Channel saved", tag = TAG)
     }
 
     override suspend fun getChannels(): Flow<List<Channel>> = flow {
@@ -227,15 +301,18 @@ class ChatRepositoryImpl(
         )
     }
 
+    // A previous process may have committed just before losing its acknowledgement.
+    // Replayed cache rows must never replace a newer copy of the same provider ID.
+    internal suspend fun recoverMessages(messages: List<ChatMessage>) {
+        database.persistMessages(messages, onlyMissing = true)
+    }
+
     override suspend fun saveMessage(message: ChatMessage) {
-        insertMessage(message)
+        database.persistMessages(listOf(message))
     }
 
     override suspend fun saveMessages(messages: List<ChatMessage>) {
-        if (messages.isEmpty()) return
-        database.messageQueries.transaction {
-            messages.forEach { insertMessage(it) }
-        }
+        database.persistMessages(messages)
     }
 
     override suspend fun getLocalHistoryForChannel(channelId: String, limit: Long): List<ChatMessage> {
@@ -244,29 +321,6 @@ class ChatRepositoryImpl(
             .executeAsList()
             .map { it.toChatMessage() }
             .reversed()
-    }
-
-    private fun insertMessage(message: ChatMessage) {
-        database.messageQueries.insertMessage(
-            id = message.id,
-            channelId = message.channelId,
-            channelName = message.channelName,
-            userId = message.userId,
-            username = message.username,
-            displayName = message.displayName,
-            message = message.message,
-            timestamp = message.timestamp,
-            color = message.color,
-            badges = Json.encodeToString(message.badges),
-            emotes = Json.encodeToString(message.emotes),
-            isModerator = if (message.isModerator) 1 else 0,
-            isSubscriber = if (message.isSubscriber) 1 else 0,
-            isVip = if (message.isVip) 1 else 0,
-            isBroadcaster = if (message.isBroadcaster) 1 else 0,
-            isMention = if (message.isMention) 1 else 0,
-            isAction = if (message.isAction) 1 else 0,
-            gifs = Json.encodeToString(message.gifs)
-        )
     }
 
     override suspend fun getMessagesForChannel(channelId: String, limit: Long): Flow<List<ChatMessage>> = flow {
@@ -285,7 +339,7 @@ class ChatRepositoryImpl(
 
     private fun MessageEntity.toChatMessage(): ChatMessage = ChatMessage(
         id = id,
-        channelId = channelId,
+        channelId = if (channelId.startsWith(TAB_PREFIX)) "" else channelId,
         channelName = channelName,
         userId = userId,
         username = username,

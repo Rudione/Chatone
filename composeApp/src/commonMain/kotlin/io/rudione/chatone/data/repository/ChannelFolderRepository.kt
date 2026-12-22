@@ -20,13 +20,14 @@ class ChannelFolderRepository(
     }
 
     fun insertFolder(folder: ChannelFolder, sortOrder: Int = 0) {
-        queries.insertFolder(
-            id = folder.id,
-            name = folder.name,
-            color = folder.color,
-            sortOrder = sortOrder.toLong(),
-            isExpanded = if (folder.isExpanded) 1L else 0L
-        )
+        val expanded = if (folder.isExpanded) 1L else 0L
+        database.transaction {
+            if (queries.getFolderById(folder.id).executeAsOneOrNull() == null) {
+                queries.insertFolder(folder.id, folder.name, folder.color, sortOrder.toLong(), expanded)
+            } else {
+                queries.updateFolder(folder.name, folder.color, sortOrder.toLong(), expanded, folder.id)
+            }
+        }
     }
 
     fun updateFolderName(folderId: String, name: String) {
@@ -42,7 +43,19 @@ class ChannelFolderRepository(
     }
 
     fun deleteFolder(folderId: String) {
-        queries.deleteFolder(id = folderId)
+        database.transaction {
+            queries.removeAllChannelsFromFolder(folderId)
+            queries.deleteFolder(id = folderId)
+        }
+    }
+
+    internal fun moveChannel(channelKey: String, to: String?) {
+        database.transaction {
+            if (to != null) requireNotNull(queries.getFolderById(to).executeAsOneOrNull())
+            // Legacy databases can contain more than one previous membership.
+            queries.removeAllFoldersForChannel(channelKey)
+            if (to != null) addChannelToFolder(channelKey, to)
+        }
     }
 
     fun addChannelToFolder(channelId: String, folderId: String, sortOrder: Int = 0) {

@@ -18,6 +18,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -49,6 +51,13 @@ class ChatFollowSceneTest {
     private var hoverPaused by mutableStateOf(false)
     private var lastRowHeight by mutableIntStateOf(ROW_HEIGHT)
     private val dispatcher = StandardTestDispatcher()
+    private var pulledPx = 0f
+    private val measurePull = object : NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (consumed.y > 0) pulledPx += consumed.y
+            return Offset.Zero
+        }
+    }
 
     private val scene = ImageComposeScene(
         width = WIDTH,
@@ -73,6 +82,7 @@ class ChatFollowSceneTest {
             state = state,
             modifier = Modifier.fillMaxWidth().height(viewportHeight.dp)
                 .then(if (trackTouches) Modifier.holdChatFollowing(followState) else Modifier)
+                .nestedScroll(measurePull)
                 .nestedScroll(followState.nestedScrollConnection)
         ) {
             items(rows, key = { it }, contentType = { "row" }) { row ->
@@ -139,6 +149,30 @@ class ChatFollowSceneTest {
         scene.sendPointerEvent(PointerEventType.Move, Offset(CENTER.x, y), type = PointerType.Touch, timeMillis = clockMillis)
         scene.sendPointerEvent(PointerEventType.Release, Offset(CENTER.x, y), type = PointerType.Touch, timeMillis = clockMillis)
         settle()
+    }
+
+    @Test
+    fun measureSyntheticBurstsWhenRequested() {
+        if (System.getenv("CHATONE_SCENE_METRICS") != "1") return
+        val runtime = Runtime.getRuntime()
+        fun used() = runtime.totalMemory() - runtime.freeMemory()
+        append(100)
+        frames()
+        val before = used()
+        val cpu = java.lang.management.ManagementFactory.getThreadMXBean()
+        val start = cpu.currentThreadCpuTime
+        val durations = LongArray(200) {
+            val at = System.nanoTime()
+            append(25)
+            frames(1)
+            System.nanoTime() - at
+        }
+        val cpuNs = cpu.currentThreadCpuTime - start
+        durations.sort()
+        println("scene frames=200 medianNs=${durations[99]} p95Ns=${durations[189]} " +
+            "threadCpuNs=$cpuNs usedBefore=$before usedAfter=${used()}")
+        frames()
+        assertTrue(atBottom())
     }
 
     @Test
@@ -287,7 +321,11 @@ class ChatFollowSceneTest {
     @Test
     fun aTinyWheelNudgeSpringsBackToTheBottom() {
         frames()
-        wheel(-1f)
+        // A whole notch can exceed the 12 dp threshold on Windows. Inject a
+        // fractional notch and assert that it actually moved the list.
+        pulledPx = 0f
+        wheel(-0.2f)
+        assertTrue(pulledPx > 0 && pulledPx <= ChatFollowPauseThreshold.value, "Pull was $pulledPx px")
         assertFalse(follow.isPausedByScroll)
         assertTrue(atBottom())
     }

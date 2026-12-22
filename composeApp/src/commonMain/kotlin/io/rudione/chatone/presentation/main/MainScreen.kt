@@ -1,6 +1,7 @@
 package io.rudione.chatone.presentation.main
 
 import io.rudione.chatone.domain.model.ChannelRef
+import io.rudione.chatone.domain.model.MentionKey
 import io.rudione.chatone.presentation.components.LocalSidebarExpanded
 import io.rudione.chatone.presentation.components.LocalStreamerPrivacy
 import io.rudione.chatone.presentation.text.resolve
@@ -88,6 +89,7 @@ import io.rudione.chatone.presentation.main.components.sidebar.ChannelTabBar
 import io.rudione.chatone.presentation.settings.DetachedSettingsWindow
 import io.rudione.chatone.presentation.settings.SettingsEffect
 import io.rudione.chatone.presentation.chat.multichat.MultiChatRootSetup
+import io.rudione.chatone.presentation.chat.multichat.PersistChatPanels
 import io.rudione.chatone.presentation.account.AccountAutoConnectEffect
 import io.rudione.chatone.data.repository.AccountManager
 import io.rudione.chatone.data.repository.AuthRepository
@@ -188,6 +190,7 @@ private fun MainScreenContent(
     if (!chatOnScreen) ReportLaunchStage(LaunchStage.Ready)
 
     MultiChatRootSetup()
+    PersistChatPanels(state.accounts, state.isGuest)
     ChannelMenuRequestEffects(viewModel, state.activeChannelLogin)
     ScreenChatChannelSync(remember(state.openChannels) { state.openChannels.map { it.login } })
     val inputCapabilities = rememberInputCapabilities()
@@ -1131,7 +1134,9 @@ private fun MainScreenContent(
                                 if (!state.showWhisperPanel) viewModel.sendEvent(MainEvent.ToggleWhisperPanel)
                             } else {
                                 viewModel.sendEvent(MainEvent.SelectChannel(toast.channelLogin, toast.messageId))
-                                toast.messageId?.let { viewModel.sendEvent(MainEvent.MarkMentionRead(it)) }
+                                toast.messageId?.let { id ->
+                                    viewModel.sendEvent(MainEvent.MarkMentionRead(MentionKey(toast.channelLogin, id)))
+                                }
                             }
                         },
                         onDismiss = { mentionToastVisible = false }

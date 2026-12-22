@@ -1,77 +1,99 @@
 package io.rudione.chatone.presentation.account
 
+import com.russhwolf.settings.Settings
 import io.rudione.chatone.data.repository.AccountManager
 import io.github.aakira.napier.Napier
 import io.rudione.chatone.presentation.settings.SettingsViewModel
 import io.rudione.chatone.util.settings.SettingsImportExport
 
-class PerAccountSettingsLoader(private val accountManager: AccountManager) {
+class PerAccountSettingsLoader internal constructor(
+    private val accountManager: AccountManager,
+    private val settings: Settings,
+    private val notifyChange: () -> Unit
+) {
+    constructor(accountManager: AccountManager) : this(
+        accountManager, SettingsViewModel.settings, { SettingsViewModel.notifyExternalChange() }
+    )
 
     companion object {
         private const val TAG = "PerAccountSettings"
     }
 
     private fun currentSnapshotJson(): String =
-        SettingsImportExport.toJson(SettingsImportExport.snapshot(SettingsViewModel.settings))
-
-    private fun apply(json: String): Boolean {
-        val backup = SettingsImportExport.fromJson(json) ?: return false
-        if (backup.values.isEmpty()) return false
-        SettingsImportExport.applyReplace(SettingsViewModel.settings, backup)
-        return true
-    }
+        SettingsImportExport.toJson(SettingsImportExport.snapshot(settings))
 
     fun captureFor(userId: String) {
         val json = currentSnapshotJson()
         if (userId.isNotBlank() && accountManager.isOverrideEnabled(userId)) {
             accountManager.saveSettingsOverrideJson(userId, json)
-            Napier.d("Captured settings profile for $userId", tag = TAG)
+            Napier.d("Captured account settings profile", tag = TAG)
         } else {
             accountManager.saveGlobalBaseJson(json)
             Napier.d("Captured global base settings", tag = TAG)
         }
     }
 
-    fun applyFor(userId: String): Boolean {
-        val applied = if (userId.isNotBlank() && accountManager.isOverrideEnabled(userId)) {
-            val stored = accountManager.getSettingsOverrideJson(userId)
-            if (stored.isNullOrBlank()) {
-                accountManager.saveSettingsOverrideJson(userId, currentSnapshotJson())
-                false
-            } else {
-                apply(stored)
-            }
+    fun applyFor(userId: String): Boolean = applyFor(userId) {}
+
+    private fun applyFor(userId: String, commit: () -> Unit): Boolean {
+        val target = if (isAccountUsingCustom(userId)) {
+            accountManager.getSettingsOverrideJson(userId)
         } else {
-            val base = accountManager.getGlobalBaseJson()
-            if (base.isNullOrBlank()) false else apply(base)
+            accountManager.getGlobalBaseJson()
         }
-        if (applied) {
-            Napier.d("Applied settings profile for ${userId.ifBlank { "<global>" }}", tag = TAG)
-            SettingsViewModel.notifyExternalChange()
+        if (target.isNullOrBlank()) return false
+        val backup = SettingsImportExport.fromProfileJson(target) ?: return false
+        SettingsImportExport.applyProfile(settings, backup, commit)
+        notifyChange()
+        return true
+    }
+
+    internal fun switchProfile(previousId: String, nextId: String) {
+        if (previousId == nextId) return
+        check(previousId == accountManager.activeAccountId.value)
+        if (!isAccountUsingCustom(previousId) && !isAccountUsingCustom(nextId)) {
+            accountManager.setActiveAccount(nextId)
+            return
         }
-        return applied
+        captureFor(previousId)
+        check(applyFor(nextId) { accountManager.setActiveAccount(nextId) }) { "Account settings unavailable" }
     }
 
     fun setOverrideEnabled(userId: String, enabled: Boolean) {
-        if (userId.isBlank()) return
+        trySetOverrideEnabled(userId, enabled)
+    }
+
+    internal fun trySetOverrideEnabled(userId: String, enabled: Boolean): Boolean {
+        if (userId.isBlank()) return false
+        if (isAccountUsingCustom(userId) == enabled) return true
         val activeId = accountManager.activeAccountId.value
-        if (enabled) {
-            val activeUsesOverride =
-                activeId.isNotBlank() && accountManager.isOverrideEnabled(activeId)
-            if (!activeUsesOverride) {
-                accountManager.saveGlobalBaseJson(currentSnapshotJson())
-            }
-            accountManager.saveSettingsOverrideJson(userId, currentSnapshotJson())
-            accountManager.setOverrideEnabled(userId, true)
-        } else {
-            accountManager.setOverrideEnabled(userId, false)
-            accountManager.saveSettingsOverrideJson(userId, null)
-            if (userId == activeId) {
-                val base = accountManager.getGlobalBaseJson()
-                if (!base.isNullOrBlank() && apply(base)) {
-                    SettingsViewModel.notifyExternalChange()
+        return try {
+            if (enabled) {
+                val snapshot = currentSnapshotJson()
+                if (!isAccountUsingCustom(activeId)) accountManager.saveGlobalBaseJson(snapshot)
+                accountManager.saveSettingsOverrideJson(userId, snapshot)
+                accountManager.setOverrideEnabled(userId, true)
+            } else {
+                if (userId == activeId) {
+                    if (!applyFor("") { accountManager.setOverrideEnabled(userId, false) }) return false
+                } else {
+                    accountManager.setOverrideEnabled(userId, false)
+                }
+                // The flag is committed. A stale, disabled snapshot must not undo the switch.
+                try {
+                    accountManager.saveSettingsOverrideJson(userId, null)
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    Napier.w("Could not remove disabled settings", tag = TAG)
                 }
             }
+            true
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Napier.w("Account settings unavailable", tag = TAG)
+            false
         }
     }
 

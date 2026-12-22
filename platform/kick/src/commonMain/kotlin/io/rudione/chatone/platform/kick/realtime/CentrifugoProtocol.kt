@@ -58,7 +58,7 @@ internal class CentrifugoProtocol(private val json: Json) : RealtimeProtocol {
         val root = JsonPayload.parseObject(line, json) ?: return RealtimeFrame.Ignored
         if (root.isEmpty()) return RealtimeFrame.Ping
         val push = root["push"] as? JsonObject
-        if (push != null) return decodePush(push)
+        if (push != null) return decodePush(push, line.length)
         val id = root["id"]?.jsonPrimitive?.longOrNull ?: return RealtimeFrame.Ignored
         val request = synchronized(lock) { pending.remove(id) } ?: return RealtimeFrame.Ignored
         val error = root["error"] as? JsonObject
@@ -84,7 +84,7 @@ internal class CentrifugoProtocol(private val json: Json) : RealtimeProtocol {
         }
     }
 
-    private fun decodePush(push: JsonObject): RealtimeFrame {
+    private fun decodePush(push: JsonObject, encodedChars: Int): RealtimeFrame {
         if (push.containsKey("disconnect")) return RealtimeFrame.Disconnected
         val topic = push["channel"]?.jsonPrimitive?.contentOrNull ?: return RealtimeFrame.Ignored
         if (push.containsKey("unsubscribe")) {
@@ -93,7 +93,7 @@ internal class CentrifugoProtocol(private val json: Json) : RealtimeProtocol {
         val publication = (push["pub"] as? JsonObject)?.get("data") as? JsonObject ?: return RealtimeFrame.Ignored
         val event = publication["event"]?.jsonPrimitive?.contentOrNull ?: return RealtimeFrame.Ignored
         val data = JsonPayload.objectOf(publication["data"], json) ?: return RealtimeFrame.Ignored
-        return RealtimeFrame.Publication(topic, RealtimeProtocol.eventName(event), data)
+        return RealtimeFrame.Publication(topic, RealtimeProtocol.eventName(event), data, encodedChars)
     }
 
     private fun refreshDelay(reply: JsonObject): Long? {

@@ -1,6 +1,23 @@
 package io.rudione.chatone.util.security
 
 import com.russhwolf.settings.Settings
+import kotlin.coroutines.cancellation.CancellationException
+
+internal fun protectedValue(
+    plain: String,
+    protect: (String) -> String?,
+    recover: (String) -> String?
+): String? {
+    if (plain.isEmpty()) return ""
+    return try {
+        val payload = protect(plain)?.takeIf { it.isNotEmpty() } ?: return null
+        if (recover(payload) == plain) SecretVault.PREFIX + payload else null
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+}
 
 expect object PlatformSecretCipher {
     val backendName: String
@@ -21,8 +38,12 @@ object SecretVault {
 
     fun seal(plain: String): String {
         if (plain.isEmpty() || isSealed(plain)) return plain
-        return PlatformSecretCipher.seal(plain)?.let { PREFIX + it } ?: plain
+        return checkNotNull(sealForStorage(plain)) { "Protected storage unavailable" }
     }
+
+    /** Fresh input is never trusted just because it starts with the storage prefix. */
+    fun sealForStorage(plain: String): String? =
+        protectedValue(plain, PlatformSecretCipher::seal, PlatformSecretCipher::open)
 
     fun open(stored: String): String {
         if (!isSealed(stored)) return stored
@@ -31,18 +52,40 @@ object SecretVault {
 }
 
 fun Settings.putSecret(key: String, value: String) {
-    if (value.isEmpty()) {
-        remove(key)
-        return
+    tryPutSecret(key, value)
+}
+
+fun Settings.tryPutSecret(key: String, value: String): Boolean {
+    return try {
+        val next = if (value.isEmpty()) null else SecretVault.sealForStorage(value) ?: return false
+        val previous = getStringOrNull(key)
+        if (next == previous) return true
+        try {
+            if (next == null) remove(key) else putString(key, next)
+            check(if (next == null) !hasKey(key) else getStringOrNull(key) == next)
+            true
+        } catch (failure: Exception) {
+            // Some backends throw after persisting, including on the verification read.
+            try {
+                if (previous == null) remove(key) else putString(key, previous)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The backend is still unavailable. Never report success.
+            }
+            throw failure
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
     }
-    putString(key, SecretVault.seal(value))
 }
 
 fun Settings.getSecret(key: String): String {
     val stored = getStringOrNull(key) ?: return ""
     if (stored.isEmpty()) return ""
     if (SecretVault.isSealed(stored)) return SecretVault.open(stored)
-    val resealed = SecretVault.seal(stored)
-    if (resealed != stored) putString(key, resealed)
+    if (getStringOrNull(key) == stored) tryPutSecret(key, stored)
     return stored
 }

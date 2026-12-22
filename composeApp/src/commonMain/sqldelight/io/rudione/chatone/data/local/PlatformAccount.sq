@@ -26,5 +26,11 @@ SELECT * FROM PlatformAccountEntity WHERE platform = ? AND userId = ?;
 updateTokens:
 UPDATE PlatformAccountEntity SET accessToken = ?, refreshToken = ?, expiresAt = ?, scopes = ? WHERE platform = ? AND userId = ?;
 
+resealIfUnchanged:
+UPDATE PlatformAccountEntity
+SET accessToken = :sealedAccess, refreshToken = :sealedRefresh
+WHERE platform = :platform AND userId = :userId
+  AND accessToken = :oldAccess AND refreshToken = :oldRefresh AND expiresAt = :oldExpiry;
+
 deleteAccount:
 DELETE FROM PlatformAccountEntity WHERE platform = ? AND userId = ?;

@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.IBinder
 import io.github.aakira.napier.Napier
 import io.rudione.chatone.data.repository.ChatRepository
+import io.rudione.chatone.data.local.DatabaseStartup
 import io.rudione.chatone.data.repository.NotificationPreferencesRepository
 import io.rudione.chatone.util.system.AndroidNotifier
 import org.koin.android.ext.android.inject
@@ -15,6 +16,7 @@ import org.koin.android.ext.android.inject
 class ChatBackgroundService : Service() {
 
     private val chatRepository: ChatRepository by inject()
+    private val startup: DatabaseStartup by inject()
     private val preferences: NotificationPreferencesRepository by inject()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -25,7 +27,7 @@ class ChatBackgroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!enterForeground()) {
+        if (startup.state.value != DatabaseStartup.State.Ready || !enterForeground()) {
             stopSelf()
             return START_NOT_STICKY
         }

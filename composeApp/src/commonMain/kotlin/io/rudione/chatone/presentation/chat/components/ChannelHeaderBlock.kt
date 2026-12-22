@@ -51,6 +51,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.rudione.chatone.data.remote.dto.ChannelData
@@ -181,7 +183,8 @@ internal fun ChannelHeaderBlock(
         }
     }
 
-    Box(modifier = Modifier.padding(horizontal = if (metrics.compact) 0.dp else 4.dp)) {
+    val header = if (phoneStyle) Modifier.reserveChatActions(metrics.button) else Modifier
+    Box(modifier = header.padding(horizontal = if (metrics.compact) 0.dp else 4.dp)) {
         headerCore()
 
         ChannelOptionsMenu(
@@ -218,6 +221,20 @@ internal fun ChannelHeaderBlock(
     }
 }
 
+// Keep the toolbar swipe target clear of the system back gesture at the screen edge.
+// A horizontally scrolling parent measures its children with unbounded width.
+internal fun Modifier.reserveChatActions(button: Dp): Modifier =
+    reserveTrailingSpace(maxOf(64.dp, button * 2))
+
+internal fun Modifier.reserveTrailingSpace(width: Dp): Modifier = layout { measurable, constraints ->
+    val limit = if (constraints.hasBoundedWidth) {
+        val reserved = width.roundToPx().coerceAtMost(constraints.maxWidth / 2)
+        constraints.copy(maxWidth = (constraints.maxWidth - reserved).coerceAtLeast(constraints.minWidth))
+    } else constraints
+    val header = measurable.measure(limit)
+    layout(header.width, header.height) { header.placeRelative(0, 0) }
+}
+
 @Composable
 private fun PhoneChannelHeader(
     title: String,
@@ -236,6 +253,7 @@ private fun PhoneChannelHeader(
     val titleRow: @Composable () -> Unit = {
         Text(
             title,
+            modifier = Modifier.reserveTrailingSpace(12.dp),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,

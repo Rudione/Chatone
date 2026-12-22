@@ -1,6 +1,8 @@
 package io.rudione.chatone.util.settings
 
 import com.russhwolf.settings.Settings
+import io.rudione.chatone.domain.model.ImageUploaderConfig
+import io.rudione.chatone.util.security.SecretVault
 import io.github.aakira.napier.Napier
 import kotlin.time.Clock
 import kotlinx.serialization.Serializable
@@ -90,6 +92,20 @@ object SettingsImportExport {
         "image_uploader_config"
     )
 
+    private val PORTABLE_INTS = setOf(
+        "timestamp_format", "scrollback_limit", "emote_size", "font_size", "default_timeout",
+        "channel_navigation", "mention_sound_cooldown_ms", "pause_hotkey_mode", "show_inline_images",
+        "inline_image_max_height", "clip_preview_width", "chat_message_scale_percent", "accent_color_index"
+    )
+    private val PORTABLE_FLOATS = setOf("mention_volume", "ui_scale")
+    private val PORTABLE_FLAGS = setOf(
+        "dark_theme", "show_deleted", "show_whispers_in_chat", "show_badges", "confirm_mod_actions",
+        "mention_sound", "mention_sound_media_volume", "always_on_top", "hide_sidebar", "pause_on_hover",
+        "show_chat_gifs", "emote_picker_mouse_leave", "show_chat_header", "smooth_chat_enabled",
+        "alternate_row_bg", "show_default_delete", "show_default_timeout", "show_default_ban",
+        "mod_buttons_on_hover", "mod_buttons_in_chat", "disable_scroll_on_alt"
+    )
+
     private const val KEY_IMAGE_UPLOADER = "image_uploader_config"
     private const val UPLOADER_ENABLED_FIELD = "enabled"
     private val LOCAL_FILE_KEYS = setOf("wallpaper_path", "custom_sound_path")
@@ -100,12 +116,19 @@ object SettingsImportExport {
 
     internal fun withSecretsRedacted(key: String, element: JsonElement): JsonElement {
         if (key != KEY_IMAGE_UPLOADER) return element
-        val text = (element as? JsonPrimitive)?.contentOrNull ?: return element
-        if ((SECRET_FIELDS + SECRET_LIST_FIELDS).none { text.contains("\"$it\"") }) return element
+        val raw = (element as? JsonPrimitive)?.contentOrNull ?: return JsonPrimitive("")
+        val text = SecretVault.open(raw)
         return try {
             val obj = json.parseToJsonElement(text).jsonObject
             val cleaned = buildMap {
                 putAll(obj)
+                // Custom endpoints can carry credentials in their path, query or user info.
+                val url = (obj["requestUrl"] as? JsonPrimitive)?.contentOrNull
+                if (url != null && url != ImageUploaderConfig.DEFAULT_REQUEST_URL &&
+                    url != "https://catbox.moe/user/api.php") {
+                    put("requestUrl", JsonPrimitive(""))
+                    put("enabled", JsonPrimitive(false))
+                }
                 SECRET_FIELDS.forEach { field ->
                     if (field in obj) put(field, JsonPrimitive(""))
                 }
@@ -115,7 +138,7 @@ object SettingsImportExport {
             }
             JsonPrimitive(JsonObject(cleaned).toString())
         } catch (e: Exception) {
-            Napier.w("Settings export: failed to redact $key: ${e.message}", tag = "SettingsIO")
+            Napier.w("Settings export: failed to redact uploader", tag = "SettingsIO")
             JsonPrimitive("")
         }
     }
@@ -124,23 +147,17 @@ object SettingsImportExport {
         val map = mutableMapOf<String, JsonElement>()
         for (key in PORTABLE_KEYS) {
             try {
-                if (!settings.hasKey(key)) continue
-                val raw: JsonElement = run {
-                    val asString = settings.getStringOrNull(key)
-                    if (asString != null) return@run JsonPrimitive(asString)
-                    val asInt = settings.getIntOrNull(key)
-                    if (asInt != null) return@run JsonPrimitive(asInt)
-                    val asLong = settings.getLongOrNull(key)
-                    if (asLong != null) return@run JsonPrimitive(asLong)
-                    val asFloat = settings.getFloatOrNull(key)
-                    if (asFloat != null) return@run JsonPrimitive(asFloat)
-                    val asBool = settings.getBooleanOrNull(key)
-                    if (asBool != null) return@run JsonPrimitive(asBool)
-                    JsonPrimitive("")
+                val raw = readValue(settings, key) ?: continue
+                map[key] = when {
+                    redactSecrets -> withSecretsRedacted(key, raw)
+                    key == KEY_IMAGE_UPLOADER -> checkNotNull(protectedUploader(raw, legacy = true)) {
+                        "Cannot capture protected settings"
+                    }
+                    else -> normalizeValue(key, raw)
                 }
-                map[key] = if (redactSecrets) withSecretsRedacted(key, raw) else raw
             } catch (e: Exception) {
-                Napier.w("Settings export: failed to read key=$key: ${e.message}", tag = "SettingsIO")
+                if (!redactSecrets) throw e
+                Napier.w("Settings export: failed to read key=$key", tag = "SettingsIO")
             }
         }
         return SettingsBackup(
@@ -150,20 +167,75 @@ object SettingsImportExport {
         )
     }
 
-    fun applyReplace(settings: Settings, backup: SettingsBackup) {
-        for (key in PORTABLE_KEYS) {
-            try {
-                if (settings.hasKey(key)) settings.remove(key)
-            } catch (_: Exception) {}
+    private fun protectedUploader(element: JsonElement, legacy: Boolean): JsonPrimitive? {
+        val raw = (element as? JsonPrimitive)?.contentOrNull ?: return null
+        if (legacy && raw.isEmpty()) return JsonPrimitive("")
+        if (legacy && SecretVault.isSealed(raw)) {
+            val text = SecretVault.open(raw)
+            runCatching { json.decodeFromString<ImageUploaderConfig>(text) }.getOrNull() ?: return null
+            return JsonPrimitive(raw)
         }
-        for ((key, element) in backup.values) {
-            if (key !in PORTABLE_KEYS) continue
-            writeValue(settings, key, element)
+        val config = runCatching { json.decodeFromString<ImageUploaderConfig>(raw) }.getOrNull() ?: return null
+        val plain = if (!legacy) config else {
+            var unreadable = false
+            val decoded = config.opened { value ->
+                SecretVault.open(value).also { if (value.isNotEmpty() && it.isEmpty()) unreadable = true }
+            }
+            if (unreadable) return null
+            decoded
+        }
+        return SecretVault.sealForStorage(json.encodeToString(ImageUploaderConfig.serializer(), plain))
+            ?.let { JsonPrimitive(it) }
+    }
+
+    fun applyReplace(settings: Settings, backup: SettingsBackup) = apply(settings, backup, legacy = true)
+
+    internal fun applyProfile(settings: Settings, backup: SettingsBackup, commit: () -> Unit) =
+        apply(settings, backup, legacy = true, commit = commit)
+
+    private fun apply(settings: Settings, backup: SettingsBackup, legacy: Boolean, commit: () -> Unit = {}) {
+        // Validate the new profile and read a rollback snapshot before the first write.
+        val next = PORTABLE_KEYS.associateWith { key ->
+            val value = backup.values[key] ?: return@associateWith null
+            if (key == KEY_IMAGE_UPLOADER) {
+                checkNotNull(protectedUploader(value, legacy)) { "Cannot restore protected settings" }
+            } else {
+                normalizeValue(key, value)
+            }
+        }
+        val previous = PORTABLE_KEYS.associateWith { readValue(settings, it) }
+        val attempted = ArrayList<String>()
+        try {
+            for ((key, value) in next) {
+                if (value == previous[key]) continue
+                attempted.add(key)
+                replaceValue(settings, key, value)
+            }
+            commit()
+        } catch (error: Exception) {
+            for (key in attempted.asReversed()) {
+                try {
+                    replaceValue(settings, key, previous[key])
+                } catch (_: Exception) {
+                    Napier.e("Failed to restore a setting after a write error", tag = "SettingsIO")
+                }
+            }
+            throw error
         }
     }
 
-    fun applyUntrusted(settings: Settings, backup: SettingsBackup) {
-        applyReplace(settings, sanitizeUntrusted(backup))
+    fun applyUntrusted(settings: Settings, backup: SettingsBackup): Boolean {
+        val sanitized = sanitizeUntrusted(backup)
+        if (sanitized.values.isEmpty()) return false
+        return try {
+            apply(settings, sanitized, legacy = false)
+            true
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Napier.w("Settings import failed to store settings", tag = "SettingsIO")
+            false
+        }
     }
 
     internal fun sanitizeUntrusted(backup: SettingsBackup): SettingsBackup {
@@ -198,38 +270,91 @@ object SettingsImportExport {
 
     private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z' || this in 'A'..'Z'
 
-    private fun writeValue(settings: Settings, key: String, element: JsonElement) {
-        if (element !is JsonPrimitive) return
-        try {
-            when {
-                element.isString -> settings.putString(key, element.contentOrNull ?: "")
-                element.booleanOrNull != null -> settings.putBoolean(key, element.boolean)
-                element.intOrNull != null -> settings.putInt(key, element.intOrNull!!)
-                element.longOrNull != null -> settings.putLong(key, element.longOrNull!!)
-                element.floatOrNull != null -> settings.putFloat(key, element.floatOrNull!!)
-                element.doubleOrNull != null -> settings.putFloat(key, element.doubleOrNull!!.toFloat())
-                else -> settings.putString(key, element.contentOrNull ?: "")
+    private inline fun <T> readType(read: () -> T?): T? = try {
+        read()
+    } catch (_: ClassCastException) {
+        // SharedPreferences has typed keys. Trying a different accessor is expected.
+        null
+    }
+
+    private fun readValue(settings: Settings, key: String): JsonPrimitive? {
+        if (!settings.hasKey(key)) return null
+        // Numeric NSUserDefaults keys may also have a string representation.
+        val expected = when (key) {
+            in PORTABLE_FLAGS -> readType { settings.getBooleanOrNull(key) }?.let(::JsonPrimitive)
+            in PORTABLE_INTS -> readType { settings.getIntOrNull(key) }?.let(::JsonPrimitive)
+            in PORTABLE_FLOATS -> readType { settings.getFloatOrNull(key) }?.let(::JsonPrimitive)
+            else -> readType { settings.getStringOrNull(key) }?.let(::JsonPrimitive)
+        }
+        return expected
+            ?: readType { settings.getStringOrNull(key) }?.let(::JsonPrimitive)
+            ?: readType { settings.getIntOrNull(key) }?.let(::JsonPrimitive)
+            ?: readType { settings.getLongOrNull(key) }?.let(::JsonPrimitive)
+            ?: readType { settings.getFloatOrNull(key) }?.let(::JsonPrimitive)
+            ?: readType { settings.getBooleanOrNull(key) }?.let(::JsonPrimitive)
+            ?: error("Unsupported value in portable settings")
+    }
+
+    private fun normalizeValue(key: String, value: JsonElement): JsonPrimitive {
+        val raw = (value as? JsonPrimitive)?.contentOrNull ?: error("Invalid portable setting")
+        return when (key) {
+            in PORTABLE_FLAGS -> JsonPrimitive(when (raw.lowercase()) {
+                "true", "1" -> true
+                "false", "0" -> false
+                else -> error("Invalid boolean setting")
+            })
+            in PORTABLE_INTS -> {
+                // Older backups may contain an on/off flag from before the mode picker.
+                val oldMode = if (key == "show_inline_images") {
+                    raw.lowercase().toBooleanStrictOrNull()?.let { if (it) 0 else 1 }
+                } else null
+                JsonPrimitive(checkNotNull(raw.toIntOrNull() ?: oldMode) { "Invalid integer setting" })
             }
-        } catch (e: Exception) {
-            Napier.w("Settings import: failed to write key=$key: ${e.message}", tag = "SettingsIO")
+            "ui_scale" -> JsonPrimitive(checkNotNull(raw.toFloatOrNull()?.takeIf { it in 0.7f..2f }) {
+                "Invalid interface scale"
+            })
+            "mention_volume" -> JsonPrimitive(checkNotNull(raw.toFloatOrNull()?.takeIf { it in 0f..1f }) {
+                "Invalid mention volume"
+            })
+            else -> JsonPrimitive(raw)
+        }
+    }
+
+    private fun replaceValue(settings: Settings, key: String, element: JsonPrimitive?) {
+        when {
+            element == null -> settings.remove(key)
+            element.isString -> settings.putString(key, element.contentOrNull ?: "")
+            element.booleanOrNull != null -> settings.putBoolean(key, element.boolean)
+            element.intOrNull != null -> settings.putInt(key, element.intOrNull!!)
+            element.longOrNull != null -> settings.putLong(key, element.longOrNull!!)
+            element.floatOrNull != null -> settings.putFloat(key, element.floatOrNull!!)
+            else -> error("Invalid portable setting")
         }
     }
 
     fun toJson(backup: SettingsBackup): String =
         json.encodeToString(SettingsBackup.serializer(), backup)
 
+    // Account snapshots must be complete local backups. Import also accepts loose JSON and CSV.
+    internal fun fromProfileJson(text: String): SettingsBackup? = runCatching {
+        val root = json.parseToJsonElement(text).jsonObject
+        if ("values" !in root) return null
+        json.decodeFromString(SettingsBackup.serializer(), text).takeIf { it.version == 1 }
+    }.getOrNull()
+
     fun fromJson(text: String): SettingsBackup? {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return null
         if (looksLikeCsv(trimmed)) return fromCsv(trimmed)
         return runCatching {
-            json.decodeFromString(SettingsBackup.serializer(), trimmed)
-        }.getOrElse {
-            runCatching {
-                val obj = json.parseToJsonElement(trimmed).jsonObject
-                SettingsBackup(values = obj.toMap())
-            }.getOrNull()
-        }
+            val root = json.parseToJsonElement(trimmed).jsonObject
+            if (root.keys.any { it == "values" || it == "version" || it == "exportedAt" }) {
+                fromProfileJson(trimmed)
+            } else {
+                root.toMap().takeIf { values -> values.keys.any { it in PORTABLE_KEYS } }
+                    ?.let { SettingsBackup(values = it) }
+            }
+        }.getOrNull()
     }
 
     private fun looksLikeCsv(text: String): Boolean {

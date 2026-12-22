@@ -84,11 +84,12 @@ class MacKeychainKeyTest {
     }
 
     @Test
-    fun malformedKeyIsReplaced() {
+    fun malformedKeyIsPreservedForRecovery() {
         val security = FakeSecurity(stored = "not-a-key")
 
-        assertContentEquals(fresh, resolver(security).resolve())
-        assertEquals(encode(fresh), security.stored)
+        assertNull(resolver(security).resolve())
+        assertTrue(security.writes.isEmpty())
+        assertEquals("not-a-key", security.stored)
     }
 
     @Test

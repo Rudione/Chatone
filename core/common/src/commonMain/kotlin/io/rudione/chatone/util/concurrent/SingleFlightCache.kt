@@ -22,30 +22,39 @@ class SingleFlightCache<T : Any>(
     private val lock = SynchronizedObject()
     private val entries = LinkedHashMap<String, Entry<T>>()
     private val pending = HashMap<String, Deferred<T?>>()
+    private var generation = 0L
 
     fun peek(key: String): T? = synchronized(lock) { settled(key)?.value }
 
     suspend fun load(key: String, produce: suspend () -> T?): T? {
         val flight = synchronized(lock) {
             settled(key)?.let { return it.value }
-            pending.getOrPut(key) { scope.async(start = CoroutineStart.LAZY) { land(key, produce) } }
+            pending.getOrPut(key) {
+                val started = generation
+                scope.async(start = CoroutineStart.LAZY) { land(key, started, produce) }
+            }
         }
         flight.start()
         return flight.await()
     }
 
-    fun clear() = synchronized(lock) { entries.clear() }
+    fun clear() = synchronized(lock) {
+        generation++
+        entries.clear()
+        pending.clear()
+    }
 
-    private suspend fun land(key: String, produce: suspend () -> T?): T? {
+    private suspend fun land(key: String, started: Long, produce: suspend () -> T?): T? {
         val value = try {
             produce()
         } catch (cancelled: CancellationException) {
-            synchronized(lock) { pending.remove(key) }
+            synchronized(lock) { if (started == generation) pending.remove(key) }
             throw cancelled
         } catch (failure: Exception) {
             null
         }
         synchronized(lock) {
+            if (started != generation) return value
             pending.remove(key)
             entries.remove(key)
             entries[key] = Entry(value, nowMs())

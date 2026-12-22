@@ -1,5 +1,5 @@
 CREATE TABLE MessageEntity (
-    id TEXT NOT NULL PRIMARY KEY,
+    id TEXT NOT NULL,
     channelId TEXT NOT NULL,
     channelName TEXT NOT NULL,
     userId TEXT NOT NULL,
@@ -16,39 +16,59 @@ CREATE TABLE MessageEntity (
     isBroadcaster INTEGER NOT NULL DEFAULT 0,
     isMention INTEGER NOT NULL DEFAULT 0,
     isAction INTEGER NOT NULL DEFAULT 0,
-    gifs TEXT NOT NULL DEFAULT '[]'
+    gifs TEXT NOT NULL DEFAULT '[]',
+    PRIMARY KEY (channelId, id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_message_channel_user ON MessageEntity(channelId, userId);
+CREATE INDEX IF NOT EXISTS idx_message_channel_time ON MessageEntity(channelId, timestamp);
 
 insertMessage:
 INSERT OR REPLACE INTO MessageEntity(id, channelId, channelName, userId, username, displayName, message, timestamp, color, badges, emotes, isModerator, isSubscriber, isVip, isBroadcaster, isMention, isAction, gifs)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+hasStoredMessage:
+SELECT EXISTS(SELECT 1 FROM MessageEntity WHERE channelId = ? AND id = ?);
+
 getMessagesByChannel:
-SELECT * FROM MessageEntity 
+SELECT * FROM MessageEntity
 WHERE channelId = ?
-ORDER BY timestamp DESC
+ORDER BY timestamp DESC, id DESC
 LIMIT ?;
 
 getRecentMessages:
 SELECT * FROM MessageEntity
 WHERE channelId = ? AND timestamp > ?
-ORDER BY timestamp ASC;
+ORDER BY timestamp ASC, id ASC;
 
 getMessagesByChannelAndUser:
 SELECT * FROM MessageEntity
 WHERE channelId = ? AND userId = ?
-ORDER BY timestamp DESC
+ORDER BY timestamp DESC, id DESC
 LIMIT ?;
+
+hasTemporaryRooms:
+SELECT EXISTS(SELECT 1 FROM MessageEntity WHERE channelId GLOB 'tab:*');
+
+deleteTemporaryMessage:
+DELETE FROM MessageEntity WHERE channelId = 'tab:' || lower(:channelName) AND id = :id;
+
+nextStoredRoom:
+SELECT channelId FROM MessageEntity
+WHERE channelId > :previous
+ORDER BY channelId LIMIT 1;
+
+resolvedMessages:
+SELECT id, lower(channelName) AS login FROM MessageEntity
+WHERE channelId IN :rooms AND id IN :ids;
 
 deleteOldMessages:
 DELETE FROM MessageEntity
-WHERE id NOT IN (
+WHERE channelId = :channelId AND :keep >= 0 AND id NOT IN (
     SELECT id FROM MessageEntity
-    WHERE channelId = ?
-    ORDER BY timestamp DESC
-    LIMIT ?
+    WHERE channelId = :channelId
+    ORDER BY timestamp DESC, id DESC
+    LIMIT :keep
 );
 
 deleteChannelMessages:

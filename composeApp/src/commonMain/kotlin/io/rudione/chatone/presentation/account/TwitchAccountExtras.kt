@@ -1,6 +1,7 @@
 package io.rudione.chatone.presentation.account
 
 import chatone.composeapp.generated.resources.Res
+import chatone.composeapp.generated.resources.error_generic
 import chatone.composeapp.generated.resources.accounts_active
 import chatone.composeapp.generated.resources.accounts_add
 import chatone.composeapp.generated.resources.accounts_custom_settings
@@ -88,15 +89,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 internal fun TwitchAccountExtras(userId: String, accountManager: AccountManager) {
     var hasCustomSettings by remember(userId) { mutableStateOf(accountManager.isOverrideEnabled(userId)) }
     val perAccountSettings = remember(accountManager) { PerAccountSettingsLoader(accountManager) }
+    var profileError by remember(userId) { mutableStateOf(false) }
     ToggleRow(
         label = stringResource(Res.string.accounts_custom_settings),
         sublabel = if (hasCustomSettings) stringResource(Res.string.accounts_uses_custom) else stringResource(Res.string.accounts_uses_global),
         checked = hasCustomSettings,
         onCheckedChange = {
-            hasCustomSettings = it
-            perAccountSettings.setOverrideEnabled(userId, it)
+            profileError = !perAccountSettings.trySetOverrideEnabled(userId, it)
+            hasCustomSettings = accountManager.isOverrideEnabled(userId)
         }
     )
+    if (profileError) Text(stringResource(Res.string.error_generic), color = MaterialTheme.colorScheme.error)
     ProxyExpandableRow(userId = userId, accountManager = accountManager)
 }
 
@@ -151,6 +154,7 @@ internal fun ProxyExpandableRow(
     userId: String,
     accountManager: AccountManager
 ) {
+    val saveError = stringResource(Res.string.error_generic)
     val accountsProxyInvalidText = stringResource(Res.string.accounts_proxy_invalid)
     val accountsProxySavedText = stringResource(Res.string.accounts_proxy_saved)
     val initial = remember(userId) { accountManager.getProxy(userId) }
@@ -181,12 +185,12 @@ internal fun ProxyExpandableRow(
                 )
             }
             ChatoneSwitch(checked = enabled, onCheckedChange = {
-                enabled = it
-                formExpanded = it
-                if (!it) {
-                    accountManager.getProxy(userId)?.let { existing ->
-                        accountManager.saveProxy(userId, existing.copy(enabled = false))
-                    }
+                if (it || accountManager.tryDisableProxy(userId)) {
+                    saveHint = null
+                    enabled = it
+                    formExpanded = it
+                } else {
+                    saveHint = saveError
                 }
             })
         }
@@ -246,7 +250,7 @@ internal fun ProxyExpandableRow(
                             saveHint = accountsProxyInvalidText
                             return@Button
                         }
-                        accountManager.saveProxy(
+                        val saved = accountManager.trySaveProxy(
                             userId,
                             AccountProxyConfig(
                                 type = type, host = host.trim(), port = portInt,
@@ -255,7 +259,7 @@ internal fun ProxyExpandableRow(
                                 enabled = enabled
                             )
                         )
-                        saveHint = accountsProxySavedText
+                        saveHint = if (saved) accountsProxySavedText else saveError
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(Res.string.save)) }
@@ -263,7 +267,7 @@ internal fun ProxyExpandableRow(
                     Text(
                         hint,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (hint == stringResource(Res.string.accounts_proxy_invalid))
+                        color = if (hint != accountsProxySavedText)
                             MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 2.dp)

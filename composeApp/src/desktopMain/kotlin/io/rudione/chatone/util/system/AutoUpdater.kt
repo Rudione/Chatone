@@ -1,6 +1,6 @@
 package io.rudione.chatone.util.system
 
-import com.russhwolf.settings.Settings
+import io.rudione.chatone.util.settings.appSettings
 import io.github.aakira.napier.Napier
 import io.rudione.chatone.util.BuildConfig
 import io.ktor.client.*
@@ -45,7 +45,7 @@ object AutoUpdater {
 
     private val CURRENT_VERSION: String = BuildConfig.VERSION
 
-    private val settings by lazy { Settings() }
+    private val settings by lazy { appSettings() }
 
     private val httpClient = HttpClient(OkHttp) {
         install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }

@@ -4,7 +4,13 @@ plugins {
 }
 
 kotlin {
+    android { withHostTest {} }
     sourceSets {
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
+        }
         commonMain.dependencies {
             api(projects.core.platform)
             implementation(projects.core.common)

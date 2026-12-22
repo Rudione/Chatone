@@ -2,6 +2,7 @@ package io.rudione.chatone.domain.model
 
 enum class ProxyType { HTTP, SOCKS5 }
 
+@kotlinx.serialization.Serializable
 data class AccountProxyConfig(
     val type: ProxyType = ProxyType.HTTP,
     val host: String = "",

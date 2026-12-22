@@ -649,6 +649,7 @@
     <string name="ai_enable">Включить ассистента</string>
     <string name="ai_enable_desc">Работает с локальным Ollama (бесплатно, офлайн) или облачным API по вашему ключу.</string>
     <string name="ai_base_url">Адрес сервера (Base URL)</string>
+    <string name="ai_settings_save_failed">Не удалось сохранить провайдера. Проверьте доступ к защищённому хранилищу и повторите попытку.</string>
     <string name="ai_model">Модель</string>
     <string name="ai_detect_models">Определить доступные модели</string>
     <string name="ai_server_hint">Локальные модели работают через Ollama на вашем компьютере. Облачным нужен API-ключ.</string>
@@ -3111,4 +3112,5 @@
     <string name="lab_downloads_delete_text">Файл удалится с устройства.</string>
     <string name="lab_downloads_audio">Звук</string>
     <string name="lab_downloads_part">с %1$s</string>
+    <string name="database_open_failed">Не удалось открыть локальную базу. Проверьте свободное место и версию приложения. При повторной попытке данные сохранятся.</string>
 </resources>

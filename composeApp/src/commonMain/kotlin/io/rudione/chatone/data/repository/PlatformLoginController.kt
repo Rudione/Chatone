@@ -115,7 +115,14 @@ class PlatformLoginController(
                 return LoginReturnOutcome.Rejected
             }
         }
-        val account = accounts.save(session.platform, identity, tokens, origin)
+        val account = storeIssuedGrant(
+            save = { accounts.save(session.platform, identity, tokens, origin) },
+            revoke = { auth.revoke(tokens.accessToken) }
+        )
+        if (account == null) {
+            failAfterReply(session.platform, Reason.REJECTED)
+            return LoginReturnOutcome.Rejected
+        }
         _state.value = State.Done(account)
         return LoginReturnOutcome.Done
     }

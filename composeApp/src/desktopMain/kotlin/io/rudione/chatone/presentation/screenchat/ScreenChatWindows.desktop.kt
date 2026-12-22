@@ -38,7 +38,7 @@ import androidx.compose.ui.window.rememberWindowState
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import chatone.composeapp.generated.resources.Res
-import com.russhwolf.settings.Settings
+import io.rudione.chatone.util.settings.appSettings
 import io.rudione.chatone.domain.model.ScreenChatLayer
 import io.rudione.chatone.domain.model.ScreenChatSettings
 import io.rudione.chatone.presentation.chat.ChatEvent
@@ -235,7 +235,7 @@ private class ScreenChatStoreOwner : ViewModelStoreOwner {
 @OptIn(FlowPreview::class)
 @Composable
 private fun rememberScreenChatWindowState(channel: String): WindowState {
-    val settings = remember { Settings() }
+    val settings = remember { appSettings() }
     val prefix = "screen_chat_${channel}_"
     val saved = remember(channel) {
         val x = settings.getFloatOrNull(prefix + "x")

@@ -7,6 +7,8 @@ import io.github.aakira.napier.Napier
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -102,19 +104,12 @@ private fun resolveMasterKey(): MasterKey {
             isMac -> macKey()
             else -> linuxKey()
         }
-    }.getOrElse { e ->
-        Napier.e("master key backend failed: ${e.message}", tag = TAG)
-        null
-    } ?: fileKey()
-
-    if (!resolved.backend.osProtected) {
-        Napier.w(
-            "Secrets are protected by a local key file only — OS keystore unavailable",
-            tag = TAG
-        )
-    } else {
-        Napier.d("Secrets protected by ${resolved.backend.displayName}", tag = TAG)
+    }.getOrNull()
+    if (resolved == null) {
+        Napier.w("Master key unavailable, protected writes suspended", tag = TAG)
+        return MasterKey(ByteArray(0), KeyBackend.UNAVAILABLE)
     }
+    Napier.d("Secrets protected by ${resolved.backend.displayName}", tag = TAG)
     return resolved
 }
 
@@ -132,45 +127,65 @@ private fun File.hardenPermissions() {
     }
 }
 
+// Only an absent file can be provisioned. A locked, damaged or unreadable
+// key must survive so a later start can still recover the original profile.
+internal fun loadOrCreateKey(
+    file: File,
+    decode: (ByteArray) -> ByteArray?,
+    generate: () -> ByteArray?
+): ByteArray? = runCatching {
+    val path = file.toPath()
+    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+        val payload = generate() ?: return null
+        if (decode(payload)?.size != KEY_BYTES) return null
+        val staged = Files.createTempFile(path.toAbsolutePath().parent, ".chatone-key-", ".tmp")
+        try {
+            staged.toFile().hardenPermissions()
+            staged.toFile().outputStream().use { output ->
+                output.write(Base64.getEncoder().encode(payload))
+                output.fd.sync()
+            }
+            try {
+                // Publish without replacing a key created by a concurrent launch.
+                Files.createLink(path, staged)
+            } catch (_: FileAlreadyExistsException) {
+                // Read the winner below.
+            } catch (_: UnsupportedOperationException) {
+                Files.move(staged, path)
+            }
+        } finally {
+            Files.deleteIfExists(staged)
+        }
+    }
+    val payload = Base64.getDecoder().decode(file.readText().trim())
+    decode(payload)?.takeIf { it.size == KEY_BYTES }
+}.getOrNull()
+
 private fun windowsKey(): MasterKey? {
     val blobFile = File(chatoneDir(), DPAPI_BLOB_FILE)
-    val entropy = dpapiEntropy()
-    if (blobFile.isFile) {
-        val blob = runCatching { Base64.getDecoder().decode(blobFile.readText().trim()) }.getOrNull()
-        if (blob != null) {
-            val bound = entropy?.let { dpapiUnprotect(blob, it) }
-            if (bound != null && bound.size == KEY_BYTES) {
-                return MasterKey(bound, KeyBackend.WINDOWS_DPAPI)
-            }
-            val legacy = dpapiUnprotect(blob, null)
-            if (legacy != null && legacy.size == KEY_BYTES) {
-                if (entropy != null && writeDpapiBlob(blobFile, legacy, entropy)) {
-                    Napier.i("DPAPI master key re-sealed with application entropy", tag = TAG)
-                }
-                return MasterKey(legacy, KeyBackend.WINDOWS_DPAPI)
-            }
-        }
-        Napier.e("DPAPI blob unreadable, regenerating master key", tag = TAG)
-    }
-    val key = newKey()
-    if (!writeDpapiBlob(blobFile, key, entropy)) return null
+    val existing = !Files.notExists(blobFile.toPath(), LinkOption.NOFOLLOW_LINKS)
+    if (!existing && File(chatoneDir(), "secret.key").isFile) return fileKey()
+    val entropy = dpapiEntropy(create = !existing)
+    val key = loadOrCreateKey(
+        blobFile,
+        decode = { blob -> entropy?.let { dpapiUnprotect(blob, it) } ?: dpapiUnprotect(blob, null) },
+        generate = { protectDpapiKey(newKey(), entropy) }
+    ) ?: return null
     return MasterKey(key, KeyBackend.WINDOWS_DPAPI)
 }
 
-private fun dpapiEntropy(): ByteArray? {
-    val store = runCatching { Settings() }.getOrNull() ?: return null
-    val stored = runCatching { store.getStringOrNull(KEY_DPAPI_PEPPER) }.getOrNull()
-    val existing = stored
-        ?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
-        ?.takeIf { it.size == KEY_BYTES }
-    val pepper = existing ?: newKey().also { fresh ->
-        val persisted = runCatching {
-            store.putString(KEY_DPAPI_PEPPER, Base64.getEncoder().encodeToString(fresh))
-        }.isSuccess
-        if (!persisted) {
-            Napier.w("Cannot persist DPAPI entropy, falling back to plain DPAPI", tag = TAG)
-            return null
-        }
+private fun dpapiEntropy(create: Boolean): ByteArray? {
+    val store = Settings()
+    val stored = store.getStringOrNull(KEY_DPAPI_PEPPER)
+    val pepper = if (stored != null) {
+        Base64.getDecoder().decode(stored).also { require(it.size == KEY_BYTES) }
+    } else {
+        if (!create) return null // Legacy DPAPI without additional entropy.
+        val fresh = newKey()
+        val encoded = Base64.getEncoder().encodeToString(fresh)
+        store.putString(KEY_DPAPI_PEPPER, encoded)
+        check(store.getStringOrNull(KEY_DPAPI_PEPPER) == encoded)
+        fresh
     }
     return MessageDigest.getInstance("SHA-256").digest(
         DPAPI_ENTROPY_DOMAIN.toByteArray(StandardCharsets.UTF_8) + pepper
@@ -192,25 +207,18 @@ private fun dpapiUnprotect(blob: ByteArray, entropy: ByteArray?): ByteArray? = r
     }
 }.getOrNull()
 
-private fun writeDpapiBlob(file: File, key: ByteArray, entropy: ByteArray?): Boolean {
-    val blob = runCatching {
-        if (entropy == null) {
-            Crypt32Util.cryptProtectData(key)
-        } else {
-            Crypt32Util.cryptProtectData(
-                key,
-                entropy,
-                WinCrypt.CRYPTPROTECT_UI_FORBIDDEN,
-                "",
-                NO_PROMPT
-            )
-        }
-    }.getOrNull() ?: return false
-    return runCatching {
-        file.writeText(Base64.getEncoder().encodeToString(blob))
-        file.hardenPermissions()
-    }.isSuccess
-}
+private fun protectDpapiKey(key: ByteArray, entropy: ByteArray?): ByteArray =
+    if (entropy == null) {
+        Crypt32Util.cryptProtectData(key)
+    } else {
+        Crypt32Util.cryptProtectData(
+            key,
+            entropy,
+            WinCrypt.CRYPTPROTECT_UI_FORBIDDEN,
+            "",
+            NO_PROMPT
+        )
+    }
 
 private fun macKey(): MasterKey? =
     MacKeychainKey(
@@ -222,53 +230,35 @@ private fun macKey(): MasterKey? =
     ).resolve()?.let { MasterKey(it, KeyBackend.MACOS_KEYCHAIN) }
 
 private fun linuxKey(): MasterKey? {
-    val lookup = runProcess(
-        listOf("secret-tool", "lookup", "service", KEYCHAIN_SERVICE, "key", KEYCHAIN_ACCOUNT)
-    )?.trim()
-    if (!lookup.isNullOrEmpty()) {
-        val decoded = runCatching { Base64.getDecoder().decode(lookup) }.getOrNull()
-        if (decoded != null && decoded.size == KEY_BYTES) {
-            return MasterKey(decoded, KeyBackend.LINUX_SECRET_SERVICE)
-        }
+    val attributes = listOf("service", KEYCHAIN_SERVICE, "key", KEYCHAIN_ACCOUNT)
+    val lookup = listOf("secret-tool", "lookup") + attributes
+    val hasTool = System.getenv("PATH").orEmpty().split(File.pathSeparatorChar)
+        .any { File(it, "secret-tool").canExecute() }
+    if (!hasTool) return fileKey()
+    val result = runCommand(lookup, null) ?: return null
+    if (result.exitCode == 0) {
+        val bytes = Base64.getDecoder().decode(result.output.trim())
+        return bytes.takeIf { it.size == KEY_BYTES }?.let { MasterKey(it, KeyBackend.LINUX_SECRET_SERVICE) }
     }
+    if (result.exitCode != 1 || result.output.isNotBlank()) return null
+    if (File(chatoneDir(), "secret.key").isFile) return fileKey()
     val key = newKey()
-    val stored = runProcess(
-        command = listOf(
-            "secret-tool", "store", "--label=Chatone master key",
-            "service", KEYCHAIN_SERVICE, "key", KEYCHAIN_ACCOUNT
-        ),
-        stdin = Base64.getEncoder().encodeToString(key)
-    ) != null
-    return if (stored) MasterKey(key, KeyBackend.LINUX_SECRET_SERVICE) else null
+    val encoded = Base64.getEncoder().encodeToString(key)
+    val command = listOf("secret-tool", "store", "--label=Chatone master key") + attributes
+    if (runCommand(command, encoded)?.exitCode != 0) return null
+    val confirmed = runCommand(lookup, null) ?: return null
+    if (confirmed.exitCode != 0 || confirmed.output.trim() != encoded) return null
+    return MasterKey(key, KeyBackend.LINUX_SECRET_SERVICE)
 }
 
-private fun fileKey(): MasterKey {
-    val keyFile = File(chatoneDir(), "secret.key")
-    if (keyFile.isFile) {
-        val decoded =
-            runCatching { Base64.getDecoder().decode(keyFile.readText().trim()) }.getOrNull()
-        if (decoded != null && decoded.size == KEY_BYTES) return MasterKey(
-            decoded,
-            KeyBackend.LOCAL_FILE
-        )
-    }
-    val key = newKey()
-    return try {
-        keyFile.writeText(Base64.getEncoder().encodeToString(key))
-        keyFile.hardenPermissions()
-        MasterKey(key, KeyBackend.LOCAL_FILE)
-    } catch (e: Exception) {
-        Napier.e("cannot persist local key: ${e.message}", tag = TAG)
-        MasterKey(ByteArray(0), KeyBackend.UNAVAILABLE)
-    }
+private fun fileKey(): MasterKey? {
+    val key = loadOrCreateKey(File(chatoneDir(), "secret.key"), decode = { it }, generate = ::newKey)
+    return key?.let { MasterKey(it, KeyBackend.LOCAL_FILE) }
 }
-
-private fun runProcess(command: List<String>, stdin: String? = null): String? =
-    runCommand(command, stdin)?.takeIf { it.exitCode == 0 }?.output
 
 private fun runCommand(command: List<String>, stdin: String?): CommandResult? = try {
     val process = ProcessBuilder(command)
-        .redirectError(ProcessBuilder.Redirect.DISCARD)
+        .redirectErrorStream(true)
         .start()
     if (stdin != null) {
         process.outputStream.use { it.write(stdin.toByteArray(StandardCharsets.UTF_8)) }

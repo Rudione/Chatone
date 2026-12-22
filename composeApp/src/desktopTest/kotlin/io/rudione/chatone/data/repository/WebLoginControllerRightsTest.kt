@@ -1,6 +1,7 @@
 package io.rudione.chatone.data.repository
 
 import com.russhwolf.settings.PreferencesSettings
+import io.rudione.chatone.util.security.PlatformSecretCipher
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -18,6 +19,7 @@ import io.rudione.chatone.data.remote.TwitchFirstPartyClient
 import io.rudione.chatone.data.remote.TwitchGqlClient
 import io.rudione.chatone.domain.model.TwitchAccount
 import io.rudione.chatone.util.Result
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +45,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WebLoginControllerRightsTest {
+    init { PlatformSecretCipher.requireTestBackend() }
+
 
     private val node = Preferences.userRoot().node("chatone-test-weblogin-${System.nanoTime()}")
     private val settings = PreferencesSettings(node)
@@ -65,6 +69,22 @@ class WebLoginControllerRightsTest {
     fun tearDown() {
         scope.cancel()
         node.removeNode()
+    }
+
+    @Test
+    fun disconnectClearsOnlyTheMatchingLegacyBindingEvenAfterAConflict() {
+        settings.putString("moderation_first_party_token", "old-value")
+        settings.putString("moderation_first_party_user_id", "42")
+        settings.putString("moderation_fp_token_42", "current-value")
+        controller()
+        assertEquals("current-value", store.tokenFor("42"))
+        store.clear("77")
+        assertTrue(settings.hasKey("moderation_first_party_token"))
+        store.clear("42")
+        controller()
+        assertFalse(store.hasTokenFor("42"))
+        assertFalse(settings.hasKey("moderation_first_party_token"))
+        assertFalse(settings.hasKey("moderation_first_party_user_id"))
     }
 
     private fun controller(
@@ -127,10 +147,13 @@ class WebLoginControllerRightsTest {
     }
 
     private fun WebLoginController.openSite(): String = runBlocking {
-        var opened = ""
-        begin { opened = it }
-        withTimeout(5_000) { stage.first { it is WebLoginStage.AwaitingPaste } }
-        opened
+        val opened = CompletableDeferred<String>()
+        begin { opened.complete(it) }
+        withTimeout(5_000) {
+            // AwaitingPaste is published before the browser callback runs.
+            stage.first { it is WebLoginStage.AwaitingPaste }
+            opened.await()
+        }
     }
 
     private fun WebLoginController.paste(line: String): WebLoginStage = runBlocking {

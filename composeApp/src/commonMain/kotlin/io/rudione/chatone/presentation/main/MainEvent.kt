@@ -2,6 +2,7 @@ package io.rudione.chatone.presentation.main
 
 import io.rudione.chatone.base.UiEvent
 import io.rudione.chatone.domain.model.MentionEntry
+import io.rudione.chatone.domain.model.MentionKey
 import io.rudione.chatone.domain.model.TwitchAccount
 import io.rudione.chatone.domain.model.PlatformId
 
@@ -88,7 +89,7 @@ sealed class MainEvent : UiEvent {
     ) : MainEvent()
 
     data class MarkWhisperRead(val userId: String) : MainEvent()
-    data class MarkMentionRead(val messageId: String) : MainEvent()
+    data class MarkMentionRead(val key: MentionKey) : MainEvent()
     data class MarkChannelMentionsRead(val channelLogin: String) : MainEvent()
     object ToggleMentionsFeed : MainEvent()
     object HideMentionsFeed : MainEvent()

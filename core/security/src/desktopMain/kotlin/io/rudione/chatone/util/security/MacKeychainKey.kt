@@ -20,10 +20,7 @@ internal class MacKeychainKey(
 
     fun resolve(): ByteArray? {
         when (val stored = read()) {
-            is Lookup.Found -> {
-                stored.key?.let { return it }
-                Napier.w("Keychain master key is malformed, replacing it", tag = TAG)
-            }
+            is Lookup.Found -> return stored.key
             Lookup.Missing -> Unit
             is Lookup.Failed -> {
                 Napier.e("Keychain lookup failed (${stored.reason}), the stored key stays untouched", tag = TAG)
@@ -55,7 +52,7 @@ internal class MacKeychainKey(
 
     private fun write(key: ByteArray): Boolean {
         val encoded = Base64.getEncoder().encodeToString(key)
-        val script = "add-generic-password -U -s $service -a $account -w $encoded\n"
+        val script = "add-generic-password -s $service -a $account -w $encoded\n"
         return run(listOf(TOOL, "-i"), script)?.exitCode == 0
     }
 

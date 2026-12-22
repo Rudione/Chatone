@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Chatone</string>
+    <string name="app_name" translatable="false">Chatone</string>
+    <string name="database_error_title">Could not open the local database</string>
+    <string name="database_error_body">Check free storage and try again. If the problem persists, close Chatone and contact support before restoring a backup. Do not clear app data or uninstall Chatone.</string>
+    <string name="database_retry">Try again</string>
+    <string name="database_exit">Close</string>
 </resources>

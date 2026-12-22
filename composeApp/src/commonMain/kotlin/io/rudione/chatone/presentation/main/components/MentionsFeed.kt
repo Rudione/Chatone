@@ -285,7 +285,7 @@ fun MentionsFeed(
                     else Modifier.fillMaxWidth().heightIn(max = 440.dp),
                     contentPadding = PaddingValues(vertical = 4.dp)
                 ) {
-                    items(displayedMentions, key = { it.messageId }, contentType = { "mention" }) { entry ->
+                    items(displayedMentions, key = { it.key.listKey }, contentType = { "mention" }) { entry ->
                         MentionRow(
                             entry = entry,
                             onClick = {

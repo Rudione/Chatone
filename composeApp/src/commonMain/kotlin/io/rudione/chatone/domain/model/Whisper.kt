@@ -35,4 +35,11 @@ data class MentionEntry(
     val text: String,
     val timestamp: Long,
     val isRead: Boolean = false
-)
+) {
+    val key: MentionKey get() = MentionKey(channelLogin, messageId)
+}
+
+data class MentionKey(val channelLogin: String, val messageId: String) {
+    // Strings are saveable LazyList keys on Android. A length prefix keeps the pair unambiguous.
+    val listKey: String get() = "${channelLogin.length}:$channelLogin$messageId"
+}

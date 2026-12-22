@@ -21,7 +21,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import chatone.composeapp.generated.resources.Res
-import com.russhwolf.settings.Settings
+import io.rudione.chatone.util.settings.appSettings
 import io.rudione.chatone.presentation.settings.TitleBarMode
 import io.rudione.chatone.presentation.settings.SettingsViewModel
 import io.rudione.chatone.util.system.WindowsTitleBar
@@ -140,7 +140,7 @@ fun ChatoneDetachedWindow(
 ) {
     val withCustomTitleBar = showTitleBar && useCustomTitleBar
     val isUndecorated = !showTitleBar || useCustomTitleBar
-    val settings = remember { Settings() }
+    val settings = remember { appSettings() }
     val keyX = "win_${windowId}_x"
     val keyY = "win_${windowId}_y"
     val keyW = "win_${windowId}_w"

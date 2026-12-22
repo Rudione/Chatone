@@ -55,7 +55,7 @@ internal class PusherProtocol(private val json: Json) : RealtimeProtocol {
                 val topic = root["channel"]?.jsonPrimitive?.contentOrNull
                 val data = JsonPayload.objectOf(root["data"], json)
                 if (topic == null || data == null || event.startsWith("pusher")) RealtimeFrame.Ignored
-                else RealtimeFrame.Publication(topic, RealtimeProtocol.eventName(event), data)
+                else RealtimeFrame.Publication(topic, RealtimeProtocol.eventName(event), data, text.length)
             }
         }
         return listOf(frame)

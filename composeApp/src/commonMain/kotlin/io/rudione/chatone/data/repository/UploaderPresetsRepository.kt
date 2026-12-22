@@ -21,7 +21,8 @@ class UploaderPresetsRepository(private val database: ChatoneDatabase) {
         val existing = _presets.value.firstOrNull { it.name == cleanName }
         if (existing == null && _presets.value.size >= MAX_PRESETS) return
         val preset = UploaderPreset(existing?.id ?: Random.nextLong().toString(16), cleanName, config)
-        queries.saveUploaderPreset(preset.id, preset.name, SecretVault.seal(json.encodeToString(preset)))
+        val payload = SecretVault.sealForStorage(json.encodeToString(preset)) ?: return
+        queries.saveUploaderPreset(preset.id, preset.name, payload)
         _presets.value = load()
     }
 

@@ -36,6 +36,7 @@ import chatone.composeapp.generated.resources.ai_setup_skip
 import chatone.composeapp.generated.resources.ai_setup_title
 import chatone.composeapp.generated.resources.ai_setup_use
 import chatone.composeapp.generated.resources.ai_temperature
+import chatone.composeapp.generated.resources.ai_settings_save_failed
 import chatone.composeapp.generated.resources.ai_temperature_hint
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.getValue
@@ -131,6 +132,13 @@ fun AiSetupContent(
 
     var selected by remember { mutableStateOf<AiCloudProvider?>(null) }
     var apiKey by remember { mutableStateOf("") }
+    var saveFailed by remember { mutableStateOf(false) }
+    fun useModel(url: String, model: String, key: String = "", close: Boolean = true) {
+        saveFailed = !controller.tryUpdateConfig { it.copy(baseUrl = url, model = model, apiKey = key) }
+        if (saveFailed) return
+        controller.markOnboardingSeen()
+        if (close) onDone()
+    }
     var installed by remember { mutableStateOf<List<OllamaInstalledModel>>(emptyList()) }
     var localReachable by remember { mutableStateOf<Boolean?>(null) }
 
@@ -158,6 +166,9 @@ fun AiSetupContent(
             columnModifier,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (saveFailed) {
+                Text(stringResource(Res.string.ai_settings_save_failed), color = MaterialTheme.colorScheme.error)
+            }
             if (showHeader) {
                 Text(
                     stringResource(Res.string.ai_setup_title),
@@ -186,15 +197,7 @@ fun AiSetupContent(
                         )
                     },
                     onSave = {
-                        controller.updateConfig {
-                            it.copy(
-                                baseUrl = p.baseUrl,
-                                model = p.defaultModel,
-                                apiKey = apiKey.trim()
-                            )
-                        }
-                        controller.markOnboardingSeen()
-                        onDone()
+                        useModel(p.baseUrl, p.defaultModel, apiKey.trim())
                     }
                 )
             }
@@ -247,15 +250,7 @@ fun AiSetupContent(
                         onCancel = { cancelDownload(m.name) },
                         onRetry = { retryDownload(m.name) },
                         onUse = {
-                            controller.updateConfig {
-                                it.copy(
-                                    baseUrl = AiProviders.LOCAL_BASE_URL,
-                                    model = m.name,
-                                    apiKey = ""
-                                )
-                            }
-                            controller.markOnboardingSeen()
-                            onDone()
+                            useModel(AiProviders.LOCAL_BASE_URL, m.name)
                         }
                     )
                 }
@@ -294,14 +289,7 @@ fun AiSetupContent(
                             } else {
                                 OutlinedButton(
                                     onClick = {
-                                        controller.updateConfig {
-                                            it.copy(
-                                                baseUrl = AiProviders.LOCAL_BASE_URL,
-                                                model = im.name,
-                                                apiKey = ""
-                                            )
-                                        }
-                                        controller.markOnboardingSeen()
+                                        useModel(AiProviders.LOCAL_BASE_URL, im.name, close = false)
                                     },
                                     contentPadding = PaddingValues(
                                         horizontal = 10.dp,

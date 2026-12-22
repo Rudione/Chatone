@@ -90,7 +90,7 @@ import io.rudione.chatone.domain.follow.FollowedChannelsSources
 import io.rudione.chatone.domain.model.PlatformId
 import io.rudione.chatone.data.repository.FollowedChannelsRepository
 import io.rudione.chatone.util.concurrent.IoDispatcher
-import com.russhwolf.settings.Settings
+import io.rudione.chatone.util.settings.appSettings
 import io.github.aakira.napier.Napier
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
@@ -612,7 +612,7 @@ val repositoryModule = module {
         MessagePersistenceQueue(
             chatRepository = get(),
             scope = get(IoScopeQualifier)
-        )
+        ).also { it.start() }
     }
 
     single {
@@ -775,7 +775,7 @@ val appModule = module {
 }
 
 val settingsModule = module {
-    single { Settings() }
+    single { appSettings() }
     single { SidebarLayoutRepository(settings = get()) }
     single { WatchHistoryRepository(settings = get(), database = get(), scope = get(IoScopeQualifier)) }
     single { UploadHistoryRepository(database = get(), scope = get(IoScopeQualifier)) }

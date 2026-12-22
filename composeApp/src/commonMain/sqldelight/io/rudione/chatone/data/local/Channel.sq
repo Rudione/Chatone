@@ -17,6 +17,12 @@ insertOrUpdateChannel:
 INSERT OR REPLACE INTO ChannelEntity(id, login, displayName, profileImageUrl, description, viewerCount, isLive, gameName, title, isFavorite, lastJoinedAt)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+updateChannelMetadata:
+UPDATE ChannelEntity
+SET login = ?, displayName = ?, profileImageUrl = ?, description = ?,
+    viewerCount = ?, isLive = ?, gameName = ?, title = ?, lastJoinedAt = ?
+WHERE id = ?;
+
 getAllChannels:
 SELECT * FROM ChannelEntity ORDER BY lastJoinedAt DESC;
 
@@ -31,6 +37,9 @@ UPDATE ChannelEntity SET isFavorite = ? WHERE id = ?;
 
 updateLastJoined:
 UPDATE ChannelEntity SET lastJoinedAt = ? WHERE id = ?;
+
+updateLastJoinedByLogin:
+UPDATE ChannelEntity SET lastJoinedAt = ? WHERE login = ? COLLATE NOCASE;
 
 deleteChannel:
 DELETE FROM ChannelEntity WHERE id = ?;

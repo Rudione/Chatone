@@ -1,25 +1,26 @@
 CREATE TABLE MentionEntity (
-    id TEXT NOT NULL PRIMARY KEY,
+    id TEXT NOT NULL,
     channelLogin TEXT NOT NULL,
     fromUsername TEXT NOT NULL,
     fromDisplayName TEXT NOT NULL,
     fromColor TEXT,
     text TEXT NOT NULL,
     timestamp INTEGER NOT NULL,
-    isRead INTEGER NOT NULL DEFAULT 0
+    isRead INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (channelLogin, id)
 );
 
 insertMention:
-INSERT OR REPLACE INTO MentionEntity(id, channelLogin, fromUsername, fromDisplayName, fromColor, text, timestamp, isRead)
+INSERT OR IGNORE INTO MentionEntity(id, channelLogin, fromUsername, fromDisplayName, fromColor, text, timestamp, isRead)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 getMentions:
 SELECT * FROM MentionEntity
-ORDER BY timestamp DESC
+ORDER BY timestamp DESC, channelLogin, id
 LIMIT 200;
 
 markAsRead:
-UPDATE MentionEntity SET isRead = 1 WHERE id = ?;
+UPDATE MentionEntity SET isRead = 1 WHERE channelLogin = :channelLogin AND id = :id;
 
 markAllAsRead:
 UPDATE MentionEntity SET isRead = 1;

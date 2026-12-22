@@ -41,8 +41,9 @@ class UploadHistoryRepository(private val database: ChatoneDatabase, scope: Coro
 
     suspend fun record(link: String, fileName: String, nowMs: Long = Clock.System.now().toEpochMilliseconds()) = mutex.withLock {
         val entry = UploadHistoryEntry(link, fileName, nowMs)
+        val payload = SecretVault.sealForStorage(json.encodeToString(entry)) ?: return@withLock
         database.transaction {
-            queries.saveUpload("$nowMs-${Random.nextLong()}", SecretVault.seal(json.encodeToString(entry)), nowMs)
+            queries.saveUpload("$nowMs-${Random.nextLong()}", payload, nowMs)
             queries.pruneUploads(nowMs - UploadRetention.HISTORY_MS, nowMs)
             queries.limitUploads(UploadRetention.MAX_ENTRIES.toLong())
         }

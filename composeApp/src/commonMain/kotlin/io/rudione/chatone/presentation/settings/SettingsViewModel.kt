@@ -2,6 +2,7 @@ package io.rudione.chatone.presentation.settings
 
 import io.rudione.chatone.presentation.theme.i18n.applyAppLocale
 import androidx.lifecycle.viewModelScope
+import io.rudione.chatone.util.settings.appSettings
 import com.russhwolf.settings.Settings
 import io.github.aakira.napier.Napier
 import io.rudione.chatone.base.BaseViewModel
@@ -30,7 +31,7 @@ import io.rudione.chatone.util.system.isDesktopPlatform
 import io.rudione.chatone.presentation.chat.components.ChatTopBarSizing
 import io.rudione.chatone.util.security.SecretVault
 import io.rudione.chatone.util.security.getSecret
-import io.rudione.chatone.util.security.putSecret
+import io.rudione.chatone.util.security.tryPutSecret
 import io.rudione.chatone.util.settings.SettingsImportExport
 import io.rudione.chatone.util.system.defaultHotkeys
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -53,7 +54,7 @@ class SettingsViewModel(
     private val twitchApiClient: TwitchApiClient? = null
 ) : BaseViewModel<SettingsState, SettingsEvent, SettingsEffect>(loadInitialState()) {
     companion object {
-        val settings: Settings = Settings()
+        val settings: Settings = appSettings()
 
         private const val TWITCH_PALETTE_SCHEMA_BEFORE = 4
         private val json = Json { ignoreUnknownKeys = true }
@@ -208,8 +209,13 @@ class SettingsViewModel(
                 showWhispersInChat = settings.getBoolean(SettingsKeys.SHOW_WHISPERS_IN_CHAT, true),
                 imageUploader = try {
                     settings.getStringOrNull(SettingsKeys.IMAGE_UPLOADER)
-                        ?.let { json.decodeFromString<ImageUploaderConfig>(it) }
-                        ?.opened(SecretVault::open)
+                        ?.let { raw ->
+                            if (SecretVault.isSealed(raw)) {
+                                json.decodeFromString<ImageUploaderConfig>(SecretVault.open(raw))
+                            } else {
+                                json.decodeFromString<ImageUploaderConfig>(raw).opened(SecretVault::open)
+                            }
+                        }
                         ?.withStandardService()
                         ?: ImageUploaderConfig()
                 } catch (_: Exception) {
@@ -255,7 +261,8 @@ class SettingsViewModel(
                     )
                 } ?: AlwaysOnTopMode.EXCEPT_SYSTEM,
                 hideSidebar = settings.getBoolean(SettingsKeys.HIDE_SIDEBAR, false),
-                uiScale = settings.getFloat(SettingsKeys.UI_SCALE, 1.0f),
+                uiScale = settings.getFloat(SettingsKeys.UI_SCALE, 1.0f)
+                    .takeIf { it.isFinite() }?.coerceIn(0.7f, 2.0f) ?: 1.0f,
                 language = settings.getString(SettingsKeys.LANGUAGE, "en"),
                 pauseOnHover = settings.getBoolean(SettingsKeys.PAUSE_ON_HOVER, false),
                 pauseHotkey = settings.getStringOrNull(SettingsKeys.PAUSE_HOTKEY) ?: "",
@@ -518,8 +525,7 @@ class SettingsViewModel(
 
             is SettingsEvent.OnImportSettingsText -> {
                 val backup = SettingsImportExport.fromJson(event.text)
-                if (backup != null) {
-                    SettingsImportExport.applyUntrusted(settings, backup)
+                if (backup != null && SettingsImportExport.applyUntrusted(settings, backup)) {
                     update { loadInitialState() }
                 }
             }
@@ -559,12 +565,7 @@ class SettingsViewModel(
             }
 
             is SettingsEvent.OnImageUploaderChanged -> {
-                settings.putString(
-                    SettingsKeys.IMAGE_UPLOADER,
-                    json.encodeToString(
-                        event.config.sealed(SecretVault::seal)
-                    )
-                )
+                if (!settings.tryPutSecret(SettingsKeys.IMAGE_UPLOADER, json.encodeToString(event.config))) return
                 update { it.copy(imageUploader = event.config) }
             }
 
@@ -978,7 +979,7 @@ class SettingsViewModel(
 
             is SettingsEvent.OnGiphyApiKeyChanged -> {
                 val key = event.key.trim()
-                settings.putSecret(SettingsKeys.GIPHY_API_KEY, key)
+                if (!settings.tryPutSecret(SettingsKeys.GIPHY_API_KEY, key)) return
                 update { it.copy(giphyApiKey = key) }
             }
 

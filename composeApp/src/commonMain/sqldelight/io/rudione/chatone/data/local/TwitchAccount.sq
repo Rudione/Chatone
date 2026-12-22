@@ -28,6 +28,12 @@ UPDATE TwitchAccountEntity
 SET accessToken = ?, refreshToken = ?, expiresAt = ?
 WHERE userId = ?;
 
+resealIfUnchanged:
+UPDATE TwitchAccountEntity
+SET accessToken = :sealedAccess, refreshToken = :sealedRefresh
+WHERE userId = :userId AND accessToken = :oldAccess AND refreshToken = :oldRefresh
+  AND expiresAt = :oldExpiry;
+
 deleteAccount:
 DELETE FROM TwitchAccountEntity WHERE userId = ?;
 

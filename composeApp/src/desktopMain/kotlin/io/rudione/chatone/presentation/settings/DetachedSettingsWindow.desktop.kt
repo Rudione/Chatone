@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.rudione.chatone.util.settings.appSettings
 import com.russhwolf.settings.Settings
 import io.rudione.chatone.presentation.window.ChatoneDetachedWindow
 import io.rudione.chatone.presentation.window.MIN_TOOL_WINDOW_HEIGHT
@@ -22,7 +23,7 @@ actual fun DetachedSettingsWindow(
     onClose: () -> Unit,
     onThemeChanged: (Boolean) -> Unit
 ) {
-    val settings = remember { Settings() }
+    val settings = remember { appSettings() }
     var pinned by remember { mutableStateOf(settings.getBoolean(KEY_SETTINGS_PINNED, false)) }
 
     ChatoneDetachedWindow(

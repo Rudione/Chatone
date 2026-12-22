@@ -35,7 +35,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
-import com.russhwolf.settings.Settings
+import io.rudione.chatone.util.settings.appSettings
 import io.rudione.chatone.data.repository.MentionMuteRepository
 import io.rudione.chatone.data.repository.UserNoteRepository
 import io.rudione.chatone.domain.model.Badge
@@ -91,7 +91,7 @@ internal fun DesktopUserProfilePopup(
     onBanWithReason: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val settings = remember { Settings() }
+    val settings = remember { appSettings() }
     val accountManager: AccountManager = koinInject()
     val activeAccountId by accountManager.activeAccountId.collectAsState()
     val editorLauncher: ProfileEditorLauncher = koinInject()

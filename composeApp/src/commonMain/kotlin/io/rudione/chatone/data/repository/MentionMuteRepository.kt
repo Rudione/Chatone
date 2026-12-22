@@ -1,8 +1,10 @@
 package io.rudione.chatone.data.repository
 
+import io.rudione.chatone.util.settings.appSettings
 import com.russhwolf.settings.Settings
+import io.rudione.chatone.domain.model.MentionEntry
 
-class MentionMuteRepository(private val settings: Settings = Settings()) {
+class MentionMuteRepository(private val settings: Settings = appSettings()) {
 
     companion object {
         private const val KEY = "mention_mute_rules"
@@ -57,13 +59,20 @@ class MentionMuteRepository(private val settings: Settings = Settings()) {
         saveRules(rules)
     }
 
-    fun isMuted(userLogin: String, channelLogin: String): Boolean {
+    fun isMuted(userLogin: String, channelLogin: String): Boolean =
+        loadRules().matches(userLogin, channelLogin)
+
+    internal fun countUnread(entries: List<MentionEntry>): Int {
         val rules = loadRules()
+        return entries.count { !it.isRead && !rules.matches(it.fromUsername, it.channelLogin) }
+    }
+
+    private fun Set<String>.matches(userLogin: String, channelLogin: String): Boolean {
         val u = userLogin.lowercase()
         val c = channelLogin.lowercase()
-        return "user:$u" in rules
-                || "channel:$c" in rules
-                || "userinchannel:${u}@${c}" in rules
+        return "user:$u" in this
+                || "channel:$c" in this
+                || "userinchannel:$u@$c" in this
     }
 
     fun isUserMuted(userLogin: String): Boolean =

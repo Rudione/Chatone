@@ -19,7 +19,7 @@ import io.rudione.chatone.domain.model.ChannelFolder
 import io.rudione.chatone.domain.model.ChannelTab
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewModelScope
-import com.russhwolf.settings.Settings
+import io.rudione.chatone.util.settings.appSettings
 import io.github.aakira.napier.Napier
 import io.rudione.chatone.base.BaseViewModel
 import io.rudione.chatone.data.remote.emote.SevenTvEventApi
@@ -139,7 +139,7 @@ class MainViewModel(
         private const val HELIX_STREAMS_BATCH = 100
     }
 
-    private val settings = Settings()
+    private val settings = appSettings()
 
     init {
         restoreSidebarLayout()
@@ -259,18 +259,11 @@ class MainViewModel(
 
             is MainEvent.MarkMentionRead -> {
                 update { state ->
-                    val alreadyRead =
-                        state.mentions.find { it.messageId == event.messageId }?.isRead == true
-                    if (!alreadyRead) {
-                        state.copy(
-                            mentions = state.mentions.map { m ->
-                                if (m.messageId == event.messageId) m.copy(isRead = true) else m
-                            },
-                            unreadMentionsCount = (state.unreadMentionsCount - 1).coerceAtLeast(0)
-                        )
-                    } else state
+                    state.withMentions(state.mentions.map {
+                        if (it.key == event.key) it.copy(isRead = true) else it
+                    })
                 }
-                viewModelScope.launch { mentionRepository.markAsRead(event.messageId) }
+                viewModelScope.launch { mentionRepository.markAsRead(event.key) }
             }
 
             MainEvent.ShowAddChannelDialog -> {
@@ -385,8 +378,6 @@ class MainViewModel(
 
             is MainEvent.IncrementMentionCount -> {
                 incrementMentionCount(event.channelLogin)
-
-                update { it.copy(unreadMentionsCount = it.unreadMentionsCount + 1) }
             }
 
             is MainEvent.ResetMentionCount -> resetMentionCount(event.channelLogin)
@@ -481,29 +472,21 @@ class MainViewModel(
             }
 
             is MainEvent.AddMentionEntry -> {
-                val alreadyExists =
-                    state.value.mentions.any { it.messageId == event.entry.messageId }
-                if (!alreadyExists) {
-                    val isMuted = mentionMuteRepository.isMuted(
-                        userLogin = event.entry.fromUsername,
-                        channelLogin = event.entry.channelLogin
-                    )
-                    update {
-                        it.copy(
-                            mentions = (listOf(event.entry) + it.mentions).take(200),
-                            unreadMentionsCount = if (isMuted) it.unreadMentionsCount else it.unreadMentionsCount + 1
-                        )
-                    }
-                    viewModelScope.launch { mentionRepository.saveMention(event.entry) }
+                update { current ->
+                    if (current.mentions.any { it.key == event.entry.key }) current
+                    else current.withMentions((listOf(event.entry) + current.mentions).take(200))
                 }
+                viewModelScope.launch { mentionRepository.saveMention(event.entry) }
             }
 
             is MainEvent.MuteMentionsUser -> {
                 mentionMuteRepository.muteUser(event.userLogin)
+                update { it.withMentions(it.mentions) }
             }
 
             is MainEvent.UnmuteMentionsUser -> {
                 mentionMuteRepository.unmuteUser(event.userLogin)
+                update { it.withMentions(it.mentions) }
             }
 
             is MainEvent.MuteMentionsChannel -> {
@@ -518,10 +501,12 @@ class MainViewModel(
 
             is MainEvent.MuteMentionsUserInChannel -> {
                 mentionMuteRepository.muteUserInChannel(event.userLogin, event.channelLogin)
+                update { it.withMentions(it.mentions) }
             }
 
             is MainEvent.UnmuteMentionsUserInChannel -> {
                 mentionMuteRepository.unmuteUserInChannel(event.userLogin, event.channelLogin)
+                update { it.withMentions(it.mentions) }
             }
 
             MainEvent.ShowChattersPanel -> update { it.copy(showChattersPanel = true) }
@@ -793,19 +778,12 @@ class MainViewModel(
         }
         if (toMark.isEmpty()) return
         update { state ->
-            state.copy(
-                mentions = state.mentions.map { m ->
-                    if (!m.isRead && m.channelLogin.equals(
-                            login,
-                            ignoreCase = true
-                        )
-                    ) m.copy(isRead = true) else m
-                },
-                unreadMentionsCount = (state.unreadMentionsCount - toMark.size).coerceAtLeast(0)
-            )
+            state.withMentions(state.mentions.map { m ->
+                if (!m.isRead && m.channelLogin.equals(login, ignoreCase = true)) m.copy(isRead = true) else m
+            })
         }
         viewModelScope.launch {
-            toMark.forEach { mentionRepository.markAsRead(it.messageId) }
+            toMark.forEach { mentionRepository.markAsRead(it.key) }
         }
     }
 
@@ -1238,8 +1216,18 @@ class MainViewModel(
 
     private fun moveChannelToFolder(channelLogin: String, folderId: String?) {
         promoteRecentChannel(channelLogin)
-        val currentFolderId =
-            state.value.folders.find { folder -> folder.channels.any { it.login == channelLogin } }?.id
+        val current = state.value
+        val memberships = current.folders.filter { folder -> folder.channels.any { it.login == channelLogin } }
+        if (memberships.size <= 1 && folderId == memberships.firstOrNull()?.id) return
+        if (memberships.isEmpty() && current.openChannels.none { it.login == channelLogin } &&
+            current.unfolderedChannels.none { it.login == channelLogin }) return
+        if (folderId != null && current.folders.none { it.id == folderId }) return
+        try {
+            channelFolderRepository.moveChannel(channelLogin, folderId)
+        } catch (e: Exception) {
+            Napier.w("Failed to persist channel-folder mapping", tag = TAG)
+            return
+        }
         update { state ->
             val channel = state.openChannels.find { it.login == channelLogin }
                 ?: state.unfolderedChannels.find { it.login == channelLogin }
@@ -1265,15 +1253,6 @@ class MainViewModel(
                     unfolderedChannels = state.unfolderedChannels.filter { it.login != channelLogin }
                 )
             }
-        }
-        try {
-            if (currentFolderId != null) channelFolderRepository.removeChannelFromFolder(
-                channelLogin,
-                currentFolderId
-            )
-            if (folderId != null) channelFolderRepository.addChannelToFolder(channelLogin, folderId)
-        } catch (e: Exception) {
-            Napier.w("Failed to persist channel-folder mapping: ${e.message}", tag = TAG)
         }
     }
 
@@ -1588,14 +1567,11 @@ class MainViewModel(
             val persisted = mentionRepository.loadMentions()
             if (persisted.isNotEmpty()) {
                 update { st ->
-                    val existingIds = st.mentions.mapTo(HashSet()) { it.messageId }
-                    val merged = (st.mentions + persisted.filter { it.messageId !in existingIds })
+                    val existingKeys = st.mentions.mapTo(HashSet()) { it.key }
+                    val merged = (st.mentions + persisted.filter { it.key !in existingKeys })
                         .sortedByDescending { it.timestamp }
                         .take(200)
-                    st.copy(
-                        mentions = merged,
-                        unreadMentionsCount = merged.count { !it.isRead }
-                    )
+                    st.withMentions(merged)
                 }
             }
         }
@@ -1604,13 +1580,12 @@ class MainViewModel(
     private fun observeLiveMentions() {
         viewModelScope.launch {
             merge(chatRepository.messages, platformTabs.messages).collect { message ->
-                val account = state.value.selectedAccount ?: return@collect
                 val platform = message.platform
                 val self = if (platform == PlatformId.Twitch) {
-                    MentionSelf(account.userId, account.login, account.displayName)
+                    state.value.selectedAccount?.let { MentionSelf(it.userId, it.login, it.displayName) }
                 } else {
-                    platformAccounts.activeAccount(platform)?.let { MentionSelf(it.ref.key, it.login, it.displayName) } ?: return@collect
-                }
+                    platformAccounts.activeAccount(platform)?.let { MentionSelf(it.ref.key, it.login, it.displayName) }
+                } ?: return@collect
                 if (message.userId == self.userId) return@collect
 
                 val settings = settingsSnapshot.current()
@@ -1632,7 +1607,7 @@ class MainViewModel(
                     isRead = isActiveChannel
                 )
 
-                if (state.value.mentions.any { it.messageId == entry.messageId }) return@collect
+                if (state.value.mentions.any { it.key == entry.key }) return@collect
 
                 val isMuted = mentionMuteRepository.isMuted(
                     userLogin = entry.fromUsername,
@@ -1640,10 +1615,8 @@ class MainViewModel(
                 )
 
                 update { st ->
-                    st.copy(
-                        mentions = (listOf(entry) + st.mentions).take(200),
-                        unreadMentionsCount = if (isMuted || isActiveChannel) st.unreadMentionsCount else st.unreadMentionsCount + 1,
-
+                    if (st.mentions.any { it.key == entry.key }) return@update st
+                    st.withMentions((listOf(entry) + st.mentions).take(200)).copy(
                         openChannels = if (isActiveChannel) st.openChannels else st.openChannels.map {
                             if (it.login == channelLogin) it.copy(unreadCount = it.unreadCount + 1) else it
                         },
@@ -1692,7 +1665,7 @@ class MainViewModel(
                     messages.forEach { msg ->
                         if (msg.userId == userId) return@forEach
 
-                        if (state.value.mentions.any { it.messageId == msg.id }) return@forEach
+                        if (state.value.mentions.any { it.channelLogin == normalized && it.messageId == msg.id }) return@forEach
 
                         if (checkMention(msg, account.login, account.displayName, settings.highlightRules)) {
                             val entry = MentionEntry(
@@ -1706,11 +1679,9 @@ class MainViewModel(
                                 isRead = false
                             )
                             update { st ->
-                                st.copy(
-                                    mentions = (st.mentions + entry)
-                                        .sortedByDescending { it.timestamp }
-                                        .take(200),
-                                    unreadMentionsCount = st.unreadMentionsCount + 1,
+                                if (st.mentions.any { it.key == entry.key }) return@update st
+                                val mentions = (st.mentions + entry).sortedByDescending { it.timestamp }.take(200)
+                                st.withMentions(mentions).copy(
                                     openChannels = st.openChannels.map {
                                         if (it.login == normalized) it.copy(unreadCount = it.unreadCount + 1) else it
                                     },
@@ -1733,6 +1704,9 @@ class MainViewModel(
             }
         }
     }
+
+    private fun MainState.withMentions(mentions: List<MentionEntry>): MainState =
+        copy(mentions = mentions, unreadMentionsCount = mentionMuteRepository.countUnread(mentions))
 
     private class MentionSelf(val userId: String, val login: String, val displayName: String)
 
@@ -1767,7 +1741,7 @@ class MainViewModel(
 
     private fun refreshChannelMuteFlags() {
         update { state ->
-            state.copy(
+            state.withMentions(state.mentions).copy(
                 openChannels = state.openChannels.map {
                     it.copy(notificationsMuted = mentionMuteRepository.isChannelMuted(it.login))
                 },

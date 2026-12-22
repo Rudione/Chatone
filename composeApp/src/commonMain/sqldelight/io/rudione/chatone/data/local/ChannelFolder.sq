@@ -7,18 +7,23 @@ CREATE TABLE ChannelFolderEntity (
     createdAt INTEGER NOT NULL DEFAULT (strftime('%s', 'now') * 1000)
 );
 
+-- channelId is the tab key (Twitch login or kick:slug), including offline tabs.
 CREATE TABLE ChannelFolderMapping (
     channelId TEXT NOT NULL,
     folderId TEXT NOT NULL,
     sortOrder INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (channelId, folderId),
-    FOREIGN KEY (channelId) REFERENCES ChannelEntity(id) ON DELETE CASCADE,
     FOREIGN KEY (folderId) REFERENCES ChannelFolderEntity(id) ON DELETE CASCADE
 );
 
 insertFolder:
-INSERT OR REPLACE INTO ChannelFolderEntity(id, name, color, sortOrder, isExpanded)
+INSERT OR IGNORE INTO ChannelFolderEntity(id, name, color, sortOrder, isExpanded)
 VALUES (?, ?, ?, ?, ?);
+
+updateFolder:
+UPDATE ChannelFolderEntity
+SET name = ?, color = ?, sortOrder = ?, isExpanded = ?
+WHERE id = ?;
 
 getAllFolders:
 SELECT * FROM ChannelFolderEntity ORDER BY sortOrder ASC;
@@ -51,9 +56,12 @@ DELETE FROM ChannelFolderMapping WHERE channelId = ? AND folderId = ?;
 removeAllChannelsFromFolder:
 DELETE FROM ChannelFolderMapping WHERE folderId = ?;
 
+removeAllFoldersForChannel:
+DELETE FROM ChannelFolderMapping WHERE channelId = ?;
+
 getChannelsInFolder:
 SELECT ce.* FROM ChannelEntity ce
-INNER JOIN ChannelFolderMapping cfm ON ce.id = cfm.channelId
+INNER JOIN ChannelFolderMapping cfm ON ce.login = cfm.channelId
 WHERE cfm.folderId = ?
 ORDER BY cfm.sortOrder ASC;
 
@@ -64,7 +72,7 @@ WHERE cfm.channelId = ?;
 
 getUnfolderedChannels:
 SELECT ce.* FROM ChannelEntity ce
-WHERE ce.id NOT IN (SELECT channelId FROM ChannelFolderMapping)
+WHERE ce.login NOT IN (SELECT channelId FROM ChannelFolderMapping)
 ORDER BY ce.lastJoinedAt DESC;
 
 getChannelIdsInFolder:

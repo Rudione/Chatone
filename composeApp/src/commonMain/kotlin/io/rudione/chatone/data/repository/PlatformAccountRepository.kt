@@ -21,6 +21,7 @@ import io.rudione.chatone.util.security.SecretVault
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +58,26 @@ class PlatformAccountRepository(
 
     val snapshot: StateFlow<List<PlatformAccount>> = accounts.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    init {
+        scope.launch(IoDispatcher) {
+            try {
+                for (row in queries.selectAll().executeAsList()) {
+                    val access = resealLegacyToken(row.accessToken) ?: continue
+                    val refresh = resealLegacyToken(row.refreshToken) ?: continue
+                    if (access != row.accessToken || refresh != row.refreshToken) {
+                        queries.resealIfUnchanged(
+                            access, refresh, row.platform, row.userId, row.accessToken, row.refreshToken, row.expiresAt
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Napier.w("Platform account migration deferred", tag = TAG)
+            }
+        }
+    }
+
     fun activeAccount(platform: PlatformId): PlatformAccount? {
         val ref = _active.value[platform] ?: return null
         return snapshot.value.firstOrNull { it.ref == ref }
@@ -72,8 +93,8 @@ class PlatformAccountRepository(
                 login = identity.login,
                 displayName = identity.displayName,
                 avatarUrl = identity.avatarUrl,
-                accessToken = SecretVault.seal(tokens.accessToken),
-                refreshToken = SecretVault.seal(tokens.refreshToken),
+                accessToken = protectAccountToken(tokens.accessToken),
+                refreshToken = protectAccountToken(tokens.refreshToken),
                 expiresAt = tokens.expiresAtMs,
                 scopes = tokens.scopes.joinToString(" "),
                 siteOrigin = siteOrigin,
@@ -125,15 +146,19 @@ class PlatformAccountRepository(
         val outcome = auth.refresh(row.siteOrigin, refreshToken)
         when (outcome) {
             is PlatformOutcome.Success -> {
-                withContext(IoDispatcher) {
-                    queries.updateTokens(
-                        accessToken = SecretVault.seal(outcome.value.accessToken),
-                        refreshToken = SecretVault.seal(outcome.value.refreshToken),
-                        expiresAt = outcome.value.expiresAtMs,
-                        scopes = outcome.value.scopes.joinToString(" "),
-                        platform = ref.platform.value,
-                        userId = ref.userId
-                    )
+                try {
+                    withContext(IoDispatcher) {
+                        queries.updateTokens(
+                            accessToken = protectAccountToken(outcome.value.accessToken),
+                            refreshToken = protectAccountToken(outcome.value.refreshToken),
+                            expiresAt = outcome.value.expiresAtMs,
+                            scopes = outcome.value.scopes.joinToString(" "),
+                            platform = ref.platform.value,
+                            userId = ref.userId
+                        )
+                    }
+                } catch (_: TokenStorageUnavailable) {
+                    return PlatformOutcome.Failure(PlatformFailure.Unexpected("storage_unavailable"))
                 }
                 stale.update { it - ref.key }
             }

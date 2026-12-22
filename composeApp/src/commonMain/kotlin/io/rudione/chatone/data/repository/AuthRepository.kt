@@ -70,21 +70,24 @@ class AuthRepositoryImpl(
 
     private fun migrateLegacyTokens() {
         if (legacyTokensMigrated) return
-        legacyTokensMigrated = true
         try {
             database.twitchAccountQueries.getAllAccounts().executeAsList().forEach { entity ->
-                if (entity.accessToken.isNotEmpty() && !SecretVault.isSealed(entity.accessToken)) {
-                    database.twitchAccountQueries.updateTokens(
-                        accessToken = SecretVault.seal(entity.accessToken),
-                        refreshToken = SecretVault.seal(entity.refreshToken),
-                        expiresAt = entity.expiresAt,
-                        userId = entity.userId
+                val access = resealLegacyToken(entity.accessToken) ?: throw TokenStorageUnavailable()
+                val refresh = resealLegacyToken(entity.refreshToken) ?: throw TokenStorageUnavailable()
+                if (access != entity.accessToken || refresh != entity.refreshToken) {
+                    database.twitchAccountQueries.resealIfUnchanged(
+                        sealedAccess = access,
+                        sealedRefresh = refresh,
+                        userId = entity.userId,
+                        oldAccess = entity.accessToken,
+                        oldRefresh = entity.refreshToken,
+                        oldExpiry = entity.expiresAt
                     )
-                    Napier.d("Token for ${entity.login} moved to encrypted storage", tag = TAG)
                 }
             }
+            legacyTokensMigrated = true
         } catch (e: Exception) {
-            Napier.w("Token migration skipped: ${e.message}", tag = TAG)
+            Napier.w("Token migration deferred (${e::class.simpleName})", tag = TAG)
         }
     }
 
@@ -123,10 +126,10 @@ class AuthRepositoryImpl(
 
             saveAccount(account)
 
-            Napier.d("Authentication successful for user: ${account.login}", tag = TAG)
+            Napier.d("Authentication successful", tag = TAG)
             Result.Success(account)
         } catch (e: Exception) {
-            Napier.e("Authentication failed: ${e.message}", e, tag = TAG)
+            Napier.e("Authentication failed (${e::class.simpleName})", tag = TAG)
             Result.Error(e)
         }
     }
@@ -140,7 +143,11 @@ class AuthRepositoryImpl(
                     refreshToken = result.token.refreshToken,
                     expiresAt = Clock.System.now().toEpochMilliseconds() + result.token.expiresInSeconds * 1000L
                 )
-                saveAccount(refreshed)
+                try {
+                    saveAccount(refreshed)
+                } catch (_: TokenStorageUnavailable) {
+                    return TokenRefreshOutcome.Unreachable
+                }
                 TokenRefreshOutcome.Refreshed(refreshed)
             }
 
@@ -168,12 +175,12 @@ class AuthRepositoryImpl(
             login = account.login,
             displayName = account.displayName,
             profileImageUrl = account.profileImageUrl,
-            accessToken = SecretVault.seal(account.accessToken),
-            refreshToken = SecretVault.seal(account.refreshToken),
+            accessToken = protectAccountToken(account.accessToken),
+            refreshToken = protectAccountToken(account.refreshToken),
             expiresAt = account.expiresAt,
             scopes = Json.encodeToString(account.scopes)
         )
-        Napier.d("Account saved: ${account.login}", tag = TAG)
+        Napier.d("Account saved", tag = TAG)
     }
 
     override suspend fun getAccounts(): Flow<List<TwitchAccount>> =
@@ -203,12 +210,12 @@ class AuthRepositoryImpl(
         if (token != null) {
             val result = withTimeoutOrNull(REVOKE_TIMEOUT_MS) { apiClient.revokeToken(token) }
             if (result is Result.Success) {
-                Napier.d("Token revoked at Twitch for $userId", tag = TAG)
+                Napier.d("Token revoked at Twitch", tag = TAG)
             } else {
-                Napier.w("Token revocation failed for $userId, it stays valid until it expires", tag = TAG)
+                Napier.w("Token revocation failed, token may remain valid until expiry", tag = TAG)
             }
         }
-        Napier.d("Account deleted: $userId", tag = TAG)
+        Napier.d("Account deleted", tag = TAG)
     }
 
     override suspend fun getFirstValidAccount(): TwitchAccount? {
@@ -223,14 +230,14 @@ class AuthRepositoryImpl(
                     val explicitlyRejected = msg.contains("401") || msg.contains("403")
                     if (!explicitlyRejected) {
                         Napier.w(
-                            "Token validation unreachable (${msg.take(80)}) — keeping ${account.login} optimistically",
+                            "Token validation unreachable, keeping current session",
                             tag = TAG
                         )
                         return account
                     }
                     val refreshed = refreshAccount(account) as? TokenRefreshOutcome.Refreshed
                     if (refreshed != null) return refreshed.account
-                    Napier.w("Token for ${account.login} rejected by Twitch, trying next account", tag = TAG)
+                    Napier.w("Token rejected by Twitch, trying next account", tag = TAG)
                 }
                 else -> return account
             }

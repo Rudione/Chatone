@@ -364,8 +364,7 @@ class ChatViewModel(
 ) : BaseViewModel<ChatState, ChatEvent, ChatEffect>(ChatState()) {
 
     private val platformMessages = MutableSharedFlow<ChatMessage>(
-        extraBufferCapacity = PLATFORM_EVENT_BUFFER,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
+        extraBufferCapacity = PLATFORM_EVENT_BUFFER
     )
     private val platformIrcEvents = MutableSharedFlow<IrcEvent>(
         extraBufferCapacity = PLATFORM_EVENT_BUFFER,

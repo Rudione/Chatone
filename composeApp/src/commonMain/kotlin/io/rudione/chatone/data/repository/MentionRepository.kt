@@ -3,6 +3,7 @@ package io.rudione.chatone.data.repository
 import io.rudione.chatone.util.concurrent.IoDispatcher
 import io.rudione.chatone.data.local.ChatoneDatabase
 import io.rudione.chatone.domain.model.MentionEntry
+import io.rudione.chatone.domain.model.MentionKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -12,16 +13,20 @@ class MentionRepository(private val database: ChatoneDatabase) {
 
     suspend fun saveMention(entry: MentionEntry) = withContext(IoDispatcher) {
         try {
-            database.mentionQueries.insertMention(
-                id = entry.messageId,
-                channelLogin = entry.channelLogin,
-                fromUsername = entry.fromUsername,
-                fromDisplayName = entry.fromDisplayName,
-                fromColor = entry.fromColor,
-                text = entry.text,
-                timestamp = entry.timestamp,
-                isRead = if (entry.isRead) 1L else 0L
-            )
+            val queries = database.mentionQueries
+            queries.transaction {
+                queries.insertMention(
+                    id = entry.messageId,
+                    channelLogin = entry.channelLogin,
+                    fromUsername = entry.fromUsername,
+                    fromDisplayName = entry.fromDisplayName,
+                    fromColor = entry.fromColor,
+                    text = entry.text,
+                    timestamp = entry.timestamp,
+                    isRead = if (entry.isRead) 1L else 0L
+                )
+                if (entry.isRead) queries.markAsRead(channelLogin = entry.channelLogin, id = entry.messageId)
+            }
         } catch (_: Exception) {}
     }
 
@@ -42,8 +47,10 @@ class MentionRepository(private val database: ChatoneDatabase) {
         } catch (_: Exception) { emptyList() }
     }
 
-    suspend fun markAsRead(messageId: String) = withContext(IoDispatcher) {
-        try { database.mentionQueries.markAsRead(messageId) } catch (_: Exception) {}
+    suspend fun markAsRead(key: MentionKey) = withContext(IoDispatcher) {
+        try {
+            database.mentionQueries.markAsRead(channelLogin = key.channelLogin, id = key.messageId)
+        } catch (_: Exception) {}
     }
 
     suspend fun markAllAsRead() = withContext(IoDispatcher) {

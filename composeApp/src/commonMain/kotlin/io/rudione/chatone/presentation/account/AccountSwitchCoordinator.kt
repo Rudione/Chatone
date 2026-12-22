@@ -7,6 +7,7 @@ import io.rudione.chatone.data.remote.TwitchIrcClient
 import io.rudione.chatone.data.remote.TwitchPubSubClient
 import io.rudione.chatone.data.repository.EmoteRepository
 import io.rudione.chatone.domain.model.TwitchAccount
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,60 +33,47 @@ class AccountSwitchCoordinator(
     val lastSwitchedAt: StateFlow<Long> = _lastSwitchedAt.asStateFlow()
 
     fun switchTo(account: TwitchAccount, onComplete: (Boolean) -> Unit = {}) {
-        if (_isSwitching.value) {
+        if (!_isSwitching.compareAndSet(expect = false, update = true)) {
             Napier.w("Switch already in progress", tag = TAG)
             return
         }
         val alreadyActive = accountManager.activeAccountId.value == account.userId &&
                 ircClient.connectionState.value is TwitchIrcClient.ConnectionState.Connected
         if (alreadyActive) {
-            Napier.d("${account.login} is already active, nothing to switch", tag = TAG)
+            Napier.d("Account already active", tag = TAG)
+            _isSwitching.value = false
             onComplete(true)
             return
         }
         scope.launch {
-            _isSwitching.value = true
             try {
-                Napier.d("Switching to account ${account.login}", tag = TAG)
+                Napier.d("Switching accounts", tag = TAG)
 
+                // Never activate a new identity with the previous account's profile.
+                perAccountSettings.switchProfile(accountManager.activeAccountId.value, account.userId)
                 emoteRepository.invalidatePersonalEmotes()
 
                 try { pubSubClient.disconnect() } catch (e: Exception) {
-                    Napier.w("PubSub disconnect failed: ${e.message}", tag = TAG)
+                    if (e is CancellationException) throw e
+                    Napier.w("PubSub disconnect failed (${e::class.simpleName})", tag = TAG)
                 }
                 try { eventSubClient.disconnect() } catch (e: Exception) {
-                    Napier.w("EventSub disconnect failed: ${e.message}", tag = TAG)
+                    if (e is CancellationException) throw e
+                    Napier.w("EventSub disconnect failed (${e::class.simpleName})", tag = TAG)
                 }
                 try { ircClient.disconnect() } catch (e: Exception) {
-                    Napier.w("IRC disconnect failed: ${e.message}", tag = TAG)
-                }
-
-                val previousId = accountManager.activeAccountId.value
-                if (previousId != account.userId) {
-                    try {
-                        perAccountSettings.captureFor(previousId)
-                    } catch (e: Exception) {
-                        Napier.w("Settings capture failed: ${e.message}", tag = TAG)
-                    }
-                }
-
-                accountManager.setActiveAccount(account.userId)
-
-                if (previousId != account.userId) {
-                    try {
-                        perAccountSettings.applyFor(account.userId)
-                    } catch (e: Exception) {
-                        Napier.w("Settings apply failed: ${e.message}", tag = TAG)
-                    }
+                    if (e is CancellationException) throw e
+                    Napier.w("IRC disconnect failed (${e::class.simpleName})", tag = TAG)
                 }
 
                 ircClient.connect(username = account.login, oauthToken = account.accessToken)
 
                 _lastSwitchedAt.value = Clock.System.now().toEpochMilliseconds()
-                Napier.d("Switched to ${account.login}", tag = TAG)
+                Napier.d("Account switched", tag = TAG)
                 onComplete(true)
             } catch (e: Exception) {
-                Napier.e("Switch failed: ${e.message}", e, tag = TAG)
+                if (e is CancellationException) throw e
+                Napier.e("Switch failed (${e::class.simpleName})", tag = TAG)
                 onComplete(false)
             } finally {
                 _isSwitching.value = false

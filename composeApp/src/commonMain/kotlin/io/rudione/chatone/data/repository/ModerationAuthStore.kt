@@ -5,7 +5,7 @@ import io.github.aakira.napier.Napier
 import io.rudione.chatone.data.remote.GqlTokenIdentity
 import io.rudione.chatone.data.remote.TwitchGqlClient
 import io.rudione.chatone.util.security.getSecret
-import io.rudione.chatone.util.security.putSecret
+import io.rudione.chatone.util.security.tryPutSecret
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,13 +67,13 @@ class ModerationAuthStore(
         val owner = userId.ifBlank { resolved.userId }
         if (userId.isNotBlank() && resolved.userId.isNotBlank() && resolved.userId != userId) {
             Napier.w(
-                "First-party token belongs to ${resolved.login}, not to the account it was requested for",
+                "First-party token owner mismatch",
                 tag = TAG
             )
             return Binding.WrongAccount
         }
 
-        settings.putSecret(KEY_TOKEN + owner, trimmed)
+        if (!settings.tryPutSecret(KEY_TOKEN + owner, trimmed)) return Binding.Unverified
         settings.putString(KEY_USER_ID + owner, resolved.userId)
         settings.putString(KEY_LOGIN + owner, resolved.login)
         settings.putString(KEY_DISPLAY + owner, resolved.displayName)
@@ -85,6 +85,7 @@ class ModerationAuthStore(
 
     fun clear(userId: String = activeAccountId()) {
         if (userId.isBlank()) return
+        if (settings.getStringOrNull(LEGACY_KEY_USER_ID) == userId) clearLegacyKeys()
         settings.remove(KEY_TOKEN + userId)
         settings.remove(KEY_USER_ID + userId)
         settings.remove(KEY_LOGIN + userId)
@@ -108,12 +109,10 @@ class ModerationAuthStore(
     private fun migrateLegacyGlobalToken() {
         val legacyToken = settings.getSecret(LEGACY_KEY_TOKEN).trim()
         val legacyUserId = settings.getStringOrNull(LEGACY_KEY_USER_ID).orEmpty()
-        if (legacyToken.isEmpty() || legacyUserId.isBlank()) {
-            clearLegacyKeys()
-            return
-        }
-
-        settings.putSecret(KEY_TOKEN + legacyUserId, legacyToken)
+        if (legacyToken.isEmpty() || legacyUserId.isBlank()) return
+        val target = KEY_TOKEN + legacyUserId
+        if (settings.hasKey(target) && settings.getSecret(target) != legacyToken) return
+        if (!settings.tryPutSecret(target, legacyToken) || settings.getSecret(target) != legacyToken) return
         settings.putString(KEY_USER_ID + legacyUserId, legacyUserId)
         settings.putString(KEY_LOGIN + legacyUserId, settings.getStringOrNull(LEGACY_KEY_LOGIN).orEmpty())
         settings.putString(KEY_DISPLAY + legacyUserId, settings.getStringOrNull(LEGACY_KEY_DISPLAY).orEmpty())

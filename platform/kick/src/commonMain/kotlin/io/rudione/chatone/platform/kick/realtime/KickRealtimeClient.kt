@@ -10,15 +10,11 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -36,14 +32,9 @@ internal class KickRealtimeClient(
 ) {
     private class Received(val text: String?)
 
-    private sealed interface TopicCommand {
-        data class Subscribe(val topic: String) : TopicCommand
-        data class Unsubscribe(val topic: String) : TopicCommand
-    }
-
     private val lock = SynchronizedObject()
-    private val topicRefs = HashMap<String, Int>()
-    private val commands = Channel<TopicCommand>(Channel.UNLIMITED)
+    private val subscribers = HashMap<String, MutableSet<KickPublicationSubscription>>()
+    private val topicsChanged = Channel<Unit>(Channel.CONFLATED)
     private var discoveryChannelId = 0L
     private var connectionJob: Job? = null
     private var stopJob: Job? = null
@@ -51,66 +42,54 @@ internal class KickRealtimeClient(
     private val _state = MutableStateFlow<ChatConnectionState>(ChatConnectionState.Idle)
     val state: StateFlow<ChatConnectionState> = _state.asStateFlow()
 
-    private val _publications = MutableSharedFlow<KickPublication>(
-        extraBufferCapacity = PUBLICATION_BUFFER,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
-    )
-    val publications: SharedFlow<KickPublication> = _publications.asSharedFlow()
-
-    fun retain(topics: Set<String>, channelId: Long) {
-        synchronized(lock) { retainLocked(topics, channelId) }
-    }
-
-    fun release(topics: Set<String>) {
-        synchronized(lock) { releaseLocked(topics) }
-    }
-
-    private fun retainLocked(topics: Set<String>, channelId: Long) {
+    fun subscribe(topics: Set<String>, channelId: Long): KickPublicationSubscription = synchronized(lock) {
+        require(topics.isNotEmpty())
+        val subscription = KickPublicationSubscription(topics.toSet(), ::unsubscribe)
         discoveryChannelId = channelId
         stopJob?.cancel()
         stopJob = null
-        topics.forEach { topic ->
-            val count = topicRefs[topic] ?: 0
-            topicRefs[topic] = count + 1
-            if (count == 0) commands.trySend(TopicCommand.Subscribe(topic))
+        subscription.topics.forEach { topic ->
+            subscribers.getOrPut(topic) { LinkedHashSet() }.add(subscription)
         }
+        topicsChanged.trySend(Unit)
         if (connectionJob?.isActive != true) connectionJob = launchConnection()
+        subscription
     }
 
-    private fun releaseLocked(topics: Set<String>) {
-        topics.forEach { topic ->
-            val count = topicRefs[topic] ?: return@forEach
-            if (count <= 1) {
-                topicRefs.remove(topic)
-                commands.trySend(TopicCommand.Unsubscribe(topic))
-            } else {
-                topicRefs[topic] = count - 1
+    private fun unsubscribe(subscription: KickPublicationSubscription) {
+        synchronized(lock) {
+            var removed = false
+            subscription.topics.forEach { topic ->
+                val listeners = subscribers[topic] ?: return@forEach
+                if (listeners.remove(subscription)) removed = true
+                if (listeners.isEmpty()) subscribers.remove(topic)
+            }
+            if (!removed) return
+            topicsChanged.trySend(Unit)
+            if (subscribers.isEmpty() && stopJob == null) {
+                stopJob = scope.launch {
+                    delay(lingerMs)
+                    synchronized(lock) {
+                        if (subscribers.isEmpty()) {
+                            connectionJob?.cancel()
+                            connectionJob = null
+                            stopJob = null
+                            _state.value = ChatConnectionState.Idle
+                        }
+                    }
+                }
             }
         }
-        if (topicRefs.isEmpty() && stopJob == null) {
-            stopJob = scope.launch {
-                delay(lingerMs)
-                stopIfIdle()
+        // Unregister before canceling. No frame can be routed to a closed subscription.
+        subscription.cancelPending()
+    }
+
+    private fun publish(publication: KickPublication, estimatedCost: Long) {
+        synchronized(lock) {
+            // A send may resume an undispatched collector that closes its subscription.
+            subscribers[publication.topic]?.toList()?.forEach { listener ->
+                if (listener in subscribers[publication.topic].orEmpty()) listener.publish(publication, estimatedCost)
             }
-        }
-    }
-
-    private fun stopIfIdle() {
-        synchronized(lock) { stopLocked() }
-    }
-
-    private fun stopLocked() {
-        if (topicRefs.isNotEmpty()) return
-        connectionJob?.cancel()
-        connectionJob = null
-        stopJob = null
-        drainCommands()
-        _state.value = ChatConnectionState.Idle
-    }
-
-    private fun drainCommands() {
-        while (commands.tryReceive().isSuccess) {
-            continue
         }
     }
 
@@ -148,19 +127,12 @@ internal class KickRealtimeClient(
             protocol.connect(token)?.let { socket.send(it) }
             val connected = withTimeout(HANDSHAKE_TIMEOUT_MS) { awaitConnected(socket, protocol) }
             val subscribed = HashSet<String>()
-            val desired = synchronized(lock) {
-                drainCommands()
-                topicRefs.keys.toList()
-            }
-            desired.forEach { topic ->
-                socket.send(protocol.subscribe(topic))
-                subscribed += topic
-            }
+            syncTopics(socket, protocol, subscribed)
             _state.value = ChatConnectionState.Connected
             onConnected()
             val refreshReplies = Channel<Long?>(Channel.CONFLATED)
             coroutineScope {
-                launch { forwardCommands(socket, protocol, subscribed) }
+                launch { for (ignored in topicsChanged) syncTopics(socket, protocol, subscribed) }
                 connected.refreshInMs?.let { first -> launch { refreshLoop(socket, protocol, first, refreshReplies) } }
                 protocol.keepAliveIntervalMs?.let { interval -> launch { keepAlive(socket, protocol, interval) } }
                 readLoop(socket, protocol, connected.silenceLimitMs, refreshReplies)
@@ -198,7 +170,10 @@ internal class KickRealtimeClient(
             for (frame in protocol.decode(text)) {
                 when (frame) {
                     RealtimeFrame.Ping -> protocol.pong()?.let { socket.send(it) }
-                    is RealtimeFrame.Publication -> _publications.tryEmit(KickPublication(frame.topic, frame.event, frame.data))
+                    is RealtimeFrame.Publication -> publish(
+                        KickPublication(frame.topic, frame.event, frame.data),
+                        frame.estimatedCost
+                    )
                     is RealtimeFrame.Refreshed -> refreshReplies.trySend(frame.refreshInMs)
                     is RealtimeFrame.Failed -> if (frame.fatal) throw KickRealtimeException(frame.code)
                     RealtimeFrame.Disconnected -> throw KickRealtimeException(CLOSED)
@@ -208,12 +183,15 @@ internal class KickRealtimeClient(
         }
     }
 
-    private suspend fun forwardCommands(socket: RealtimeSocket, protocol: RealtimeProtocol, subscribed: MutableSet<String>) {
-        for (command in commands) {
-            when (command) {
-                is TopicCommand.Subscribe -> if (subscribed.add(command.topic)) socket.send(protocol.subscribe(command.topic))
-                is TopicCommand.Unsubscribe -> if (subscribed.remove(command.topic)) socket.send(protocol.unsubscribe(command.topic))
-            }
+    private suspend fun syncTopics(socket: RealtimeSocket, protocol: RealtimeProtocol, subscribed: MutableSet<String>) {
+        val desired = synchronized(lock) { subscribers.keys.toSet() }
+        for (topic in subscribed - desired) {
+            socket.send(protocol.unsubscribe(topic))
+            subscribed.remove(topic)
+        }
+        for (topic in desired - subscribed) {
+            socket.send(protocol.subscribe(topic))
+            subscribed.add(topic)
         }
     }
 
@@ -244,7 +222,6 @@ internal class KickRealtimeClient(
         const val LINGER_MS = 20_000L
         const val CONNECT_TIMEOUT_MS = 15_000L
         const val HANDSHAKE_TIMEOUT_MS = 15_000L
-        const val PUBLICATION_BUFFER = 2_048
         const val CLOSED = "closed"
         const val SILENCE = "silence"
         const val REFRESH = "refresh"

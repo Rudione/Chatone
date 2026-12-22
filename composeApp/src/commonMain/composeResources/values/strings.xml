@@ -649,6 +649,7 @@
     <string name="ai_enable">Enable assistant</string>
     <string name="ai_enable_desc">Works with local Ollama (free, offline) or a cloud API with your key.</string>
     <string name="ai_base_url">Server address (Base URL)</string>
+    <string name="ai_settings_save_failed">Could not save this provider. Check secure storage and try again.</string>
     <string name="ai_model">Model</string>
     <string name="ai_detect_models">Detect available models</string>
     <string name="ai_server_hint">Local models run through Ollama on your computer. Cloud ones need your API key.</string>
@@ -3061,4 +3062,5 @@
     <string name="lab_downloads_delete_text">The file will be removed from this device.</string>
     <string name="lab_downloads_audio">Sound</string>
     <string name="lab_downloads_part">from %1$s</string>
+    <string name="database_open_failed">Could not open the local database. Check available storage and the app version. Keep the existing data when retrying.</string>
 </resources>

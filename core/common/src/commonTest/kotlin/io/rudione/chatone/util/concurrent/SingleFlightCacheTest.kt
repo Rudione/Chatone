@@ -17,6 +17,21 @@ class SingleFlightCacheTest {
     private var now = 0L
 
     @Test
+    fun clearDoesNotReuseOrRestoreAnOlderLoad() = runTest {
+        val cache = cache(capacity = 4)
+        val old = CompletableDeferred<String>()
+        val first = async { cache.load("paint") { old.await() } }
+        runCurrent()
+        cache.clear()
+        val second = async { cache.load("paint") { "fresh" } }
+        runCurrent()
+        old.complete("stale")
+        assertEquals("stale", first.await())
+        assertEquals("fresh", second.await())
+        assertEquals("fresh", cache.peek("paint"))
+    }
+
+    @Test
     fun concurrentLoadsOfOneKeyShareASingleProduction() = runTest {
         val cache = cache(capacity = 4)
         val gate = CompletableDeferred<String>()

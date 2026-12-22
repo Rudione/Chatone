@@ -50,6 +50,15 @@ class SettingsImportSanitizerTest {
     }
 
     @Test
+    fun looseJsonDecodesItsPortableValuesAndUnknownFormatDoesNotResetSettings() {
+        val result = SettingsImportExport.fromJson("""{"font_size":"14"}""")
+        assertEquals(JsonPrimitive("14"), result?.values?.get("font_size"))
+        assertNull(SettingsImportExport.fromJson("""{"unrelated":true}"""))
+        assertNull(SettingsImportExport.fromJson("""{"version":999,"values":{"font_size":14}}"""))
+        assertNull(SettingsImportExport.fromJson("""{"version":1}"""))
+    }
+
+    @Test
     fun unknownKeysAreDropped() {
         val sanitized = SettingsImportExport.sanitizeUntrusted(backup("vault_dpapi_pepper_v1" to "x"))
         assertTrue(sanitized.values.isEmpty())
@@ -80,6 +89,15 @@ class SettingsImportSanitizerTest {
         assertEquals("", config.getValue("extraHeaders").jsonPrimitive.content)
         assertTrue(config.getValue("formFields").jsonArray.isEmpty())
         assertEquals("https://catbox.moe/user/api.php", config.getValue("requestUrl").jsonPrimitive.content)
+    }
+
+    @Test
+    fun exportingAUrlWithCredentialsRemovesTheWholeCustomEndpoint() {
+        val config = JsonPrimitive("""{"requestUrl":"https://example.test/secret?token=demo","enabled":true}""")
+        val redacted = SettingsImportExport.withSecretsRedacted("image_uploader_config", config)
+        val payload = Json.parseToJsonElement(redacted.jsonPrimitive.content).jsonObject
+        assertEquals("", payload.getValue("requestUrl").jsonPrimitive.content)
+        assertFalse(payload.getValue("enabled").jsonPrimitive.boolean)
     }
 
     @Test

@@ -2,7 +2,7 @@ package io.rudione.chatone.data.repository
 
 import com.russhwolf.settings.Settings
 import io.rudione.chatone.util.security.getSecret
-import io.rudione.chatone.util.security.putSecret
+import io.rudione.chatone.util.security.tryPutSecret
 import io.rudione.chatone.data.remote.AiAssistantClient
 import io.rudione.chatone.data.remote.AiProviders
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -133,12 +133,47 @@ class AiAssistantController(private val settings: Settings) {
     val config: StateFlow<Config> = _config.asStateFlow()
 
     fun updateConfig(update: (Config) -> Config) {
-        val c = update(_config.value)
-        settings.putString(KEY_BASE_URL, c.baseUrl)
-        settings.putString(KEY_MODEL, c.model)
-        settings.putSecret(KEY_API_KEY, c.apiKey)
-        settings.putDouble(KEY_TEMP, c.temperature)
-        _config.value = c
+        tryUpdateConfig(update)
+    }
+
+    internal fun tryUpdateConfig(update: (Config) -> Config): Boolean {
+        val previous = _config.value
+        val next = update(previous)
+        val changingProvider = previous.baseUrl != next.baseUrl
+        val changingKey = changingProvider || previous.apiKey != next.apiKey
+        return try {
+            val stored = settings.getStringOrNull(KEY_API_KEY)
+            // An unreadable credential must not silently follow a URL change on restart.
+            if (changingKey && !stored.isNullOrEmpty() && previous.apiKey.isEmpty()) return false
+            if (changingProvider && next.apiKey.isNotEmpty() && next.apiKey == previous.apiKey) return false
+            if (changingProvider && !settings.tryPutSecret(KEY_API_KEY, "")) return false
+            try {
+                if (changingProvider) {
+                    settings.putString(KEY_BASE_URL, next.baseUrl)
+                    check(settings.getStringOrNull(KEY_BASE_URL) == next.baseUrl)
+                }
+                if (previous.model != next.model) settings.putString(KEY_MODEL, next.model)
+                if (previous.temperature != next.temperature) settings.putDouble(KEY_TEMP, next.temperature)
+                // Last write. A process exit between providers leaves the endpoint without a key.
+                if (changingKey) check(settings.tryPutSecret(KEY_API_KEY, next.apiKey))
+            } catch (failure: Exception) {
+                if (changingProvider) {
+                    check(settings.tryPutSecret(KEY_API_KEY, ""))
+                    settings.putString(KEY_BASE_URL, previous.baseUrl)
+                    check(settings.getStringOrNull(KEY_BASE_URL) == previous.baseUrl)
+                    if (stored != null) settings.putString(KEY_API_KEY, stored)
+                }
+                if (previous.model != next.model) settings.putString(KEY_MODEL, previous.model)
+                if (previous.temperature != next.temperature) settings.putDouble(KEY_TEMP, previous.temperature)
+                throw failure
+            }
+            _config.value = next
+            true
+        } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private val _enabled = MutableStateFlow(settings.getBoolean(KEY_ENABLED, true))
@@ -185,7 +220,7 @@ class AiAssistantController(private val settings: Settings) {
         val legacyG4f = baseUrl == "http://localhost:1337/v1" && model == "gpt-4o-mini"
         val legacyPollinations = baseUrl.contains("pollinations", ignoreCase = true)
         val legacyGemini = model == "gemini-2.0-flash" || model == "gemini-1.5-flash"
-        if (legacyG4f || legacyPollinations) {
+        if ((legacyG4f || legacyPollinations) && settings.getStringOrNull(KEY_API_KEY).isNullOrEmpty()) {
             baseUrl = AiAssistantClient.DEFAULT_BASE_URL
             model = AiAssistantClient.DEFAULT_MODEL
             settings.putString(KEY_BASE_URL, baseUrl)

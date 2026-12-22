@@ -4,10 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import io.rudione.chatone.domain.model.ChatPanel
 
 @Composable
 fun MultiChatScope(
@@ -21,11 +18,8 @@ fun MultiChatScope(
     panelContent: @Composable (channelLogin: String, isCompact: Boolean, modifier: Modifier) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val panels by panelManager.panels.collectAsState()
-
     if (enablePersistence && panelPersistence != null) {
-        LaunchedEffect(Unit) { panelPersistence.load(panelManager) }
-        LaunchedEffect(panels.size) { panelPersistence.save(panelManager) }
+        LaunchedEffect(panelManager, panelPersistence) { panelPersistence.bind(panelManager) }
     }
 
     val container: @Composable () -> Unit = {

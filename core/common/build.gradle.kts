@@ -3,6 +3,7 @@ plugins {
 }
 
 kotlin {
+    android { withHostTest {} }
     sourceSets {
         commonMain.dependencies {
             api(libs.kotlinx.coroutines.core)

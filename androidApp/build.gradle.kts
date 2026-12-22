@@ -19,7 +19,7 @@ android {
     defaultConfig {
         applicationId = "io.rudione.chatone"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -81,4 +81,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.koin.android)
+    implementation(libs.kotlinx.coroutines.android)
+    testImplementation(kotlin("test-junit"))
 }

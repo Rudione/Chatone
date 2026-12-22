@@ -11,12 +11,10 @@ import io.rudione.chatone.domain.platform.getOrNull
 import io.rudione.chatone.platform.kick.api.KickWebApi
 import io.rudione.chatone.platform.kick.channel.KickChannel
 import io.rudione.chatone.platform.kick.channel.KickChannelResolver
-import io.rudione.chatone.platform.kick.realtime.KickPublication
 import io.rudione.chatone.platform.kick.realtime.KickRealtimeClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -40,43 +38,38 @@ internal class KickChatSession(
     private val includeHistory: Boolean = true
 ) : ChatSession {
 
-    private val output = Channel<ChatEvent>(OUTPUT_CAPACITY, BufferOverflow.DROP_OLDEST)
+    private val output = Channel<ChatEvent>(OUTPUT_CAPACITY)
     override val events: Flow<ChatEvent> = output.receiveAsFlow()
 
     private val _state = MutableStateFlow<ChatConnectionState>(ChatConnectionState.Connecting)
     override val state: StateFlow<ChatConnectionState> = _state.asStateFlow()
 
     private val seen = RecentIds(SEEN_CAPACITY)
-    private val job: Job = scope.launch { run() }
+    private val job: Job = scope.launch { run() }.also { it.invokeOnCompletion { output.close() } }
 
     override fun close() {
         job.cancel()
-        output.close()
     }
 
     private suspend fun run() {
         val resolved = resolve()?.copy(ref = channel) ?: return
-        output.trySend(ChatEvent.ModesChanged(resolved.modes))
+        output.send(ChatEvent.ModesChanged(resolved.modes))
         coroutineScope {
-            val live = Channel<KickPublication>(LIVE_CAPACITY, BufferOverflow.DROP_OLDEST)
-            launch(start = CoroutineStart.UNDISPATCHED) {
-                realtime.publications.collect { publication -> if (publication.topic in resolved.topics) live.trySend(publication) }
-            }
             launch(start = CoroutineStart.UNDISPATCHED) {
                 realtime.state.collect { state ->
                     _state.value = if (state == ChatConnectionState.Idle) ChatConnectionState.Connecting else state
                 }
             }
-            realtime.retain(resolved.topics, resolved.channelId)
+            val subscription = realtime.subscribe(resolved.topics, resolved.channelId)
             try {
+                // Register before requesting history. Live frames wait in this session's buffer.
                 if (includeHistory) deliverHistory(resolved)
-                for (publication in live) {
-                    val event = mapper.map(publication, resolved) ?: continue
-                    if (event is ChatEvent.Message && !seen.add(event.message.id)) continue
-                    output.trySend(event)
+                subscription.publications.collect { publication ->
+                    val event = mapper.map(publication, resolved) ?: return@collect
+                    if (event !is ChatEvent.Message || seen.add(event.message.id)) output.send(event)
                 }
             } finally {
-                realtime.release(resolved.topics)
+                subscription.close()
             }
         }
     }
@@ -89,7 +82,7 @@ internal class KickChatSession(
             .filter { seen.add(it.id) }
             .sortedBy { it.timestamp }
             .toList()
-        output.trySend(ChatEvent.History(mapped))
+        output.send(ChatEvent.History(mapped))
     }
 
     private suspend fun resolve(): KickChannel? {
@@ -112,7 +105,6 @@ internal class KickChatSession(
 
     private companion object {
         const val OUTPUT_CAPACITY = 2_048
-        const val LIVE_CAPACITY = 4_096
         const val SEEN_CAPACITY = 1_024
         const val MAX_HISTORY = 200
         const val HISTORY_TIMEOUT_MS = 10_000L

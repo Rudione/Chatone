@@ -20,6 +20,7 @@ import io.rudione.chatone.domain.profile.VanitySaveResult
 import io.rudione.chatone.util.Result
 import io.rudione.chatone.util.security.getSecret
 import io.rudione.chatone.util.security.putSecret
+import io.rudione.chatone.util.security.tryPutSecret
 
 class ProfileVanityRepository(
     private val sessions: ViewerSessionProvider,
@@ -55,7 +56,9 @@ class ProfileVanityRepository(
         val clean = token.trim().removePrefix("Bearer ").trim().trim('"')
         if (clean.isEmpty() || clean.length > MAX_TOKEN) return SevenTvLink.Rejected
         val link = resolve(clean, session.userId)
-        if (link is SevenTvLink.Connected) settings.putSecret(tokenKey(session.userId), clean)
+        if (link is SevenTvLink.Connected && !settings.tryPutSecret(tokenKey(session.userId), clean)) {
+            return SevenTvLink.Unreachable
+        }
         return link
     }
 
