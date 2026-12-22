@@ -24,6 +24,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
 import io.rudione.chatone.domain.stream.StreamPlaybackEngine
+import io.rudione.chatone.util.system.VideoPresenceEffect
+import io.rudione.chatone.util.system.isSavingPower
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -46,6 +48,8 @@ actual fun PlatformVideoView(
         onRelease = { view -> view.keepScreenOn = false },
         modifier = modifier
     )
+
+    VideoPresenceEffect(isPlaying = keepScreenOn)
 
     val view = output
     DisposableEffect(androidEngine, view) {
@@ -80,7 +84,7 @@ private fun FrameSamplingEffect(engine: AndroidStreamPlaybackEngine, view: Surfa
                     bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
                     sink.accept(pixels)
                 }
-                delay(sink.sampleIntervalMs)
+                delay(sink.sampleIntervalMs * if (view.context.isSavingPower()) SAVING_SAMPLE_FACTOR else 1)
             }
         }
     }
@@ -101,5 +105,7 @@ private suspend fun copyFrame(view: SurfaceView, source: Surface?, bitmap: Bitma
         }
     }
 }
+
+internal const val SAVING_SAMPLE_FACTOR = 5
 
 private val FrameCopyHandler = Handler(Looper.getMainLooper())

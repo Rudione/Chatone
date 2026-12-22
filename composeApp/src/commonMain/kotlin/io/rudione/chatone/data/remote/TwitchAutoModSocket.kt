@@ -112,8 +112,11 @@ class TwitchAutoModSocket(
                 val keepaliveSeconds = atomic(DEFAULT_KEEPALIVE_SECONDS)
                 val watchdog = launch {
                     while (isActive) {
-                        delay(WATCHDOG_TICK_MS)
-                        if (Clock.System.now().toEpochMilliseconds() - lastFrame.value > (keepaliveSeconds.value + KEEPALIVE_GRACE_SECONDS) * 1_000) {
+                        val silentMs = Clock.System.now().toEpochMilliseconds() - lastFrame.value
+                        val allowedMs = (keepaliveSeconds.value + KEEPALIVE_GRACE_SECONDS) * 1_000
+                        if (silentMs <= allowedMs) {
+                            delay(allowedMs - silentMs + 1)
+                        } else {
                             Napier.w("AutoMod EventSub went silent, reconnecting", tag = TAG)
                             throw AutoModHeartbeatTimeout()
                         }
@@ -232,7 +235,6 @@ class TwitchAutoModSocket(
         const val DEFAULT_URL = "wss://eventsub.wss.twitch.tv/ws?keepalive_timeout_seconds=30"
         const val DEFAULT_KEEPALIVE_SECONDS = 30L
         const val KEEPALIVE_GRACE_SECONDS = 10L
-        const val WATCHDOG_TICK_MS = 5_000L
     }
 }
 

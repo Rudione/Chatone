@@ -3,6 +3,7 @@ package io.rudione.chatone.util.emote
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import io.rudione.chatone.util.system.awaitAppVisible
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -99,6 +100,7 @@ object SharedEmoteAnimator {
 
     private suspend fun runTicker() {
         while (true) {
+            awaitAppVisible()
             val now = animationNowMs()
             val players = synchronized(lock) {
                 if (active.isEmpty()) {

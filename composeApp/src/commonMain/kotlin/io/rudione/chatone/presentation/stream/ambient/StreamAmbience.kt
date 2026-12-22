@@ -8,10 +8,12 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.graphics.Color
 import io.rudione.chatone.presentation.stream.VideoFrameSink
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.sqrt
 
 @Stable
 class StreamAmbience internal constructor() : VideoFrameSink {
@@ -63,14 +65,17 @@ class StreamAmbience internal constructor() : VideoFrameSink {
             var previousFrame = Long.MIN_VALUE
             do {
                 val frame = withFrameMillis { it }
-                val elapsed = if (previousFrame == Long.MIN_VALUE) STEP_MS else (frame - previousFrame).coerceIn(1L, MAX_STEP_MS)
+                val elapsed = if (previousFrame == Long.MIN_VALUE) STEP_MS else (frame - previousFrame).coerceIn(1L, MAX_PACE_MS)
                 previousFrame = frame
                 val moving = step(elapsed)
                 version++
-                if (moving) delay(STEP_MS)
+                if (moving && retargetedWithin(paceMs())) previousFrame = Long.MIN_VALUE
             } while (moving)
         }
     }
+
+    private suspend fun retargetedWithin(millis: Long): Boolean =
+        withTimeoutOrNull(millis) { wake.receive() } != null
 
     internal fun attachViewer() {
         viewers++
@@ -104,12 +109,27 @@ class StreamAmbience internal constructor() : VideoFrameSink {
             current[i] += delta * colorFactor
             remaining = max(remaining, abs(target[i] - current[i]))
         }
+        if (remaining >= SETTLED && perceivedGap() <= IMPERCEPTIBLE) remaining = 0f
         if (remaining < SETTLED) target.copyInto(current)
         val intensityFactor = 1f - exp(-elapsedMs / INTENSITY_TIME_CONSTANT_MS)
         intensity += (intensityTarget - intensity) * intensityFactor
         val intensitySettled = abs(intensityTarget - intensity) < SETTLED
         if (intensitySettled) intensity = intensityTarget
         return remaining >= SETTLED || !intensitySettled
+    }
+
+    private fun perceivedGap(): Float {
+        var gap = 0f
+        for (i in current.indices) gap = max(gap, abs(sqrt(target[i]) - sqrt(current[i])))
+        return gap
+    }
+
+    private fun paceMs(): Long {
+        if (intensity != intensityTarget) return STEP_MS
+        val gap = perceivedGap()
+        if (gap <= IMPERCEPTIBLE) return MAX_PACE_MS
+        val pace = -COLOR_TIME_CONSTANT_MS * ln(1f - IMPERCEPTIBLE / gap)
+        return pace.toLong().coerceIn(STEP_MS, MAX_PACE_MS)
     }
 
     private companion object {
@@ -123,6 +143,7 @@ class StreamAmbience internal constructor() : VideoFrameSink {
         const val COLOR_TIME_CONSTANT_MS = 900f
         const val INTENSITY_TIME_CONSTANT_MS = 350f
         const val STEP_MS = 33L
-        const val MAX_STEP_MS = 100L
+        const val MAX_PACE_MS = 250L
+        const val IMPERCEPTIBLE = 0.01f
     }
 }

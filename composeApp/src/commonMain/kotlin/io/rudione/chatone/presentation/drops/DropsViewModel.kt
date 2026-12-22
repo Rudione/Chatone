@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.drops
 
+import io.rudione.chatone.util.system.delayUntilForeground
 import androidx.lifecycle.viewModelScope
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.drops_claim_done
@@ -81,7 +82,7 @@ class DropsViewModel(
         viewModelScope.launch {
             while (true) {
                 present(liveChanged = false)
-                delay(TICK_MS)
+                delayUntilForeground(TICK_MS)
             }
         }
     }
@@ -90,7 +91,7 @@ class DropsViewModel(
         viewModelScope.launch {
             var cycles = 0
             while (true) {
-                delay(SESSION_POLL_MS)
+                delayUntilForeground(SESSION_POLL_MS)
                 gateway.refreshSession(channel, login)
                 cycles++
                 if (cycles % FULL_REFRESH_EVERY == 0) {

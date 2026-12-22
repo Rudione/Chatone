@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.chat
 
+import io.rudione.chatone.util.system.delayUntilForeground
 import io.rudione.chatone.presentation.chat.platform.PlatformChatActions
 import io.rudione.chatone.presentation.chat.platform.toChatError
 import io.rudione.chatone.domain.platform.moderation.ModerationAction
@@ -5103,7 +5104,7 @@ class ChatViewModel(
                 }
                 while (state.value.channelLogin == channelLogin) {
                     refreshStreamReading(channelLogin)
-                    delay(STREAM_STATE_INTERVAL_MS)
+                    delayUntilForeground(STREAM_STATE_INTERVAL_MS)
                 }
                 readings.cancel()
             }

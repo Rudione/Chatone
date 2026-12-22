@@ -1,6 +1,7 @@
 package io.rudione.chatone.data.repository
 
 import com.russhwolf.settings.Settings
+import io.rudione.chatone.util.security.SecretVault
 import io.rudione.chatone.util.security.getSecret
 import io.rudione.chatone.util.security.tryPutSecret
 import io.rudione.chatone.data.remote.AiAssistantClient
@@ -143,8 +144,8 @@ class AiAssistantController(private val settings: Settings) {
         val changingKey = changingProvider || previous.apiKey != next.apiKey
         return try {
             val stored = settings.getStringOrNull(KEY_API_KEY)
-            if (changingKey && !stored.isNullOrEmpty() && previous.apiKey.isEmpty()) return false
-            if (changingProvider && next.apiKey.isNotEmpty() && next.apiKey == previous.apiKey) return false
+            val unreadable = !stored.isNullOrEmpty() && previous.apiKey.isEmpty()
+            if (changingKey && unreadable && !SecretVault.isAvailable) return false
             if (changingProvider && !settings.tryPutSecret(KEY_API_KEY, "")) return false
             try {
                 if (changingProvider) {

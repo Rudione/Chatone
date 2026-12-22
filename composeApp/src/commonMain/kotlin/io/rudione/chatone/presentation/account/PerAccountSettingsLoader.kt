@@ -56,7 +56,9 @@ class PerAccountSettingsLoader internal constructor(
             return
         }
         captureFor(previousId)
-        check(applyFor(nextId) { accountManager.setActiveAccount(nextId) }) { "Account settings unavailable" }
+        if (applyFor(nextId) { accountManager.setActiveAccount(nextId) }) return
+        Napier.w("Stored account settings are missing or damaged, keeping the current ones", tag = TAG)
+        accountManager.setActiveAccount(nextId)
     }
 
     fun setOverrideEnabled(userId: String, enabled: Boolean) {
@@ -74,11 +76,8 @@ class PerAccountSettingsLoader internal constructor(
                 accountManager.saveSettingsOverrideJson(userId, snapshot)
                 accountManager.setOverrideEnabled(userId, true)
             } else {
-                if (userId == activeId) {
-                    if (!applyFor("") { accountManager.setOverrideEnabled(userId, false) }) return false
-                } else {
-                    accountManager.setOverrideEnabled(userId, false)
-                }
+                val restored = userId == activeId && applyFor("") { accountManager.setOverrideEnabled(userId, false) }
+                if (!restored) accountManager.setOverrideEnabled(userId, false)
                 try {
                     accountManager.saveSettingsOverrideJson(userId, null)
                 } catch (e: kotlin.coroutines.cancellation.CancellationException) {

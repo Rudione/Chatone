@@ -102,7 +102,12 @@ internal class TwitchPlaylistParserFactory(
         ParsingLoadable.Parser { uri, input ->
             val received = input.readLimited(TwitchHlsPlaylist.MAX_PLAYLIST_CHARS).decodeToString()
             val text = mediaPlaylistFilter(uri.toString(), received)
-            val rewritten = TwitchHlsPlaylist.rewriteMediaPlaylist(text, expandPrefetch = lowLatency, liveStart = liveStart())
+            val rewritten = TwitchHlsPlaylist.rewriteMediaPlaylist(
+                text,
+                expandPrefetch = lowLatency,
+                liveStart = liveStart(),
+                independentSegments = true
+            )
             if (lowLatency && rewritten != null && text.contains(PREFETCH_TAG)) prefetchSeen.set(true)
             parser.parse(uri, ByteArrayInputStream((rewritten ?: text).encodeToByteArray()))
         }

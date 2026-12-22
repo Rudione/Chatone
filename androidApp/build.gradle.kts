@@ -19,7 +19,7 @@ android {
     defaultConfig {
         applicationId = "io.rudione.chatone"
         minSdk = 24
-        targetSdk = 37
+        targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

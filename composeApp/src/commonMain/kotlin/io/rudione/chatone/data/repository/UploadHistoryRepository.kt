@@ -30,9 +30,10 @@ class UploadHistoryRepository(private val database: ChatoneDatabase, scope: Coro
         scope.launch {
             mutex.withLock { _entries.value = load() }
             prune()
-            entries.map { it.isNotEmpty() }.distinctUntilChanged().collectLatest { hasEntries ->
-                if (hasEntries) while (isActive) {
-                    delay(60_000L)
+            entries.map { all -> all.minOfOrNull { it.uploadedAtMs } }.distinctUntilChanged().collectLatest { oldest ->
+                if (oldest != null) while (isActive) {
+                    val left = oldest + UploadRetention.HISTORY_MS - Clock.System.now().toEpochMilliseconds()
+                    delay(left.coerceIn(60_000L, UploadRetention.HISTORY_MS))
                     prune()
                 }
             }

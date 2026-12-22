@@ -35,6 +35,7 @@ import io.rudione.chatone.presentation.components.LocalControlMotion
 import io.rudione.chatone.presentation.components.expressive.MeshGradient
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.max
@@ -48,6 +49,8 @@ private const val DECAY_SECONDS = 1.7f
 private const val MAX_CHARGE = 2.4f
 private const val PULSE_DEPTH = 0.32f
 private const val PALETTE_BLEND_SECONDS = 0.55f
+private const val SETTLED_STEP_MS = 100L
+private const val RESUMED = -1L
 private const val TWO_PI = (2 * PI).toFloat()
 private const val CONTROL_COLUMNS = 8
 private const val CONTROL_ROWS = 2
@@ -89,6 +92,8 @@ internal class InputAuraState {
         if (blend < 1f) blend = min(1f, blend + seconds / PALETTE_BLEND_SECONDS)
     }
 
+    internal val settled: Boolean get() = charge == 0f && energy == 0f && blend >= 1f
+
     internal val active: Boolean get() = charge > 0.002f || energy > 0.002f || slowmode > 0.002f || blend < 1f
 
     internal fun alpha(): Float {
@@ -128,13 +133,17 @@ internal fun rememberInputAuraState(
     LaunchedEffect(state) {
         while (true) {
             snapshotFlow { state.active || slowActive }.filter { it }.first()
-            var last = withFrameNanos { it }
+            var last = RESUMED
             while (state.active || slowActive) {
                 withFrameNanos { now ->
-                    val seconds = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                    val seconds = if (last == RESUMED) 0f else ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
                     last = now
                     state.slowmode = if (slowActive) (1f - fraction()).coerceIn(0f, 1f) else 0f
                     state.advance(seconds)
+                }
+                if (state.settled) {
+                    withTimeoutOrNull(SETTLED_STEP_MS) { snapshotFlow { state.settled }.first { !it } }
+                    last = RESUMED
                 }
             }
         }

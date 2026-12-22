@@ -49,6 +49,10 @@ actual object PlatformSecretCipher {
 
     private val master: MasterKey by lazy { resolveMasterKey() }
 
+    private val spareKey: ByteArray? by lazy {
+        if (master.backend == KeyBackend.LOCAL_FILE || !spareKeyFile().isFile) null else fileKey()?.bytes
+    }
+
     actual val backendName: String get() = master.backend.displayName
 
     actual val isOsProtected: Boolean get() = master.backend.osProtected
@@ -74,24 +78,26 @@ actual object PlatformSecretCipher {
     actual fun open(payload: String): String? {
         val key = master.bytes.takeIf { it.isNotEmpty() } ?: return null
         return try {
-            val raw = Base64.getDecoder().decode(payload)
-            if (raw.size <= IV_BYTES) return null
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(
-                Cipher.DECRYPT_MODE,
-                SecretKeySpec(key, "AES"),
-                GCMParameterSpec(GCM_TAG_BITS, raw.copyOfRange(0, IV_BYTES))
-            )
-            String(
-                cipher.doFinal(raw.copyOfRange(IV_BYTES, raw.size)),
-                StandardCharsets.UTF_8
-            )
+            decrypt(payload, key)
         } catch (e: Exception) {
-            if (reportedFailures.add(payload.hashCode())) {
+            val recovered = spareKey?.let { spare -> runCatching { decrypt(payload, spare) }.getOrNull() }
+            if (recovered == null && reportedFailures.add(payload.hashCode())) {
                 Napier.w("open failed: ${e.message}, the value was sealed with another master key", tag = TAG)
             }
-            null
+            recovered
         }
+    }
+
+    private fun decrypt(payload: String, key: ByteArray): String? {
+        val raw = Base64.getDecoder().decode(payload)
+        if (raw.size <= IV_BYTES) return null
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            SecretKeySpec(key, "AES"),
+            GCMParameterSpec(GCM_TAG_BITS, raw.copyOfRange(0, IV_BYTES))
+        )
+        return String(cipher.doFinal(raw.copyOfRange(IV_BYTES, raw.size)), StandardCharsets.UTF_8)
     }
 
     private val reportedFailures: MutableSet<Int> = ConcurrentHashMap.newKeySet()
@@ -115,6 +121,8 @@ private fun resolveMasterKey(): MasterKey {
 
 private fun chatoneDir(): File =
     File(System.getProperty("user.home"), ".chatone").apply { mkdirs() }
+
+private fun spareKeyFile(): File = File(chatoneDir(), "secret.key")
 
 private fun newKey(): ByteArray = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
 
@@ -160,7 +168,7 @@ internal fun loadOrCreateKey(
 private fun windowsKey(): MasterKey? {
     val blobFile = File(chatoneDir(), DPAPI_BLOB_FILE)
     val existing = !Files.notExists(blobFile.toPath(), LinkOption.NOFOLLOW_LINKS)
-    if (!existing && File(chatoneDir(), "secret.key").isFile) return fileKey()
+    if (!existing && spareKeyFile().isFile) return fileKey()
     val entropy = dpapiEntropy(create = !existing)
     val key = loadOrCreateKey(
         blobFile,
@@ -216,14 +224,18 @@ private fun protectDpapiKey(key: ByteArray, entropy: ByteArray?): ByteArray =
         )
     }
 
-private fun macKey(): MasterKey? =
-    MacKeychainKey(
+private fun macKey(): MasterKey? {
+    val keychain = MacKeychainKey(
         service = KEYCHAIN_SERVICE,
         account = KEYCHAIN_ACCOUNT,
         keySize = KEY_BYTES,
         newKey = ::newKey,
         run = ::runCommand
-    ).resolve()?.let { MasterKey(it, KeyBackend.MACOS_KEYCHAIN) }
+    )
+    val hasSpare = spareKeyFile().isFile
+    keychain.resolve(mayCreate = !hasSpare)?.let { return MasterKey(it, KeyBackend.MACOS_KEYCHAIN) }
+    return if (hasSpare || keychain.writeRefused) fileKey() else null
+}
 
 private fun linuxKey(): MasterKey? {
     val attributes = listOf("service", KEYCHAIN_SERVICE, "key", KEYCHAIN_ACCOUNT)
@@ -236,8 +248,8 @@ private fun linuxKey(): MasterKey? {
         val bytes = Base64.getDecoder().decode(result.output.trim())
         return bytes.takeIf { it.size == KEY_BYTES }?.let { MasterKey(it, KeyBackend.LINUX_SECRET_SERVICE) }
     }
-    if (result.exitCode != 1 || result.output.isNotBlank()) return null
-    if (File(chatoneDir(), "secret.key").isFile) return fileKey()
+    if (result.exitCode != 1 || result.output.isNotBlank() || result.errors.isNotBlank()) return null
+    if (spareKeyFile().isFile) return fileKey()
     val key = newKey()
     val encoded = Base64.getEncoder().encodeToString(key)
     val command = listOf("secret-tool", "store", "--label=Chatone master key") + attributes
@@ -248,14 +260,12 @@ private fun linuxKey(): MasterKey? {
 }
 
 private fun fileKey(): MasterKey? {
-    val key = loadOrCreateKey(File(chatoneDir(), "secret.key"), decode = { it }, generate = ::newKey)
+    val key = loadOrCreateKey(spareKeyFile(), decode = { it }, generate = ::newKey)
     return key?.let { MasterKey(it, KeyBackend.LOCAL_FILE) }
 }
 
 private fun runCommand(command: List<String>, stdin: String?): CommandResult? = try {
-    val process = ProcessBuilder(command)
-        .redirectErrorStream(true)
-        .start()
+    val process = ProcessBuilder(command).start()
     if (stdin != null) {
         process.outputStream.use { it.write(stdin.toByteArray(StandardCharsets.UTF_8)) }
     } else {
@@ -265,7 +275,11 @@ private fun runCommand(command: List<String>, stdin: String?): CommandResult? = 
         process.destroyForcibly()
         null
     } else {
-        CommandResult(process.exitValue(), process.inputStream.bufferedReader().readText())
+        CommandResult(
+            exitCode = process.exitValue(),
+            output = process.inputStream.bufferedReader().readText(),
+            errors = process.errorStream.bufferedReader().readText()
+        )
     }
 } catch (e: Exception) {
     null

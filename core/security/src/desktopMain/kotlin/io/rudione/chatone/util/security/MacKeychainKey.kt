@@ -3,7 +3,7 @@ package io.rudione.chatone.util.security
 import io.github.aakira.napier.Napier
 import java.util.Base64
 
-internal class CommandResult(val exitCode: Int, val output: String)
+internal class CommandResult(val exitCode: Int, val output: String, val errors: String = "")
 
 internal class MacKeychainKey(
     private val service: String,
@@ -18,7 +18,10 @@ internal class MacKeychainKey(
         require(SAFE_TOKEN.matches(account)) { "Unsupported Keychain account name" }
     }
 
-    fun resolve(): ByteArray? {
+    var writeRefused = false
+        private set
+
+    fun resolve(mayCreate: Boolean = true): ByteArray? {
         when (val stored = read()) {
             is Lookup.Found -> return stored.key
             Lookup.Missing -> Unit
@@ -27,9 +30,11 @@ internal class MacKeychainKey(
                 return null
             }
         }
+        if (!mayCreate) return null
         val key = newKey()
         if (!write(key)) {
             Napier.w("Keychain write failed", tag = TAG)
+            writeRefused = true
             return null
         }
         val confirmed = (read() as? Lookup.Found)?.key

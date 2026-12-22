@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.main
 
+import io.rudione.chatone.util.system.delayUntilForeground
 import io.rudione.chatone.domain.model.platform
 import io.rudione.chatone.data.repository.PlatformAccountRepository
 import io.rudione.chatone.presentation.main.channels.PlatformTabsWatcher
@@ -140,6 +141,8 @@ class MainViewModel(
     }
 
     private val settings = appSettings()
+
+    private val knownProfiles = HashMap<String, ChannelSnapshot?>()
 
     init {
         restoreSidebarLayout()
@@ -1386,7 +1389,8 @@ class MainViewModel(
     private fun startLiveStatusPolling() {
         viewModelScope.launch {
             while (true) {
-                delay(LIVE_POLL_INTERVAL_MS); pollLiveStatus()
+                delayUntilForeground(LIVE_POLL_INTERVAL_MS)
+                pollLiveStatus()
             }
         }
         viewModelScope.launch { delay(3000); pollLiveStatus() }
@@ -1463,8 +1467,6 @@ class MainViewModel(
             )
         }
     }
-
-    private val knownProfiles = HashMap<String, ChannelSnapshot?>()
 
     private fun ChannelTab.withKnownProfile(): ChannelTab {
         val profile = knownProfiles[login.lowercase()] ?: return this

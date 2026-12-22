@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.chat.drops
 
+import io.rudione.chatone.util.system.delayUntilForeground
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.drops_claim_failed
 import chatone.composeapp.generated.resources.drops_claim_needs_link
@@ -48,7 +49,7 @@ internal class DropNoticeController(
             gateway.ensure(channelId, channelLogin)
             syncBadge(gateway.snapshots.value)
             while (isActive) {
-                delay(REFRESH_MS)
+                delayUntilForeground(REFRESH_MS)
                 val snapshot = gateway.snapshots.value[channelId] ?: break
                 if (DropsLogic.activeCampaigns(snapshot, now()).isEmpty()) break
                 gateway.ensure(channelId, channelLogin, force = true)

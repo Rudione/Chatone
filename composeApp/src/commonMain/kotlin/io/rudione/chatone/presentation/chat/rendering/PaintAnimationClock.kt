@@ -7,6 +7,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import io.rudione.chatone.util.system.awaitAppVisible
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +39,7 @@ internal object PaintAnimationClock {
         ticker = scope.launch {
             while (isActive) {
                 delay(FRAME_MS)
+                awaitAppVisible()
                 time.longValue = elapsedMs()
             }
         }

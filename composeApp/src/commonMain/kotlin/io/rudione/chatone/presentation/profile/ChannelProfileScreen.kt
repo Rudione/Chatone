@@ -42,7 +42,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.channel_page_copy_link
@@ -61,7 +60,9 @@ import io.rudione.chatone.presentation.components.LinkConfirmDialog
 import io.rudione.chatone.presentation.components.SystemBackHandler
 import io.rudione.chatone.presentation.components.expressive.expressiveGlass
 import io.rudione.chatone.presentation.stream.channel.FollowConfirmDialog
+import io.rudione.chatone.presentation.settings.SettingsState
 import io.rudione.chatone.util.link.InAppLinkRouter
+import io.rudione.chatone.util.link.openUrl as openInBrowser
 import io.rudione.chatone.util.platform.setText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -94,7 +95,6 @@ fun ChannelProfileScreen(
             parametersOf(login.lowercase())
         }
     val state by viewModel.state.collectAsState()
-    val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var notice by remember { mutableStateOf<String?>(null) }
@@ -263,7 +263,7 @@ fun ChannelProfileScreen(
     confirmUrl?.let { url ->
         LinkConfirmDialog(
             url = url,
-            onOpen = { runCatching { uriHandler.openUri(url) } },
+            onOpen = { openInBrowser(url, SettingsState.LinkOpenMode.DEFAULT) },
             onDismiss = { confirmUrl = null }
         )
     }

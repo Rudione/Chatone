@@ -649,7 +649,7 @@ class StreamPlayerViewModel(
         if (metricsJob?.isActive == true) return
         metricsJob = viewModelScope.launch {
             while (isActive) {
-                publishMetrics()
+                if (appVisible) publishMetrics()
                 delay(METRICS_INTERVAL_MS)
             }
         }

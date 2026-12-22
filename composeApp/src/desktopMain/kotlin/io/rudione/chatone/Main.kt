@@ -20,10 +20,12 @@ import androidx.compose.ui.window.rememberWindowState
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.update_available_title
 import io.rudione.chatone.util.settings.appSettings
+import io.github.aakira.napier.Napier
 import io.rudione.chatone.util.system.DesktopReset
+import io.rudione.chatone.util.system.StartupError
+import io.rudione.chatone.data.local.ChatoneDatabase
 import java.nio.file.Path
 import java.util.prefs.Preferences
-import javax.swing.JOptionPane
 import io.rudione.chatone.di.appModules
 import io.rudione.chatone.presentation.settings.SettingsViewModel
 import io.rudione.chatone.presentation.theme.ChatoneTheme
@@ -88,18 +90,20 @@ fun main() {
     try {
         DesktopReset.complete(Preferences.userRoot(), Path.of(System.getProperty("user.home")))
     } catch (_: Exception) {
-        val message = if (java.util.Locale.getDefault().language == "ru") {
-            "Не удалось завершить сброс данных. Закройте остальные окна Chatone и запустите приложение снова."
-        } else {
-            "Could not finish resetting data. Close other Chatone windows and start the app again."
-        }
-        JOptionPane.showMessageDialog(null, message, "Chatone", JOptionPane.ERROR_MESSAGE)
+        StartupError.RESET_UNFINISHED.show()
         return
     }
 
     val koin = startKoin {
         modules(appModules())
     }.koin
+    try {
+        koin.get<ChatoneDatabase>()
+    } catch (failure: Exception) {
+        Napier.e("Database is unavailable", failure)
+        StartupError.ofDatabase(failure).show()
+        return
+    }
 
     koin.get<AppImageLoaderInstaller>().install()
     val accountManager = koin.get<AccountManager>()

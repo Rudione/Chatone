@@ -14,11 +14,14 @@ import kotlin.time.Clock
 
 internal expect fun pendingMessageDirectory(): String
 
-internal class MessageJournal(private val directory: () -> String) {
+internal class MessageJournal(
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val directory: () -> String
+) {
     private val lock = Mutex()
     private val root by lazy { Path(directory()) }
     private val fs = SystemFileSystem
-    private val session = Clock.System.now().toEpochMilliseconds().toString().padStart(16, '0') +
+    private val session = now().toString().padStart(16, '0') +
         "-" + Random.nextLong().toULong().toString(16).padStart(16, '0')
     private val sizes = mutableMapOf<String, Long>()
     private var bytes = 0L
@@ -35,6 +38,7 @@ internal class MessageJournal(private val directory: () -> String) {
             it.name to checkNotNull(fs.metadataOrNull(it)?.size)
         }
         val temporary = entries.filter { it.name.endsWith(".tmp") && NAME.matches(it.name.removeSuffix(".tmp")) }
+            .filterNot { expired(it.name) && runCatching { fs.delete(it, mustExist = false) }.isSuccess }
         val remaining = temporary.sumOf { checkNotNull(fs.metadataOrNull(it)?.size) }
         interruptedFiles = temporary.size
         sizes.putAll(known)
@@ -80,18 +84,25 @@ internal class MessageJournal(private val directory: () -> String) {
         check(key in sizes)
         val path = Path(root, key)
         val length = checkNotNull(fs.metadataOrNull(path)?.size)
-        if (length !in 1L..SEGMENT_LIMIT) return@withLock null
-        val text = fs.source(path).buffered().use { it.readString() }
-        try {
-            Json.decodeFromString<List<ChatMessage>>(text).takeIf {
-                it.size in 1..64 && it.all(ChatMessage::hasStorageKey)
-            }
-        } catch (_: IllegalArgumentException) {
-            null
-        }
+        val messages = if (length in 1L..SEGMENT_LIMIT) decode(fs.source(path).buffered().use { it.readString() }) else null
+        if (messages == null && expired(key)) forget(key)
+        messages
     }
 
-    suspend fun acknowledge(key: String) = lock.withLock {
+    private fun decode(text: String): List<ChatMessage>? = try {
+        Json.decodeFromString<List<ChatMessage>>(text).takeIf {
+            it.size in 1..64 && it.all(ChatMessage::hasStorageKey)
+        }
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    private fun expired(name: String): Boolean =
+        now() - name.substringBefore('-').toLong() > KEEP_DAMAGED_MS
+
+    suspend fun acknowledge(key: String) = lock.withLock { forget(key) }
+
+    private fun forget(key: String) {
         val size = checkNotNull(sizes[key])
         fs.delete(Path(root, key), mustExist = false)
         sizes.remove(key)
@@ -103,5 +114,6 @@ internal class MessageJournal(private val directory: () -> String) {
         const val SEGMENT_LIMIT = 32L * 1024 * 1024
         const val TOTAL_LIMIT = 128L * 1024 * 1024
         const val MAX_SEGMENTS = 4096
+        const val KEEP_DAMAGED_MS = 7L * 24 * 60 * 60 * 1000
     }
 }

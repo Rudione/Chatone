@@ -55,6 +55,7 @@ import io.rudione.chatone.presentation.window.isMacOs
 import io.rudione.chatone.util.automod.DisplayedChatChannels
 import io.rudione.chatone.util.system.DesktopMainWindow
 import io.rudione.chatone.util.system.MacSpaces
+import io.rudione.chatone.util.system.TrackShownWindow
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
@@ -170,6 +171,7 @@ private fun ScreenChatWindow(
         resizable = false,
         alwaysOnTop = onTop
     ) {
+        TrackShownWindow(window)
         SideEffect { window.applyOverlayChrome() }
         SideEffect(settings.layer, appActive) {
             if (settings.layer == ScreenChatLayer.APP_WINDOWS && !appActive) window.toBack()

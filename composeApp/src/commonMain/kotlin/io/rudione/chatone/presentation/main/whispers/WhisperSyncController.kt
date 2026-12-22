@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.main.whispers
 
+import io.rudione.chatone.util.system.delayUntilForeground
 import io.github.aakira.napier.Napier
 import io.rudione.chatone.data.remote.TwitchApiClient
 import io.rudione.chatone.data.remote.WhisperThreadsApi
@@ -46,7 +47,7 @@ class WhisperSyncController(
         pollJob = scope.launch {
             while (isActive) {
                 refresh()
-                delay(if (view.panelOpen) PANEL_POLL_MS else IDLE_POLL_MS)
+                delayUntilForeground(if (view.panelOpen) PANEL_POLL_MS else IDLE_POLL_MS)
             }
         }
     }

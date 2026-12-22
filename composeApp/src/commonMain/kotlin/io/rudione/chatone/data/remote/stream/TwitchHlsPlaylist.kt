@@ -25,6 +25,7 @@ internal object TwitchHlsPlaylist {
     private const val TAG_TARGET_DURATION = "#EXT-X-TARGETDURATION:"
     private const val TAG_PROGRAM_DATE_TIME = "#EXT-X-PROGRAM-DATE-TIME:"
     private const val TAG_START = "#EXT-X-START"
+    private const val TAG_INDEPENDENT_SEGMENTS = "#EXT-X-INDEPENDENT-SEGMENTS"
     private const val MIN_START_DISTANCE_MS = 100L
     private const val DEFAULT_PREFETCH_DURATION = "2.000"
     private const val MIN_PREFETCH_DURATION_SECONDS = 1.0
@@ -76,7 +77,8 @@ internal object TwitchHlsPlaylist {
     fun rewriteMediaPlaylist(
         mediaPlaylist: String,
         expandPrefetch: Boolean,
-        liveStart: LiveStartHint? = null
+        liveStart: LiveStartHint? = null,
+        independentSegments: Boolean = false
     ): String? {
         val lines = mediaPlaylist.lineSequence().map { it.trimEnd('\r') }.toList()
         val hasPrefetch = expandPrefetch && lines.any { it.startsWith(TAG_PREFETCH) }
@@ -135,6 +137,7 @@ internal object TwitchHlsPlaylist {
                 val playlistEndMs = anchorMs + ((secondsSinceProgramDateTime + prefetchSeconds) * 1000.0).toLong()
                 startTagFor(hint.serverNowMs - hint.latencyMs - playlistEndMs)
             }
+        val marksIndependent = independentSegments && lines.none { it.startsWith(TAG_INDEPENDENT_SEGMENTS) }
         val tightTarget = longestRounded.coerceAtLeast(1L)
         var targetChanged = false
         val out = StringBuilder(mediaPlaylist.length + 256)
@@ -148,9 +151,10 @@ internal object TwitchHlsPlaylist {
                 }
             }
             out.append(line).append('\n')
+            if (index == 0 && marksIndependent) out.append(TAG_INDEPENDENT_SEGMENTS).append('\n')
             if (index == 0 && startLine != null) out.append(startLine).append('\n')
         }
-        return if (hasPrefetch || targetChanged || startLine != null) out.toString() else null
+        return if (hasPrefetch || targetChanged || marksIndependent || startLine != null) out.toString() else null
     }
 
     private fun startTagFor(offsetMs: Long): String? {

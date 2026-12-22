@@ -149,9 +149,7 @@ object SettingsImportExport {
                 val raw = readValue(settings, key) ?: continue
                 map[key] = when {
                     redactSecrets -> withSecretsRedacted(key, raw)
-                    key == KEY_IMAGE_UPLOADER -> checkNotNull(protectedUploader(raw, legacy = true)) {
-                        "Cannot capture protected settings"
-                    }
+                    key == KEY_IMAGE_UPLOADER -> storedUploader(raw)
                     else -> normalizeValue(key, raw)
                 }
             } catch (e: Exception) {
@@ -166,26 +164,23 @@ object SettingsImportExport {
         )
     }
 
-    private fun protectedUploader(element: JsonElement, legacy: Boolean): JsonPrimitive? {
-        val raw = (element as? JsonPrimitive)?.contentOrNull ?: return null
-        if (legacy && raw.isEmpty()) return JsonPrimitive("")
-        if (legacy && SecretVault.isSealed(raw)) {
-            val text = SecretVault.open(raw)
-            runCatching { json.decodeFromString<ImageUploaderConfig>(text) }.getOrNull() ?: return null
-            return JsonPrimitive(raw)
+    private fun storedUploader(element: JsonElement): JsonPrimitive {
+        val raw = (element as? JsonPrimitive)?.contentOrNull.orEmpty()
+        if (raw.isEmpty() || SecretVault.isSealed(raw)) return JsonPrimitive(raw)
+        var readable = true
+        val config = runCatching { json.decodeFromString<ImageUploaderConfig>(raw) }.getOrNull()?.opened { value ->
+            SecretVault.open(value).also { if (value.isNotEmpty() && it.isEmpty()) readable = false }
         }
-        val config = runCatching { json.decodeFromString<ImageUploaderConfig>(raw) }.getOrNull() ?: return null
-        val plain = if (!legacy) config else {
-            var unreadable = false
-            val decoded = config.opened { value ->
-                SecretVault.open(value).also { if (value.isNotEmpty() && it.isEmpty()) unreadable = true }
-            }
-            if (unreadable) return null
-            decoded
-        }
-        return SecretVault.sealForStorage(json.encodeToString(ImageUploaderConfig.serializer(), plain))
-            ?.let { JsonPrimitive(it) }
+        return config?.takeIf { readable }?.let(::sealedUploader) ?: JsonPrimitive(raw)
     }
+
+    private fun importedUploader(element: JsonElement): JsonPrimitive? {
+        val raw = (element as? JsonPrimitive)?.contentOrNull ?: return null
+        return runCatching { json.decodeFromString<ImageUploaderConfig>(raw) }.getOrNull()?.let(::sealedUploader)
+    }
+
+    private fun sealedUploader(config: ImageUploaderConfig): JsonPrimitive? =
+        SecretVault.sealForStorage(json.encodeToString(ImageUploaderConfig.serializer(), config))?.let(::JsonPrimitive)
 
     fun applyReplace(settings: Settings, backup: SettingsBackup) = apply(settings, backup, legacy = true)
 
@@ -195,10 +190,10 @@ object SettingsImportExport {
     private fun apply(settings: Settings, backup: SettingsBackup, legacy: Boolean, commit: () -> Unit = {}) {
         val next = PORTABLE_KEYS.associateWith { key ->
             val value = backup.values[key] ?: return@associateWith null
-            if (key == KEY_IMAGE_UPLOADER) {
-                checkNotNull(protectedUploader(value, legacy)) { "Cannot restore protected settings" }
-            } else {
-                normalizeValue(key, value)
+            when {
+                key != KEY_IMAGE_UPLOADER -> normalizeValue(key, value)
+                legacy -> storedUploader(value)
+                else -> checkNotNull(importedUploader(value)) { "Cannot restore protected settings" }
             }
         }
         val previous = PORTABLE_KEYS.associateWith { readValue(settings, it) }

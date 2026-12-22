@@ -11,6 +11,7 @@ import io.rudione.chatone.presentation.settings.AlwaysOnTopMode
 import io.rudione.chatone.util.system.ForegroundApp
 import io.rudione.chatone.util.system.ForegroundAppProbe
 import io.rudione.chatone.util.system.MacSpaces
+import io.rudione.chatone.util.system.TrackShownWindow
 import io.rudione.chatone.util.system.WindowsTitleBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -118,6 +119,7 @@ internal fun AppWindowLayerEffect() {
 
 @Composable
 internal fun RegisterAppWindow(window: ComposeWindow, primary: Boolean = false) {
+    TrackShownWindow(window)
     DisposableEffect(window) {
         AppWindowLayer.attach(window, primary)
         onDispose { AppWindowLayer.detach(window) }

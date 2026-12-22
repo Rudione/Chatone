@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.rewardqueue
 
+import io.rudione.chatone.util.system.delayUntilForeground
 import androidx.lifecycle.viewModelScope
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.reward_queue_done_all
@@ -110,7 +111,7 @@ class RewardQueueViewModel(
     private fun poll() {
         viewModelScope.launch {
             while (true) {
-                delay(POLL_MS)
+                delayUntilForeground(POLL_MS)
                 refreshOverview()
                 quietRefresh()
             }

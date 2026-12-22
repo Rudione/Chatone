@@ -98,9 +98,9 @@ class AccountProxyStorageTest {
             storage.putString("ai_base_url", endpoint)
             storage.putString("ai_api_key", "cv1:missing")
             val locked = AiAssistantController(storage)
-            assertFalse(locked.tryUpdateConfig { it.copy(baseUrl = "http://localhost:11434/v1", apiKey = "") })
+            assertTrue(locked.tryUpdateConfig { it.copy(apiKey = "demo-typed-again") })
             assertEquals(endpoint, storage.getStringOrNull("ai_base_url"))
-            assertEquals("cv1:missing", storage.getStringOrNull("ai_api_key"))
+            assertEquals("demo-typed-again", AiAssistantController(storage).config.value.apiKey)
             storage.putString("ai_api_key", SecretVault.seal("demo-old"))
             var failOnce = true
             val controller = AiAssistantController(object : Settings by storage {
@@ -207,7 +207,7 @@ class AccountProxyStorageTest {
     }
 
     @Test
-    fun unreadableProfilesDoNotReplacePreviousSettingsOrSwitchAccount() {
+    fun damagedProfilesNeverBlockSwitchingAccounts() {
         val node = Preferences.userRoot().node("chatone-test-profiles-"+System.nanoTime())
         try {
             val settings = PreferencesSettings(node)
@@ -220,21 +220,24 @@ class AccountProxyStorageTest {
             manager.saveSettingsOverrideJson("b", other)
             manager.setOverrideEnabled("b", true)
             settings.putString("wallpaper_path", "/demo/a")
-            assertFailsWith<IllegalStateException> { loader.switchProfile("a", "b") }
+            loader.switchProfile("a", "b")
+            assertEquals("b", manager.activeAccountId.value)
+            assertEquals(broken, settings.getString(key, ""))
+            assertFalse(settings.hasKey("wallpaper_path"))
+            loader.switchProfile("b", "a")
             assertEquals("/demo/a", settings.getString("wallpaper_path", ""))
-            assertEquals("a", manager.activeAccountId.value)
-            assertEquals(other, manager.getSettingsOverrideJson("b"))
-            val base = manager.getGlobalBaseJson()
-            settings.putString(key, broken)
-            assertFailsWith<IllegalStateException> { loader.captureFor("a") }
-            assertEquals(base, manager.getGlobalBaseJson())
+            assertFalse(settings.hasKey(key))
             settings.putString(key, "cv1:missing")
-            assertFailsWith<IllegalStateException> { loader.captureFor("a") }
-            assertEquals(base, manager.getGlobalBaseJson())
+            loader.captureFor("a")
+            assertTrue(manager.getGlobalBaseJson().orEmpty().contains("cv1:missing"))
             settings.remove(key)
-            manager.saveSettingsOverrideJson("b", null)
-            assertFailsWith<IllegalStateException> { loader.switchProfile("a", "b") }
-            assertEquals(null, manager.getSettingsOverrideJson("b"))
+            for (stored in listOf(null, "{")) {
+                manager.saveSettingsOverrideJson("b", stored)
+                loader.switchProfile("a", "b")
+                assertEquals("b", manager.activeAccountId.value)
+                assertEquals("/demo/a", settings.getString("wallpaper_path", ""))
+                loader.switchProfile("b", "a")
+            }
             manager.saveSettingsOverrideJson("b", SettingsImportExport.toJson(SettingsBackup()))
             loader.switchProfile("a", "b")
             assertFalse(settings.hasKey("wallpaper_path"))

@@ -9,6 +9,9 @@ actual class DatabaseDriverFactory {
         openDesktopDatabase(File(System.getProperty("user.home"), ".chatone/chatone.db"))
 }
 
+internal class DatabaseTooNewException :
+    IllegalStateException("A newer Chatone version is required to open this database")
+
 internal fun openDesktopDatabase(path: File): SqlDriver {
     path.parentFile?.mkdirs()
     val driver = DesktopSqliteDriver(path)
@@ -16,7 +19,7 @@ internal fun openDesktopDatabase(path: File): SqlDriver {
         ChatoneDatabase(driver).transaction {
             val current = driver.singleLong("PRAGMA user_version")
             val target = DatabaseSchema.version
-            check(current <= target) { "A newer Chatone version is required to open this database" }
+            if (current > target) throw DatabaseTooNewException()
             if (current < target) {
                 val empty = current == 0L && driver.singleLong(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"

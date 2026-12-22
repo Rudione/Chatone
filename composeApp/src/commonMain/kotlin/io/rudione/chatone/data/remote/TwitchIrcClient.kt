@@ -436,16 +436,22 @@ class TwitchIrcClient internal constructor(
         fun nextChannel(): String? = synchronized(channelLock) {
             fun pending(channel: String) = channel in joinedChannels && channel !in confirmedChannels &&
                 channel !in unavailableChannels &&
-                (attempts[channel]?.let { now() - it >= 15_000L } != false)
+                (attempts[channel]?.let { now() - it >= JOIN_RETRY_MS } != false)
             priorityChannel?.takeIf(::pending)
                 ?: joinedChannels.firstOrNull { it !in confirmedChannels && it !in unavailableChannels && it !in attempts }
                 ?: joinedChannels.firstOrNull(::pending)
         }
+        fun nextRetryMs(): Long? = synchronized(channelLock) {
+            joinedChannels.filter { it !in confirmedChannels && it !in unavailableChannels }
+                .mapNotNull(attempts::get)
+                .minOfOrNull { (it + JOIN_RETRY_MS - now()).coerceAtLeast(1L) }
+        }
         while (currentCoroutineContext().isActive) {
             if (nextChannel() == null) {
+                val retryMs = nextRetryMs()
                 select<Unit> {
                     joinRequests.onReceive { }
-                    onTimeout(1_000L) { }
+                    if (retryMs != null) onTimeout(retryMs) { }
                 }
             } else {
                 joinRateLimiter.awaitTurn(login)
@@ -543,6 +549,7 @@ class TwitchIrcClient internal constructor(
         const val TAG = "TwitchIrcClient"
         const val MSG_CHANNEL_SUSPENDED = "msg_channel_suspended"
         const val PING_INTERVAL_MS = 30_000L
+        const val JOIN_RETRY_MS = 15_000L
         const val PONG_TIMEOUT_MS = 10_000L
         const val PROBE_TIMEOUT_MS = 5_000L
         const val STALE_AFTER_MS = 60_000L

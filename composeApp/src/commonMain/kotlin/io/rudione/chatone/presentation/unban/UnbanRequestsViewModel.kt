@@ -1,5 +1,6 @@
 package io.rudione.chatone.presentation.unban
 
+import io.rudione.chatone.util.system.delayUntilForeground
 import androidx.lifecycle.viewModelScope
 import chatone.composeapp.generated.resources.Res
 import chatone.composeapp.generated.resources.unban_error_already_resolved
@@ -93,7 +94,7 @@ class UnbanRequestsViewModel(
     private fun poll() {
         viewModelScope.launch {
             while (true) {
-                delay(POLL_MS)
+                delayUntilForeground(POLL_MS)
                 quietRefresh()
             }
         }

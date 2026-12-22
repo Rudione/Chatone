@@ -84,6 +84,8 @@ internal class VideoOutputs(
     private var layerBound = false
     private var layerHost: SurfaceView? = null
 
+    val current: View? get() = views.lastOrNull()
+
     val surfaceName: String
         get() = when {
             views.lastOrNull() is TextureView -> TEXTURE_VIEW

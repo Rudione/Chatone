@@ -16,13 +16,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.rudione.chatone.domain.media.MediaPlayback
+import io.rudione.chatone.presentation.stream.SAVING_SAMPLE_FACTOR
 import io.rudione.chatone.presentation.stream.VideoFrameSink
+import io.rudione.chatone.util.system.VideoPresenceEffect
+import io.rudione.chatone.util.system.isSavingPower
 import kotlinx.coroutines.delay
 
 @Composable
 actual fun MediaVideoSurface(playback: MediaPlayback?, modifier: Modifier, frameSink: VideoFrameSink?) {
-    val player = (playback as? AndroidMediaPlayback)?.player
-    if (player == null) {
+    val media = playback as? AndroidMediaPlayback
+    if (media == null) {
         Box(modifier)
         return
     }
@@ -33,10 +36,11 @@ actual fun MediaVideoSurface(playback: MediaPlayback?, modifier: Modifier, frame
         onRelease = { it.keepScreenOn = false },
         modifier = modifier
     )
+    VideoPresenceEffect(isPlaying = true)
     val texture = view
-    DisposableEffect(player, texture) {
-        if (texture != null) player.setVideoTextureView(texture)
-        onDispose { if (texture != null) player.clearVideoTextureView(texture) }
+    DisposableEffect(media, texture) {
+        if (texture != null) media.showIn(texture)
+        onDispose { if (texture != null) media.hideFrom(texture) }
     }
     if (texture != null && frameSink != null) TextureSamplingEffect(texture, frameSink)
 }
@@ -57,7 +61,7 @@ private fun TextureSamplingEffect(view: TextureView, sink: VideoFrameSink) {
                         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
                         sink.accept(pixels)
                     }
-                    delay(sink.sampleIntervalMs)
+                    delay(sink.sampleIntervalMs * if (view.context.isSavingPower()) SAVING_SAMPLE_FACTOR else 1)
                 }
             } finally {
                 bitmap.recycle()

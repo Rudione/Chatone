@@ -63,6 +63,7 @@ internal class AndroidStreamPlaybackEngine(
     private val appContext = context.applicationContext
     private val autoQuality = AutoQualityController(appContext, capacityMemory)
     private val bandwidthMeter = StreamBandwidthMeter(autoQuality)
+    private val visibleHeight = VisibleVideoHeight(appContext, autoQuality::showAt)
     private val dataSourceFactory = RestrictedStreamDataSourceFactory(OkHttpDataSource.Factory(httpClient))
     private val metricsCollector = StreamMetricsCollector(onVideoFormatChanged = ::publish)
     private val window = Timeline.Window()
@@ -244,6 +245,7 @@ internal class AndroidStreamPlaybackEngine(
         player.removeAnalyticsListener(metricsCollector)
         player.release()
         videoOutputs.release()
+        visibleHeight.release()
         manifest = null
         _status.value = PlaybackStatus()
     }
@@ -251,11 +253,13 @@ internal class AndroidStreamPlaybackEngine(
     fun attachVideoOutput(view: View) {
         if (released) return
         videoOutputs.attach(view)
+        visibleHeight.follow(videoOutputs.current)
     }
 
     fun detachVideoOutput(view: View) {
         if (released) return
         videoOutputs.detach(view)
+        visibleHeight.follow(videoOutputs.current)
     }
 
     fun videoFrameSource(view: SurfaceView): Surface? =

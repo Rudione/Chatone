@@ -25,6 +25,7 @@ import io.rudione.chatone.domain.stream.StreamVariant
 import io.rudione.chatone.domain.stream.TransferSample
 import io.rudione.chatone.domain.stream.TransferSampler
 import io.rudione.chatone.domain.stream.VariantTrack
+import io.rudione.chatone.domain.stream.VisibleQualityLimit
 
 internal class NetworkCapacityMemory {
     @Volatile
@@ -38,6 +39,7 @@ internal class AutoQualityController(
 ) {
     private val policy = AdaptiveQualityPolicy()
     private val lock = Any()
+    private val finishedTransfers = ArrayList<TransferSample>()
 
     @Volatile
     private var loadingBitrate = 0L
@@ -45,19 +47,34 @@ internal class AutoQualityController(
     @Volatile
     private var pinned: StreamVariant? = null
 
+    @Volatile
+    private var visibleHeight = 0
+
     val capacityBps: Long get() = synchronized(lock) { policy.capacityBps }
 
     fun startSession() {
         val initial = memory.capacityBps.takeIf { it > 0L } ?: linkHintBps()
-        synchronized(lock) { policy.start(now(), initial) }
+        synchronized(lock) {
+            finishedTransfers.clear()
+            policy.start(now(), initial)
+        }
     }
 
     fun onTransfer(sample: TransferSample) {
-        val capacity = synchronized(lock) {
-            policy.onTransfer(sample, loadingBitrate, now())
-            policy.capacityBps
+        synchronized(lock) { finishedTransfers += sample }
+    }
+
+    fun onChunkLoaded(chunk: MediaChunk?) {
+        synchronized(lock) {
+            if (chunk != null && finishedTransfers.isNotEmpty()) {
+                val durationUs = chunk.endTimeUs - chunk.startTimeUs
+                finishedTransfers.forEach { sample ->
+                    policy.onTransfer(sample, chunk.trackFormat.bitrate.toLong(), now(), sample.mediaBitrate(durationUs))
+                }
+                memory.capacityBps = policy.capacityBps
+            }
+            finishedTransfers.clear()
         }
-        memory.capacityBps = capacity
     }
 
     fun onRebuffer() {
@@ -68,11 +85,24 @@ internal class AutoQualityController(
         pinned = variant
     }
 
+    fun showAt(visibleHeight: Int) {
+        if (visibleHeight > this.visibleHeight) synchronized(lock) { policy.allowUpgradeNow() }
+        this.visibleHeight = visibleHeight
+    }
+
     fun select(tracks: List<VariantTrack>, bitrates: IntArray, current: Int, bufferedUs: Long, isAllowed: (Int) -> Boolean): Int {
         val pinnedIndex = pinned?.let { StreamQualityResolver.trackFor(it, tracks) }?.takeIf(isAllowed)
-        val selected = pinnedIndex ?: synchronized(lock) { policy.select(bitrates, current, bufferedUs, isAllowed, now()) }
+        val selected = pinnedIndex ?: synchronized(lock) {
+            policy.select(bitrates, current, bufferedUs, usefulOnScreen(tracks, isAllowed), now())
+        }
         loadingBitrate = bitrates.getOrNull(selected)?.toLong() ?: 0L
         return selected
+    }
+
+    private fun usefulOnScreen(tracks: List<VariantTrack>, isAllowed: (Int) -> Boolean): (Int) -> Boolean {
+        val tallest = VisibleQualityLimit.tallestUseful(tracks.size, visibleHeight) { tracks[it].height }
+        val isUseful = { index: Int -> tracks[index].height <= tallest && isAllowed(index) }
+        return if (tracks.indices.any(isUseful)) isUseful else isAllowed
     }
 
     private fun linkHintBps(): Long {
@@ -172,6 +202,7 @@ private class AutoQualityTrackSelection(
         queue: List<MediaChunk>,
         mediaChunkIterators: Array<out MediaChunkIterator>
     ) {
+        quality.onChunkLoaded(queue.lastOrNull())
         val nowMs = SystemClock.elapsedRealtime()
         val next = quality.select(variantTracks, bitrates, selected, bufferedDurationUs) { !isTrackExcluded(it, nowMs) }
         if (next != selected) {

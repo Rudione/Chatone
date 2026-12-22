@@ -34,6 +34,10 @@ object SecretVault {
 
     val isOsProtected: Boolean get() = PlatformSecretCipher.isOsProtected
 
+    val isAvailable: Boolean get() = sealForStorage(PROBE) != null
+
+    private const val PROBE = "chatone"
+
     fun isSealed(value: String): Boolean = value.startsWith(PREFIX)
 
     fun seal(plain: String): String {

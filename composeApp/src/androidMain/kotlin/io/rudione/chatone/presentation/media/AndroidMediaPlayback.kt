@@ -1,6 +1,7 @@
 package io.rudione.chatone.presentation.media
 
 import android.content.Context
+import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -12,10 +13,12 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import io.rudione.chatone.domain.media.MediaPlayback
 import io.rudione.chatone.domain.media.MediaPlaybackFactory
 import io.rudione.chatone.domain.media.MediaSource
 import io.rudione.chatone.domain.media.PlaybackPhase
+import io.rudione.chatone.presentation.stream.VisibleVideoHeight
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +32,11 @@ class AndroidMediaPlaybackFactory(private val context: Context) : MediaPlaybackF
 @OptIn(UnstableApi::class)
 class AndroidMediaPlayback(context: Context) : MediaPlayback {
 
-    internal val player: ExoPlayer = ExoPlayer.Builder(context)
+    private val trackSelections = VisibleSizeTrackSelectionFactory()
+    private val visibleHeight = VisibleVideoHeight(context, trackSelections::showAt)
+
+    private val player: ExoPlayer = ExoPlayer.Builder(context)
+        .setTrackSelector(DefaultTrackSelector(context, trackSelections))
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -74,6 +81,16 @@ class AndroidMediaPlayback(context: Context) : MediaPlayback {
 
     init {
         player.addListener(listener)
+    }
+
+    internal fun showIn(view: TextureView) {
+        player.setVideoTextureView(view)
+        visibleHeight.follow(view)
+    }
+
+    internal fun hideFrom(view: TextureView) {
+        player.clearVideoTextureView(view)
+        visibleHeight.follow(null)
     }
 
     override fun load(source: MediaSource, startMs: Long) {
@@ -121,6 +138,7 @@ class AndroidMediaPlayback(context: Context) : MediaPlayback {
     override fun durationMs(): Long = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
 
     override fun release() {
+        visibleHeight.release()
         player.removeListener(listener)
         player.release()
     }

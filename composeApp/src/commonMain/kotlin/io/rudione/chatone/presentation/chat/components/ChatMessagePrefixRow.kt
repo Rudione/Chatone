@@ -85,6 +85,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.datetime.toLocalDateTime
+import kotlin.math.abs
 import kotlin.time.Clock
 import org.koin.compose.koinInject
 import io.rudione.chatone.icons.lucide.ClipboardPaste
@@ -99,6 +100,9 @@ import io.rudione.chatone.presentation.components.HoverTooltipBox
 import io.rudione.chatone.presentation.components.LiquidGlassSurface
 import io.rudione.chatone.presentation.components.PortalPopup
 import androidx.compose.ui.graphics.lerp
+
+private const val SLOWMODE_STEPS = 240L
+private const val SLOWMODE_SNAP = 0.01f
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -191,7 +195,7 @@ internal fun MessageInput(
             val remaining = (totalMs - elapsed).coerceAtLeast(0L)
             slowmodeRemainingMs = remaining
             if (remaining <= 0L) break
-            delay(100)
+            delay((totalMs / SLOWMODE_STEPS).coerceIn(100L, 500L))
         }
     }
     val slowmodeFraction = remember { Animatable(0f) }
@@ -201,7 +205,10 @@ internal fun MessageInput(
                 0f,
                 1f
             ) else 0f
-        }.collectLatest { slowmodeFraction.animateTo(it, tween(150)) }
+        }.collectLatest { next ->
+            if (abs(next - slowmodeFraction.value) <= SLOWMODE_SNAP) slowmodeFraction.snapTo(next)
+            else slowmodeFraction.animateTo(next, tween(150))
+        }
     }
     val showSlowmodeRing by remember { derivedStateOf { slowmodeFraction.value > 0f } }
     val slowmodeActive by remember { derivedStateOf { slowmodeFraction.value > 0f && slowmodeFraction.value < 1f } }

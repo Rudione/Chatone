@@ -1,15 +1,17 @@
 package io.rudione.chatone
 
 import android.Manifest.permission.POST_NOTIFICATIONS
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.view.InputDevice
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.Window
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import androidx.activity.ComponentActivity
@@ -20,8 +22,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import io.rudione.chatone.data.local.DatabaseStartup
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import io.rudione.chatone.data.auth.LoginReturnIntents
@@ -33,6 +38,8 @@ import io.rudione.chatone.util.system.GlobalKeyDispatcher
 import io.rudione.chatone.util.system.NotificationAccess
 import io.rudione.chatone.util.system.NotificationLaunches
 import io.rudione.chatone.util.system.NotificationTarget
+import io.rudione.chatone.util.system.VideoPresence
+import io.rudione.chatone.util.system.savingPower
 import io.rudione.chatone.util.system.setAppForeground
 
 internal inline fun routeKey(
@@ -45,8 +52,8 @@ internal inline fun routeKey(
     return fallback()
 }
 
+private const val SPLASH_HOLD_MS = 1_500L
 private const val PENDING_DELIVERY = "chatone.pendingDelivery"
-
 private const val PENDING_CHANNEL = "chatone.pendingChannel"
 private const val PENDING_MESSAGE = "chatone.pendingMessage"
 
@@ -73,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private var recoveryDialog: AlertDialog? = null
     private var started = false
     private lateinit var pendingLaunch: PendingLaunch
+    private val idleRefreshRate by lazy { IdleRefreshRate(window) }
 
     private val filePickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -86,20 +94,12 @@ class MainActivity : ComponentActivity() {
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
-        super.onCreate(savedInstanceState)
-        val original = checkNotNull(window.callback)
-        window.callback = object : Window.Callback by original {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                val device = event.device
-                return routeKey(
-                    virtual = device?.isVirtual,
-                    keyboardType = device?.keyboardType,
-                    shortcut = { GlobalKeyDispatcher.dispatch(ComposeKeyEvent(event)) },
-                    fallback = { original.dispatchKeyEvent(event) }
-                )
-            }
+        val app = application as ChatoneApplication
+        val splashDeadline = SystemClock.uptimeMillis() + SPLASH_HOLD_MS
+        installSplashScreen().setKeepOnScreenCondition {
+            app.startup.isOpening && SystemClock.uptimeMillis() < splashDeadline
         }
+        super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -118,13 +118,8 @@ class MainActivity : ComponentActivity() {
             )
         } else notificationTarget(intent)
         pendingLaunch = PendingLaunch(restored, target)
-        val app = application as ChatoneApplication
-        if (app.startup.state.value != DatabaseStartup.State.Ready) {
-            val loading = FrameLayout(this)
-            val wrap = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-            loading.addView(ProgressBar(this), FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER))
-            setContentView(loading)
-        }
+        if (app.startup.state.value != DatabaseStartup.State.Ready) showDatabaseProgress()
+        if (!leanBack) slowDownToSavePower()
         lifecycleScope.launch {
             app.startup.state.first { state ->
                 if (state == DatabaseStartup.State.Failed && !isFinishing) showDatabaseError(app)
@@ -141,6 +136,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun slowDownToSavePower() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(savingPower(), VideoPresence.isOnScreen) { saving, video -> saving && !video }
+                    .collect(idleRefreshRate::onSavingChanged)
+            }
+        }
+    }
+
+    private fun showDatabaseProgress() {
+        val loading = FrameLayout(this)
+        loading.addView(ProgressBar(this), FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        setContentView(loading)
+    }
+
     private fun showDatabaseError(app: ChatoneApplication) {
         recoveryDialog?.dismiss()
         recoveryDialog = AlertDialog.Builder(this)
@@ -150,6 +160,17 @@ class MainActivity : ComponentActivity() {
             .setNegativeButton(R.string.database_exit) { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
+    }
+
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val device = event.device
+        return routeKey(
+            virtual = device?.isVirtual,
+            keyboardType = device?.keyboardType,
+            shortcut = { GlobalKeyDispatcher.dispatch(ComposeKeyEvent(event)) },
+            fallback = { super.dispatchKeyEvent(event) }
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -178,8 +199,19 @@ class MainActivity : ComponentActivity() {
         setAppForeground(true)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!leanBack) idleRefreshRate.onFocusChanged(hasFocus)
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (!leanBack) idleRefreshRate.onInteraction()
+    }
+
     override fun onPause() {
         setAppForeground(false)
+        idleRefreshRate.stop()
         super.onPause()
     }
 

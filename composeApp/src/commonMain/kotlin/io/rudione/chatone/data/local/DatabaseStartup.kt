@@ -9,6 +9,7 @@ class DatabaseStartup internal constructor(private val verify: suspend () -> Uni
 
     private val current = MutableStateFlow(State.Pending)
     val state = current.asStateFlow()
+    val isOpening: Boolean get() = current.value == State.Pending || current.value == State.Opening
 
     suspend fun open(): Boolean {
         val before = current.value

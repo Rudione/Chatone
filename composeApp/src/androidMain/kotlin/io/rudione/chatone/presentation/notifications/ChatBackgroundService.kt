@@ -27,7 +27,7 @@ class ChatBackgroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (startup.state.value != DatabaseStartup.State.Ready || !enterForeground()) {
+        if (!enterForeground() || startup.state.value != DatabaseStartup.State.Ready) {
             stopSelf()
             return START_NOT_STICKY
         }

@@ -3,7 +3,10 @@ package io.rudione.chatone.domain.stream
 import kotlin.math.max
 import kotlin.math.min
 
-class TransferSample(val totalBytes: Long, val burstBps: Long, val steadyBps: Long)
+class TransferSample(val totalBytes: Long, val burstBps: Long, val steadyBps: Long) {
+
+    fun mediaBitrate(durationUs: Long): Long = if (durationUs > 0L) totalBytes * 8L * 1_000_000L / durationUs else 0L
+}
 
 class TransferSampler(
     private val burstGapNs: Long = 25_000_000L,
@@ -72,6 +75,7 @@ class AdaptiveQualityPolicy(private val tuning: Tuning = Tuning()) {
         val blockMs: Long = 15_000L,
         val maxBlockMs: Long = 240_000L,
         val calmResetMs: Long = 600_000L,
+        val incidentMs: Long = 4_000L,
         val maxCapacityBps: Long = 400_000_000L
     )
 
@@ -97,23 +101,28 @@ class AdaptiveQualityPolicy(private val tuning: Tuning = Tuning()) {
         lastSwitchMs = NEVER
     }
 
-    fun onTransfer(sample: TransferSample, loadingBitrate: Long, nowMs: Long) {
+    fun onTransfer(sample: TransferSample, loadingBitrate: Long, nowMs: Long, mediaBitrate: Long = loadingBitrate) {
         val evidence = max(sample.burstBps, sample.steadyBps)
         when {
             loadingBitrate <= 0L || evidence >= loadingBitrate * tuning.burstFactor -> {
                 if (evidence > 0L) raiseTo(evidence)
             }
-            sample.steadyBps in 1L until (loadingBitrate * tuning.slowFactor).toLong() -> {
+            sample.steadyBps in 1L until (mediaBitrate * tuning.slowFactor).toLong() -> {
                 capacityBps = min(capacityBps, blend(capacityBps, sample.steadyBps, tuning.fallWeight))
                 measured = true
-                trouble(loadingBitrate, nowMs)
+                if (loadingBitrate < blockedBitrate || !isSameIncident(nowMs)) trouble(loadingBitrate, nowMs)
             }
         }
     }
 
     fun onRebuffer(loadingBitrate: Long, nowMs: Long) {
+        if (isSameIncident(nowMs)) return
         if (loadingBitrate > 0L) capacityBps = min(capacityBps, (loadingBitrate * tuning.rebufferCut).toLong())
         trouble(loadingBitrate, nowMs)
+    }
+
+    fun allowUpgradeNow() {
+        lastSwitchMs = NEVER
     }
 
     fun select(bitrates: IntArray, current: Int, bufferedUs: Long, isAllowed: (Int) -> Boolean, nowMs: Long): Int {
@@ -159,6 +168,8 @@ class AdaptiveQualityPolicy(private val tuning: Tuning = Tuning()) {
         if (lowestUsable >= 0) return lowestUsable
         return bitrates.indices.lastOrNull(isAllowed) ?: bitrates.lastIndex
     }
+
+    private fun isSameIncident(nowMs: Long): Boolean = nowMs - lastTroubleMs < tuning.incidentMs
 
     private fun isBlocked(bitrate: Int, nowMs: Long): Boolean = nowMs < blockedUntilMs && bitrate >= blockedBitrate
 

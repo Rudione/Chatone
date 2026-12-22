@@ -11,6 +11,7 @@ import io.rudione.chatone.domain.model.LiveStreamSnapshot
 import io.rudione.chatone.presentation.settings.SettingsViewModel
 import io.rudione.chatone.util.system.NotificationTarget
 import io.rudione.chatone.util.system.NotificationTopic
+import io.rudione.chatone.util.system.isAppInForeground
 import io.rudione.chatone.util.system.notifySystem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -20,7 +21,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 
 class LiveAlertNotifier(
     private val repository: LiveAlertsRepository,
@@ -37,7 +38,7 @@ class LiveAlertNotifier(
                 if (channels.isEmpty()) return@collectLatest
                 while (isActive) {
                     checkNow()
-                    delay(POLL_INTERVAL_MS.milliseconds)
+                    delay(if (isAppInForeground()) POLL_INTERVAL else BACKGROUND_POLL_INTERVAL)
                 }
             }
         }
@@ -65,6 +66,7 @@ class LiveAlertNotifier(
     }
 
     private companion object {
-        const val POLL_INTERVAL_MS = 60_000L
+        val POLL_INTERVAL = 1.minutes
+        val BACKGROUND_POLL_INTERVAL = 3.minutes
     }
 }

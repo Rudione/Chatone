@@ -1,6 +1,8 @@
 package io.rudione.chatone.presentation.chat.emote
 
+import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +33,8 @@ private class SharedDrawablePainter(private val drawable: Drawable) : Painter(),
 
     private var frameTick by mutableIntStateOf(0)
     private val onFrame: () -> Unit = { frameTick++ }
+    private val redrawArea =
+        if (drawable is Animatable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) RedrawArea(drawable) else null
 
     override val intrinsicSize: Size
         get() {
@@ -42,8 +46,9 @@ private class SharedDrawablePainter(private val drawable: Drawable) : Painter(),
     override fun DrawScope.onDraw() {
         frameTick
         drawIntoCanvas { canvas ->
+            val target = canvas.nativeCanvas
             drawable.setBounds(0, 0, size.width.roundToInt(), size.height.roundToInt())
-            drawable.draw(canvas.nativeCanvas)
+            if (redrawArea != null && target.isHardwareAccelerated) redrawArea.draw(target) else drawable.draw(target)
         }
     }
 

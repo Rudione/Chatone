@@ -3,6 +3,7 @@ package io.rudione.chatone.data.repository
 import io.github.aakira.napier.Napier
 import io.rudione.chatone.domain.model.ChatMessage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import io.rudione.chatone.util.concurrent.BudgetedChannel
@@ -27,22 +28,26 @@ class MessagePersistenceQueue internal constructor(
     private val journal: MessageJournal? = null,
     private val single: (suspend (ChatMessage) -> Unit)? = null,
     private val replay: (suspend (List<ChatMessage>) -> Unit)? = null,
+    private val gatherMs: Long = 0L,
     private val persist: suspend (List<ChatMessage>) -> Unit
 ) {
     constructor(chatRepository: ChatRepository, scope: CoroutineScope) : this(
-        scope, MessageJournal(::pendingMessageDirectory), chatRepository::saveMessage,
+        scope, MessageJournal(directory = ::pendingMessageDirectory), chatRepository::saveMessage,
         (chatRepository as? ChatRepositoryImpl)?.let { repo -> { batch -> repo.recoverMessages(batch) } },
-        chatRepository::saveMessages
+        GATHER_MS, chatRepository::saveMessages
     )
 
     companion object {
         private const val TAG = "MessagePersistence"
         private const val COST_LIMIT = 24L * 1024 * 1024
         private const val BATCH_SIZE = 64
+        private const val GATHER_MS = 2_000L
         private const val RETRY_MS = 5_000L
+        private const val RETRY_LIMIT_MS = 5 * 60_000L
     }
 
     private val pending = BudgetedChannel<ChatMessage>(32_768, COST_LIMIT)
+    private val sealed = Job()
     private val worker by lazy {
         scope.launch {
             if (journal == null) {
@@ -60,8 +65,16 @@ class MessagePersistenceQueue internal constructor(
         val first = pending.receiveOrNull() ?: return null
         val batch = ArrayList<ChatMessage>(BATCH_SIZE)
         batch.add(first)
-        while (batch.size < BATCH_SIZE) batch.add(pending.tryReceive() ?: break)
+        fill(batch)
+        if (batch.size < BATCH_SIZE && gatherMs > 0L) {
+            withTimeoutOrNull(gatherMs) { sealed.join() }
+            fill(batch)
+        }
         return batch
+    }
+
+    private fun fill(batch: MutableList<ChatMessage>) {
+        while (batch.size < BATCH_SIZE) batch.add(pending.tryReceive() ?: break)
     }
 
     private class Packet(val key: String, val memory: List<ChatMessage>?) {
@@ -153,13 +166,20 @@ class MessagePersistenceQueue internal constructor(
         }
 
         for (key in existing.orEmpty()) recover(key)
+        var retryMs = RETRY_MS
         var lastRetry = TimeSource.Monotonic.markNow()
+        suspend fun retryAndRest() {
+            val before = retries.size
+            retryRound()
+            retryMs = if (retries.size < before) RETRY_MS else (retryMs * 2).coerceAtMost(RETRY_LIMIT_MS)
+            lastRetry = TimeSource.Monotonic.markNow()
+        }
         while (true) {
             val waiting = scanPending || retries.isNotEmpty()
-            val untilRetry = RETRY_MS - lastRetry.elapsedNow().inWholeMilliseconds
+            if (!waiting) retryMs = RETRY_MS
+            val untilRetry = retryMs - lastRetry.elapsedNow().inWholeMilliseconds
             if (waiting && untilRetry <= 0L) {
-                retryRound()
-                lastRetry = TimeSource.Monotonic.markNow()
+                retryAndRest()
                 continue
             }
             val next = if (!waiting) ready.receiveCatching() else select<ChannelResult<Packet>?> {
@@ -167,8 +187,7 @@ class MessagePersistenceQueue internal constructor(
                 onTimeout(untilRetry) { null }
             }
             if (next == null) {
-                retryRound()
-                lastRetry = TimeSource.Monotonic.markNow()
+                retryAndRest()
                 continue
             }
             val packet = next.getOrNull() ?: break
@@ -263,6 +282,7 @@ class MessagePersistenceQueue internal constructor(
 
     internal suspend fun closeAndDrain() {
         pending.close()
+        sealed.complete()
         if (journal != null && withTimeoutOrNull(400L) { worker.join() } == null) {
             scope.launch { checkpoint(journal) }.join()
         }

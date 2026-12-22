@@ -50,6 +50,7 @@ import kotlinx.serialization.json.contentOrNull
 
 private const val LOGIN_URL = "https://api.7tv.app/v4/auth/login?platform=twitch"
 private const val SITE_HOST = "7tv.app"
+private const val SECURE_SCHEME = "https"
 private const val TOKEN_SCRIPT =
     "(function(){try{return localStorage.getItem('7tv-token')}catch(e){return null}})()"
 private val ALLOWED_HOSTS = setOf(
@@ -138,6 +139,7 @@ actual fun SevenTvSignInDialog(onToken: (String) -> Unit, onDismiss: () -> Unit)
                                         request: WebResourceRequest
                                     ): Boolean {
                                         if (!request.isForMainFrame) return false
+                                        if (request.url.scheme != SECURE_SCHEME) return true
                                         val host = request.url.host?.lowercase() ?: return true
                                         return ALLOWED_HOSTS.none { host == it || host.endsWith(".$it") }
                                     }
@@ -152,7 +154,8 @@ actual fun SevenTvSignInDialog(onToken: (String) -> Unit, onDismiss: () -> Unit)
 
                                     override fun onPageFinished(view: WebView, url: String?) {
                                         loading = false
-                                        onSite = Uri.parse(url.orEmpty()).host == SITE_HOST
+                                        val page = Uri.parse(url.orEmpty())
+                                        onSite = page.scheme == SECURE_SCHEME && page.host == SITE_HOST
                                     }
                                 }
                                 loadUrl(LOGIN_URL)

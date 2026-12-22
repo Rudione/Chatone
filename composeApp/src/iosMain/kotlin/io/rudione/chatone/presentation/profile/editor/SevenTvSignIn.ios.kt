@@ -52,6 +52,7 @@ import platform.darwin.NSObject
 
 private const val LOGIN_URL = "https://api.7tv.app/v4/auth/login?platform=twitch"
 private const val SITE_HOST = "7tv.app"
+private const val SECURE_SCHEME = "https"
 private const val TOKEN_SCRIPT = "(function(){try{return localStorage.getItem('7tv-token')}catch(e){return null}})()"
 private val ALLOWED_HOSTS = setOf("7tv.app", "api.7tv.app", "7tv.io", "id.twitch.tv", "www.twitch.tv", "twitch.tv", "passport.twitch.tv")
 private const val TOKEN_POLL_MS = 900L
@@ -135,8 +136,9 @@ private class SignInNavigation(
         decisionHandler: (WKNavigationActionPolicy) -> Unit
     ) {
         val mainFrame = decidePolicyForNavigationAction.targetFrame?.isMainFrame() ?: true
-        val host = decidePolicyForNavigationAction.request.URL?.host?.lowercase()
-        val allowed = !mainFrame || (host != null && ALLOWED_HOSTS.any { host == it || host.endsWith(".$it") })
+        val url = decidePolicyForNavigationAction.request.URL
+        val host = url?.host?.lowercase()
+        val allowed = !mainFrame || (url?.scheme == SECURE_SCHEME && host != null && ALLOWED_HOSTS.any { host == it || host.endsWith(".$it") })
         decisionHandler(
             if (allowed) WKNavigationActionPolicy.WKNavigationActionPolicyAllow
             else WKNavigationActionPolicy.WKNavigationActionPolicyCancel
