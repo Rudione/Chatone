@@ -18,7 +18,6 @@ actual val databaseModule: Module = module {
     single {
         DatabaseStartup {
             withContext(Dispatchers.IO) {
-                // The driver opens lazily. Force upgrade before starting any repository collectors.
                 get<ChatoneDatabase>().messageQueries.getMessagesByChannel("", 0L).executeAsList()
             }
         }

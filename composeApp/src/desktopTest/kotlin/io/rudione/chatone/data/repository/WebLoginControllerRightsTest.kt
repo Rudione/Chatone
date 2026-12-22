@@ -47,7 +47,6 @@ import kotlin.test.assertTrue
 class WebLoginControllerRightsTest {
     init { PlatformSecretCipher.requireTestBackend() }
 
-
     private val node = Preferences.userRoot().node("chatone-test-weblogin-${System.nanoTime()}")
     private val settings = PreferencesSettings(node)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -150,7 +149,6 @@ class WebLoginControllerRightsTest {
         val opened = CompletableDeferred<String>()
         begin { opened.complete(it) }
         withTimeout(5_000) {
-            // AwaitingPaste is published before the browser callback runs.
             stage.first { it is WebLoginStage.AwaitingPaste }
             opened.await()
         }

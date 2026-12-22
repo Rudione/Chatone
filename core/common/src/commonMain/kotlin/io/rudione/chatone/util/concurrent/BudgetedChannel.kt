@@ -6,7 +6,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 
-/** Non-blocking producers. Bound both the entry count and the caller's estimated payload cost. */
 class BudgetedChannel<T : Any>(capacity: Int, private val budget: Long) {
     init { require(capacity > 0 && budget > 0) }
 
@@ -31,7 +30,6 @@ class BudgetedChannel<T : Any>(capacity: Int, private val budget: Long) {
         }
         val entry = Entry(value, cost)
         if (channel.trySend(entry).isSuccess) return true
-        // trySend failure does not invoke onUndeliveredElement.
         release(entry)
         return false
     }

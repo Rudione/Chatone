@@ -41,7 +41,6 @@ object SecretVault {
         return checkNotNull(sealForStorage(plain)) { "Protected storage unavailable" }
     }
 
-    /** Fresh input is never trusted just because it starts with the storage prefix. */
     fun sealForStorage(plain: String): String? =
         protectedValue(plain, PlatformSecretCipher::seal, PlatformSecretCipher::open)
 
@@ -65,14 +64,11 @@ fun Settings.tryPutSecret(key: String, value: String): Boolean {
             check(if (next == null) !hasKey(key) else getStringOrNull(key) == next)
             true
         } catch (failure: Exception) {
-            // Some backends throw after persisting, including on the verification read.
             try {
                 if (previous == null) remove(key) else putString(key, previous)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                // The backend is still unavailable. Never report success.
-            }
+            } catch (_: Exception) {}
             throw failure
         }
     } catch (cancelled: CancellationException) {

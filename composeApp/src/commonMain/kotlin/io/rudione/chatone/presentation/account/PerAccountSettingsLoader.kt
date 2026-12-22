@@ -79,7 +79,6 @@ class PerAccountSettingsLoader internal constructor(
                 } else {
                     accountManager.setOverrideEnabled(userId, false)
                 }
-                // The flag is committed. A stale, disabled snapshot must not undo the switch.
                 try {
                     accountManager.saveSettingsOverrideJson(userId, null)
                 } catch (e: kotlin.coroutines.cancellation.CancellationException) {

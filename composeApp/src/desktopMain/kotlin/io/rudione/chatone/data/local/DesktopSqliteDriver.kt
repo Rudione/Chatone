@@ -6,7 +6,6 @@ import java.io.File
 import java.sql.Connection
 import java.sql.DriverManager
 
-/** SQLDelight owns the thread-local transaction. Cache at most one *idle* connection. */
 internal class DesktopSqliteDriver(file: File) : JdbcDriver() {
     private val url = "jdbc:sqlite:" + file.absolutePath
     private val lock = Any()
@@ -33,8 +32,6 @@ internal class DesktopSqliteDriver(file: File) : JdbcDriver() {
         if (!kept) connection.close()
     }
 
-    // Use SQLite's explicit transaction control, as in JdbcSqliteDriver. In particular,
-    // a failed COMMIT can leave an open transaction. Never put that connection back.
     private fun Connection.control(sql: String) {
         try {
             createStatement().use { it.execute(sql) }
@@ -48,7 +45,6 @@ internal class DesktopSqliteDriver(file: File) : JdbcDriver() {
         try {
             control("BEGIN TRANSACTION")
         } catch (failure: Throwable) {
-            // JdbcDriver installs the thread-local before invoking this callback.
             this@DesktopSqliteDriver.transaction = null
             throw failure
         }

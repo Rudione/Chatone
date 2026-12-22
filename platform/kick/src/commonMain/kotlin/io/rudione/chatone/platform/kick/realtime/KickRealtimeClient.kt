@@ -80,13 +80,11 @@ internal class KickRealtimeClient(
                 }
             }
         }
-        // Unregister before canceling. No frame can be routed to a closed subscription.
         subscription.cancelPending()
     }
 
     private fun publish(publication: KickPublication, estimatedCost: Long) {
         synchronized(lock) {
-            // A send may resume an undispatched collector that closes its subscription.
             subscribers[publication.topic]?.toList()?.forEach { listener ->
                 if (listener in subscribers[publication.topic].orEmpty()) listener.publish(publication, estimatedCost)
             }

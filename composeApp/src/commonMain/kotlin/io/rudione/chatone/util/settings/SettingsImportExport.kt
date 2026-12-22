@@ -122,7 +122,6 @@ object SettingsImportExport {
             val obj = json.parseToJsonElement(text).jsonObject
             val cleaned = buildMap {
                 putAll(obj)
-                // Custom endpoints can carry credentials in their path, query or user info.
                 val url = (obj["requestUrl"] as? JsonPrimitive)?.contentOrNull
                 if (url != null && url != ImageUploaderConfig.DEFAULT_REQUEST_URL &&
                     url != "https://catbox.moe/user/api.php") {
@@ -194,7 +193,6 @@ object SettingsImportExport {
         apply(settings, backup, legacy = true, commit = commit)
 
     private fun apply(settings: Settings, backup: SettingsBackup, legacy: Boolean, commit: () -> Unit = {}) {
-        // Validate the new profile and read a rollback snapshot before the first write.
         val next = PORTABLE_KEYS.associateWith { key ->
             val value = backup.values[key] ?: return@associateWith null
             if (key == KEY_IMAGE_UPLOADER) {
@@ -273,13 +271,11 @@ object SettingsImportExport {
     private inline fun <T> readType(read: () -> T?): T? = try {
         read()
     } catch (_: ClassCastException) {
-        // SharedPreferences has typed keys. Trying a different accessor is expected.
         null
     }
 
     private fun readValue(settings: Settings, key: String): JsonPrimitive? {
         if (!settings.hasKey(key)) return null
-        // Numeric NSUserDefaults keys may also have a string representation.
         val expected = when (key) {
             in PORTABLE_FLAGS -> readType { settings.getBooleanOrNull(key) }?.let(::JsonPrimitive)
             in PORTABLE_INTS -> readType { settings.getIntOrNull(key) }?.let(::JsonPrimitive)
@@ -304,7 +300,6 @@ object SettingsImportExport {
                 else -> error("Invalid boolean setting")
             })
             in PORTABLE_INTS -> {
-                // Older backups may contain an on/off flag from before the mode picker.
                 val oldMode = if (key == "show_inline_images") {
                     raw.lowercase().toBooleanStrictOrNull()?.let { if (it) 0 else 1 }
                 } else null
@@ -335,7 +330,6 @@ object SettingsImportExport {
     fun toJson(backup: SettingsBackup): String =
         json.encodeToString(SettingsBackup.serializer(), backup)
 
-    // Account snapshots must be complete local backups. Import also accepts loose JSON and CSV.
     internal fun fromProfileJson(text: String): SettingsBackup? = runCatching {
         val root = json.parseToJsonElement(text).jsonObject
         if ("values" !in root) return null

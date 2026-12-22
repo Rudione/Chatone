@@ -1,4 +1,3 @@
-"""Compare Chatone message indexes using synthetic, disposable SQLite files only."""
 import argparse
 from contextlib import closing
 import json
@@ -20,7 +19,6 @@ def statement(name):
 
 
 def measure_room_lookup(sizes, repeats):
-    """Compare two v3 lookups for the same late batch, without I/O or insertion timings."""
     ids_sql = "(" + ",".join("?" * 64) + ")"
     scan = ("SELECT id, lower(channelName) AS login FROM MessageEntity WHERE id IN " + ids_sql +
             " AND channelId <> '' AND channelId NOT GLOB 'tab:*'")
@@ -123,7 +121,7 @@ def measure(size, variant):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="Compare Chatone message indexes using synthetic, disposable SQLite files only.")
     parser.add_argument("--rows", nargs="+", type=int, default=[100_000],
                         choices=[5_000, 50_000, 100_000, 1_000_000])
     parser.add_argument("--variants", nargs="+", choices=["base", "candidate", "current", "v2_candidate"],

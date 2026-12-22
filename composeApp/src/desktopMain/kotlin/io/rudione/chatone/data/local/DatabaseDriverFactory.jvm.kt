@@ -13,8 +13,6 @@ internal fun openDesktopDatabase(path: File): SqlDriver {
     path.parentFile?.mkdirs()
     val driver = DesktopSqliteDriver(path)
     try {
-        // JDBC uses a per-thread connection while a transaction is active.
-        // Commit the version together with the schema, including the first open.
         ChatoneDatabase(driver).transaction {
             val current = driver.singleLong("PRAGMA user_version")
             val target = DatabaseSchema.version
@@ -26,7 +24,6 @@ internal fun openDesktopDatabase(path: File): SqlDriver {
                 if (empty) {
                     DatabaseSchema.create(driver)
                 } else {
-                    // Older desktop builds left user_version at zero.
                     DatabaseSchema.migrate(driver, current.coerceAtLeast(1L), target)
                 }
                 driver.execute(null, "PRAGMA user_version = $target", 0)

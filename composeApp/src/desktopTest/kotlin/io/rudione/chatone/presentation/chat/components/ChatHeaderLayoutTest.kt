@@ -20,7 +20,6 @@ import kotlin.test.assertEquals
 class ChatHeaderLayoutTest {
     @Test
     fun longTitleLeavesRoomToSwipeToolsOutsideTheBackGestureArea() {
-        // Half of a 360 dp screen, excluding the divider and horizontal padding.
         assertEquals(64, toolbarWidth(171, 140))
         assertEquals(64, toolbarWidth(141, 200))
         assertEquals(272, toolbarWidth(352, 80))

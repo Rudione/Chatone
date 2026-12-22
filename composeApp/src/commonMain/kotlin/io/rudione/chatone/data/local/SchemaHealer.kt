@@ -142,7 +142,6 @@ internal object SchemaHealer {
     )
 
     fun heal(driver: SqlDriver) {
-        // Runs inside the upgrade transaction. Never advance the version after a failed DDL.
         TABLES.forEach { ddl -> driver.execute(null, ddl.trimIndent(), 0) }
 
         COLUMNS.forEach { (table, columns) ->
@@ -155,7 +154,6 @@ internal object SchemaHealer {
             }
         }
 
-        // 1.sqm recreates message and rule indexes after copying the data.
         driver.execute(null, "CREATE INDEX IF NOT EXISTS idx_moderation_event_target ON ModerationEventEntity(channelId, targetUserId)", 0)
     }
 

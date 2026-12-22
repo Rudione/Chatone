@@ -62,7 +62,6 @@ internal class KickChatSession(
             }
             val subscription = realtime.subscribe(resolved.topics, resolved.channelId)
             try {
-                // Register before requesting history. Live frames wait in this session's buffer.
                 if (includeHistory) deliverHistory(resolved)
                 subscription.publications.collect { publication ->
                     val event = mapper.map(publication, resolved) ?: return@collect

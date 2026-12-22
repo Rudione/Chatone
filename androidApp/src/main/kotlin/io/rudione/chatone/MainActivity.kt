@@ -58,7 +58,6 @@ internal class PendingLaunch(restored: Boolean?, initial: NotificationTarget?) {
 
     fun onNewIntent(notification: NotificationTarget?) {
         pending = true
-        // A launcher intent can arrive while a database retry dialog is open.
         if (notification != null) target = notification
     }
 
@@ -89,8 +88,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        // Intercept shortcuts through the public Window callback and forward
-        // everything else to the Activity, including D-pad and IME events.
         val original = checkNotNull(window.callback)
         window.callback = object : Window.Callback by original {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {

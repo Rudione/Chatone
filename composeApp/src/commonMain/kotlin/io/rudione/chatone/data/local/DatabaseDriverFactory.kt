@@ -9,8 +9,6 @@ expect class DatabaseDriverFactory {
     fun createDriver(): SqlDriver
 }
 
-// Different releases used the same schema version (1). Complete the legacy
-// columns before 1.sqm copies the rows. Subsequent versions use .sqm only.
 internal object DatabaseSchema : SqlSchema<QueryResult.Value<Unit>> by ChatoneDatabase.Schema {
     override fun migrate(
         driver: SqlDriver,

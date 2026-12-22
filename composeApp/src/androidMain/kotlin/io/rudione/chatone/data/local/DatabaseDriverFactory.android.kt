@@ -9,7 +9,6 @@ actual class DatabaseDriverFactory(private val context: Context) {
     actual fun createDriver(): SqlDriver {
         val callback = object : AndroidSqliteDriver.Callback(DatabaseSchema) {
             override fun onCorruption(db: SupportSQLiteDatabase) {
-                // Do not invoke the default delete-and-recreate handler on a user database.
                 throw android.database.sqlite.SQLiteDatabaseCorruptException("Database cannot be opened")
             }
         }

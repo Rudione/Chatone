@@ -162,15 +162,12 @@ class DatabaseUpgradeTest {
     @Test
     fun failedUpgradeRollsBackAndBackupCanBeRestored() = withLegacy(1) { file ->
         val backup = file.copyTo(File(file.parentFile, "before.db"))
-        // Force a failure after the folder copy and before the message copy.
         execute(file, "CREATE TABLE MessageEntityV1(id TEXT)")
         assertFails { openDesktopDatabase(file).close() }
         DriverManager.getConnection("jdbc:sqlite:" + file.absolutePath).use { connection ->
             connection.createStatement().use { statement ->
                 for ((query, count) in mapOf(
                     "PRAGMA user_version" to 1,
-                    // A rollback restores even the stale link, which is only
-                    // discarded once the complete upgrade has committed.
                     "SELECT count(*) FROM ChannelFolderMapping" to 3,
                     "SELECT count(*) FROM ChannelFolderMapping WHERE channelId='kick:alice' AND folderId='deleted' AND sortOrder=3" to 1,
                     "SELECT count(*) FROM ChannelFolderEntity WHERE id='deleted'" to 0,

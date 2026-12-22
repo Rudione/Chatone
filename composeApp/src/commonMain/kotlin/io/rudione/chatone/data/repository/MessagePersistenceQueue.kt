@@ -42,7 +42,6 @@ class MessagePersistenceQueue internal constructor(
         private const val RETRY_MS = 5_000L
     }
 
-    // The byte budget bounds the short hand-off even before the IO dispatcher gets a turn.
     private val pending = BudgetedChannel<ChatMessage>(32_768, COST_LIMIT)
     private val worker by lazy {
         scope.launch {
@@ -73,8 +72,6 @@ class MessagePersistenceQueue internal constructor(
     private val flightLock = Mutex()
     private var closing = false
 
-    // If SQLite is blocked on exit, snapshot even the batch currently in the
-    // transaction. The writer acknowledges the copy only after commit.
     private suspend fun checkpoint(store: MessageJournal) = flightLock.withLock {
         closing = true
         for (packet in flights) {
@@ -84,8 +81,6 @@ class MessagePersistenceQueue internal constructor(
         }
     }
 
-    // Staging stays runnable when SQLite blocks. The writer receives a single ordered
-    // stream of in-memory packets and references to atomically published files.
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private suspend fun runJournal(store: MessageJournal) = coroutineScope {
         val retries = ArrayDeque<String>()
@@ -112,7 +107,6 @@ class MessagePersistenceQueue internal constructor(
                     } else if (guarded("spill") { store.save(key, batch) } != null) {
                         ready.send(Packet(key, null))
                     } else {
-                        // A full or unavailable spool must not discard the accepted batch.
                         slots.acquire()
                         sendMemory(key, batch)
                     }
@@ -152,8 +146,6 @@ class MessagePersistenceQueue internal constructor(
                     scanPending = false
                 }
             }
-            // One pass over the snapshot. Successes drain together, failed keys
-            // go to the tail for a later round. Share IO with the live producer.
             repeat(retries.size) { index ->
                 recover(retries.removeFirst())
                 if (index % 16 == 15) yield()
@@ -192,7 +184,7 @@ class MessagePersistenceQueue internal constructor(
                         packet.backedUp && failed.size == batch.size -> retries.addLast(packet.key)
                         guarded("save") { store.save(packet.key, failed) } != null -> retries.addLast(packet.key)
                         !packet.backedUp -> countLost(failed.size)
-                        else -> retries.addLast(packet.key) // the complete original is still on disk
+                        else -> retries.addLast(packet.key)
                     }
                     Unit
                 }
@@ -216,7 +208,6 @@ class MessagePersistenceQueue internal constructor(
         Napier.w("Both storage paths unavailable, lost=$count, total=$total", tag = TAG)
     }
 
-    // Return only uncommitted rows. Do not retry every row when the store is down.
     private suspend fun persistBatch(batch: List<ChatMessage>, recovering: Boolean = false): List<ChatMessage> {
         repeat(if (recovering) 1 else 3) { attempt ->
             try {
@@ -249,8 +240,6 @@ class MessagePersistenceQueue internal constructor(
     internal val writeFailureCount: Long get() = writeFailures.value
     internal val invalidKeyCount: Long get() = invalidKeys.value
 
-    // A stalled cache must not stop the bounded Twitch feed or local moderation.
-    // Reject new cache writes at capacity, retaining the already accepted FIFO.
     fun enqueue(message: ChatMessage) {
         tryEnqueue(message)
     }
@@ -281,8 +270,6 @@ class MessagePersistenceQueue internal constructor(
     }
 }
 
-// Estimate retained strings, list entries and positions. This is a queue budget,
-// not a measurement of platform heap usage. Do not serialize on the feed thread.
 private fun ChatMessage.queueCost(): Long {
     fun String?.charCount64() = this?.length?.toLong() ?: 0L
     val chars = id.charCount64() + channelId.charCount64() + channelName.charCount64() + userId.charCount64() +

@@ -10,8 +10,6 @@ import io.rudione.chatone.util.security.SecretVault
 private val desktopSettings by lazy { DesktopSettings(Preferences.userRoot()) }
 internal actual fun appSettings(): Settings = desktopSettings
 
-// The no-argument JVM Settings() uses the global Java preferences root.
-// Only look up legacy values by a key explicitly requested by Chatone.
 internal class DesktopSettings(
     private val legacy: Preferences,
     private val profile: Preferences = legacy.node("io/rudione/chatone"),
@@ -80,15 +78,12 @@ internal class DesktopSettings(
             "account_proxy_", "moderation_fp_token_", "seventv_vanity_token_"
         )
 
-        // The global root may also contain generic keys such as ai_api_key from
-        // unrelated apps. A name match alone never authorizes deleting a value.
         private fun isOwnedSecret(key: String, value: String?) =
             value != null && SecretVault.isSealed(value) &&
                 (key in privateKeys || privatePrefixes.any { key.startsWith(it) })
 
         fun prepare(root: Preferences, home: Path) {
             val profile = root.node("io/rudione/chatone")
-            // Decide once, before Koin creates the first SQLite file.
             if (profile.get(RESET, null) == null) {
                 val existing = Files.isRegularFile(home.resolve(".chatone/chatone.db"))
                 profile.putBoolean(RESET, !existing)

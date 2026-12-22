@@ -1,4 +1,3 @@
-"""Exercise SQLite rollback on disposable files. Never takes a database path."""
 import argparse
 from contextlib import closing
 from multiprocessing import get_context
@@ -15,7 +14,6 @@ INTERRUPTED = 27
 
 
 def crash_before_commit(path):
-    # Only the test child exits. A small cache forces dirty pages out to the file.
     db = sqlite3.connect(path)
     db.execute("PRAGMA cache_size=12")
     db.executescript(UPGRADE)
@@ -52,7 +50,6 @@ def check(path, backup, rows, version, expected):
         db.execute("ATTACH DATABASE ? AS original", (str(backup),))
         for table in ("MessageEntity", "ChannelFolderEntity", "ChannelFolderMapping", "MentionEntity"):
             for left, right in (("original", "main"), ("main", "original")):
-                # Compare values and keys in both directions. Only constant identifiers above.
                 mismatch = db.execute(
                     f"SELECT * FROM {left}.{table} EXCEPT SELECT * FROM {right}.{table} LIMIT 1"
                 ).fetchone()
@@ -97,6 +94,6 @@ def verify_recovery(rows):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="Exercise SQLite rollback on disposable files. Never takes a database path.")
     parser.add_argument("--rows", type=int, default=5_000, choices=[5_000, 100_000, 1_000_000])
     verify_recovery(parser.parse_args().rows)

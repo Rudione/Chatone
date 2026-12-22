@@ -12,8 +12,6 @@ import java.util.prefs.Preferences
 
 actual object AppDataCleaner {
     actual fun clearAll() {
-        // AppRestarter launches the new JVM before the old one exits. Defer the
-        // reset until the old process has released SQLite, preferences and files.
         DesktopReset.request(Preferences.userRoot(), ProcessHandle.current().pid())
     }
 }
@@ -40,7 +38,6 @@ internal object DesktopReset {
         val directory = home.toAbsolutePath().normalize().resolve(".chatone")
         if (!Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) {
             check(Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS))
-            // Do not follow links to folders outside the application profile.
             Files.walkFileTree(directory, object : SimpleFileVisitor<Path>() {
                 override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
                     check(!attrs.isOther && !attrs.isSymbolicLink)
@@ -60,7 +57,6 @@ internal object DesktopReset {
             })
         }
         DesktopSettings.reset(root)
-        // Keep the request on failure. Never open a partially cleared profile.
         profile.remove(PENDING)
         profile.flush()
     }

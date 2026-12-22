@@ -1,4 +1,3 @@
-"""Replay the same inputs on Chatone 1.5.0 and the working tree, in memory only."""
 from contextlib import closing
 import json
 import sqlite3

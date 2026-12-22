@@ -321,8 +321,6 @@ class ChatFollowSceneTest {
     @Test
     fun aTinyWheelNudgeSpringsBackToTheBottom() {
         frames()
-        // A whole notch can exceed the 12 dp threshold on Windows. Inject a
-        // fractional notch and assert that it actually moved the list.
         pulledPx = 0f
         wheel(-0.2f)
         assertTrue(pulledPx > 0 && pulledPx <= ChatFollowPauseThreshold.value, "Pull was $pulledPx px")

@@ -14,8 +14,6 @@ internal sealed interface RealtimeFrame {
         val data: JsonObject,
         val encodedChars: Int
     ) : RealtimeFrame {
-        // Allow for the JSON tree as well as decoded text. One Centrifugo socket
-        // frame can contain many separate publications, each with its own weight.
         val estimatedCost: Long get() = 640L + 6L * encodedChars
     }
     data object Disconnected : RealtimeFrame

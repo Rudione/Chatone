@@ -143,7 +143,6 @@ class AiAssistantController(private val settings: Settings) {
         val changingKey = changingProvider || previous.apiKey != next.apiKey
         return try {
             val stored = settings.getStringOrNull(KEY_API_KEY)
-            // An unreadable credential must not silently follow a URL change on restart.
             if (changingKey && !stored.isNullOrEmpty() && previous.apiKey.isEmpty()) return false
             if (changingProvider && next.apiKey.isNotEmpty() && next.apiKey == previous.apiKey) return false
             if (changingProvider && !settings.tryPutSecret(KEY_API_KEY, "")) return false
@@ -154,7 +153,6 @@ class AiAssistantController(private val settings: Settings) {
                 }
                 if (previous.model != next.model) settings.putString(KEY_MODEL, next.model)
                 if (previous.temperature != next.temperature) settings.putDouble(KEY_TEMP, next.temperature)
-                // Last write. A process exit between providers leaves the endpoint without a key.
                 if (changingKey) check(settings.tryPutSecret(KEY_API_KEY, next.apiKey))
             } catch (failure: Exception) {
                 if (changingProvider) {

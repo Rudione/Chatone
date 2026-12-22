@@ -51,8 +51,6 @@ internal fun PersistChatPanels(accounts: List<TwitchAccount>, isGuest: Boolean) 
     }
 }
 
-// Wait for the account list and the active identity to agree. A deleted or
-// still-loading profile must not inherit another user's layout.
 internal fun panelOwner(activeId: String, isGuest: Boolean, exists: (String) -> Boolean): String? =
     when {
         isGuest -> ""

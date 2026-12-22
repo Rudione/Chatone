@@ -14,7 +14,6 @@ import kotlin.time.Clock
 
 internal expect fun pendingMessageDirectory(): String
 
-/** Private, bounded spill area. Only the IO scope opens files. One segment per transaction. */
 internal class MessageJournal(private val directory: () -> String) {
     private val lock = Mutex()
     private val root by lazy { Path(directory()) }
@@ -35,8 +34,6 @@ internal class MessageJournal(private val directory: () -> String) {
         val known = entries.filter { NAME.matches(it.name) }.associate {
             it.name to checkNotNull(fs.metadataOrNull(it)?.size)
         }
-        // A second process may still be publishing a temporary file. Reserve
-        // its size and slot without deleting or replaying an incomplete batch.
         val temporary = entries.filter { it.name.endsWith(".tmp") && NAME.matches(it.name.removeSuffix(".tmp")) }
         val remaining = temporary.sumOf { checkNotNull(fs.metadataOrNull(it)?.size) }
         interruptedFiles = temporary.size
@@ -53,8 +50,6 @@ internal class MessageJournal(private val directory: () -> String) {
     suspend fun save(key: String, messages: List<ChatMessage>) = lock.withLock {
         load()
         check(NAME.matches(key) && messages.size in 1..64)
-        // The journal has the same purpose as MessageEntity. Do not retain
-        // reply text, reward metadata or other fields that SQLite omits.
         val data = Json.encodeToString(messages.map { message ->
             message.copy(
                 isGrandMod = false, isFirstMessage = false, isHighlighted = false,
@@ -92,7 +87,7 @@ internal class MessageJournal(private val directory: () -> String) {
                 it.size in 1..64 && it.all(ChatMessage::hasStorageKey)
             }
         } catch (_: IllegalArgumentException) {
-            null // preserve damaged files, but don't spin on invalid JSON
+            null
         }
     }
 

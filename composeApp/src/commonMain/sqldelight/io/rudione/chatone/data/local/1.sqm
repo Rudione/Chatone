@@ -6,15 +6,12 @@ CREATE TABLE ChannelFolderMapping (
     PRIMARY KEY (channelId, folderId),
     FOREIGN KEY (folderId) REFERENCES ChannelFolderEntity(id) ON DELETE CASCADE
 );
--- The old client could leave stale links to deleted folders when FK checks were off.
--- A newer link to a live folder takes precedence over a stale link.
 DELETE FROM ChannelFolderMappingV1
 WHERE folderId NOT IN (SELECT id FROM ChannelFolderEntity)
 AND channelId IN (
     SELECT channelId FROM ChannelFolderMappingV1
     WHERE folderId IN (SELECT id FROM ChannelFolderEntity)
 );
--- Preserve otherwise unreachable keys in collapsed recovery folders.
 INSERT INTO ChannelFolderEntity (id, name, isExpanded)
 SELECT DISTINCT folderId, 'Recovered', 0 FROM ChannelFolderMappingV1
 WHERE folderId NOT IN (SELECT id FROM ChannelFolderEntity);

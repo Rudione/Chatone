@@ -49,7 +49,6 @@ class AccountSwitchCoordinator(
             try {
                 Napier.d("Switching accounts", tag = TAG)
 
-                // Never activate a new identity with the previous account's profile.
                 perAccountSettings.switchProfile(accountManager.activeAccountId.value, account.userId)
                 emoteRepository.invalidatePersonalEmotes()
 

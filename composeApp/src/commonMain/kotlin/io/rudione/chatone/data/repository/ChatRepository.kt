@@ -22,12 +22,8 @@ import kotlinx.serialization.json.Json
 internal fun ChatoneDatabase.persistMessages(messages: List<ChatMessage>, onlyMissing: Boolean = false) {
     if (messages.isEmpty()) return
     messageQueries.transaction {
-        // Walk recovered packets backwards so the last copy of a key wins just
-        // as in normal INSERT OR REPLACE, without touching pre-existing rows.
         val toWrite = if (onlyMissing) messages.asReversed() else messages
         toWrite.forEach { persistMessage(it, onlyMissing) }
-        // Most batches have only provider IDs. Probe the indexed prefix once
-        // after writing, so both delivery orders see the same transaction.
         if (messageQueries.hasTemporaryRooms().executeAsOne()) {
             val unresolved = mutableListOf<String>()
             for (message in messages) {
@@ -38,8 +34,6 @@ internal fun ChatoneDatabase.persistMessages(messages: List<ChatMessage>, onlyMi
                     messageQueries.deleteTemporaryMessage(message.channelName, message.id)
                 }
             }
-            // Seek once per room, then use both columns of the existing primary key.
-            // A lookup by id alone would scan the entire cache for every late batch.
             if (unresolved.isNotEmpty()) {
                 val rooms = generateSequence("") { previous ->
                     messageQueries.nextStoredRoom(previous).executeAsOneOrNull()
@@ -56,16 +50,12 @@ internal fun ChatoneDatabase.persistMessages(messages: List<ChatMessage>, onlyMi
     }
 }
 
-// Tab keys are already namespaced by platform. Never treat them as provider room IDs.
 private const val TAB_PREFIX = "tab:"
 
 internal fun ChatMessage.hasStorageKey(): Boolean =
     id.isNotBlank() && (channelId.trim(' ').isNotEmpty() || channelName.trim(' ').isNotEmpty())
 
 private fun ChatoneDatabase.persistMessage(message: ChatMessage, onlyMissing: Boolean) {
-    // Match SQLite trim()/lower() in 1.sqm, including their space/ASCII semantics.
-    // No suitable channel key means we cannot place this message in a local history.
-    // Keep the live delivery independent of this cache write.
     if (!message.hasStorageKey()) return
     val room = if (message.channelId.trim(' ').isEmpty()) {
         TAB_PREFIX + message.channelName.map { if (it in 'A'..'Z') it.lowercaseChar() else it }.joinToString("")
@@ -301,8 +291,6 @@ class ChatRepositoryImpl(
         )
     }
 
-    // A previous process may have committed just before losing its acknowledgement.
-    // Replayed cache rows must never replace a newer copy of the same provider ID.
     internal suspend fun recoverMessages(messages: List<ChatMessage>) {
         database.persistMessages(messages, onlyMissing = true)
     }

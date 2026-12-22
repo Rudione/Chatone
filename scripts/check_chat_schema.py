@@ -1,4 +1,3 @@
-"""Compare empty SQLDelight DDL with an upgrade of disposable, synthetic data."""
 from pathlib import Path
 import re
 import sqlite3
@@ -50,7 +49,6 @@ def compare_upgrade(version):
         original.backup(upgraded)
         old = shape(upgraded)
         assert upgraded.execute("PRAGMA user_version").fetchone() == (version,)
-        # Every key and every value is checked, including the nullable fields.
         upgraded.execute("PRAGMA foreign_keys=OFF")
         expected = {}
         for table, (cols, _, _) in old.items():

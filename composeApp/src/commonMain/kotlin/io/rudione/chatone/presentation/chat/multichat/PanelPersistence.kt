@@ -25,7 +25,6 @@ class PanelPersistence(private val settings: Settings) {
         else settings.putString(key, panels.joinToString(",") { it.channelLogin })
     }
 
-    // Restore before collecting. Never write an initial empty flow over stored state.
     internal suspend fun bind(manager: ChatPanelManager, owner: String? = null) {
         val key = owner?.let { AccountManager.panelKey(it) } ?: KEY_PANELS
         val initial = try {

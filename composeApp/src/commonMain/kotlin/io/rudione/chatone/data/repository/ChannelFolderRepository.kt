@@ -52,7 +52,6 @@ class ChannelFolderRepository(
     internal fun moveChannel(channelKey: String, to: String?) {
         database.transaction {
             if (to != null) requireNotNull(queries.getFolderById(to).executeAsOneOrNull())
-            // Legacy databases can contain more than one previous membership.
             queries.removeAllFoldersForChannel(channelKey)
             if (to != null) addChannelToFolder(channelKey, to)
         }

@@ -127,8 +127,6 @@ private fun File.hardenPermissions() {
     }
 }
 
-// Only an absent file can be provisioned. A locked, damaged or unreadable
-// key must survive so a later start can still recover the original profile.
 internal fun loadOrCreateKey(
     file: File,
     decode: (ByteArray) -> ByteArray?,
@@ -146,10 +144,8 @@ internal fun loadOrCreateKey(
                 output.fd.sync()
             }
             try {
-                // Publish without replacing a key created by a concurrent launch.
                 Files.createLink(path, staged)
             } catch (_: FileAlreadyExistsException) {
-                // Read the winner below.
             } catch (_: UnsupportedOperationException) {
                 Files.move(staged, path)
             }
@@ -180,7 +176,7 @@ private fun dpapiEntropy(create: Boolean): ByteArray? {
     val pepper = if (stored != null) {
         Base64.getDecoder().decode(stored).also { require(it.size == KEY_BYTES) }
     } else {
-        if (!create) return null // Legacy DPAPI without additional entropy.
+        if (!create) return null
         val fresh = newKey()
         val encoded = Base64.getEncoder().encodeToString(fresh)
         store.putString(KEY_DPAPI_PEPPER, encoded)

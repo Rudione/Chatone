@@ -7,7 +7,6 @@ CREATE TABLE ChannelFolderEntity (
     createdAt INTEGER NOT NULL DEFAULT (strftime('%s', 'now') * 1000)
 );
 
--- channelId is the tab key (Twitch login or kick:slug), including offline tabs.
 CREATE TABLE ChannelFolderMapping (
     channelId TEXT NOT NULL,
     folderId TEXT NOT NULL,

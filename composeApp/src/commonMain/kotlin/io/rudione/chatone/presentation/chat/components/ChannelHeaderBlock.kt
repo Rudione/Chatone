@@ -221,8 +221,6 @@ internal fun ChannelHeaderBlock(
     }
 }
 
-// Keep the toolbar swipe target clear of the system back gesture at the screen edge.
-// A horizontally scrolling parent measures its children with unbounded width.
 internal fun Modifier.reserveChatActions(button: Dp): Modifier =
     reserveTrailingSpace(maxOf(64.dp, button * 2))
 

@@ -10,7 +10,6 @@ internal class KickPublicationSubscription(
     private val queue = BudgetedChannel<KickPublication>(CAPACITY, 24L * 1024 * 1024)
     val publications = queue.asFlow()
 
-    // Access is serialized by the realtime client's subscriber lock.
     internal var rejectedCount = 0L
         private set
 
